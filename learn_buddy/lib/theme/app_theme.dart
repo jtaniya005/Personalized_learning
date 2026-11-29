@@ -18,11 +18,11 @@ class AppColors {
 
   static bool get _dark => isDarkNotifier.value;
 
-  static Color get paper => _dark ? const Color(0xFF1C1A16) : const Color(0xFFFBF7EF);
-  static Color get paperCard => _dark ? const Color(0xFF29261F) : const Color(0xFFF3EBDA);
-  static Color get rule => _dark ? const Color(0xFF3E3A30) : const Color(0xFFDCD0B4);
-  static Color get ink => _dark ? const Color(0xFFF5F1E7) : const Color(0xFF20262B);
-  static Color get inkSoft => _dark ? const Color(0xFFAFA894) : const Color(0xFF5C6670);
+  static Color get paper => _dark ? const Color(0xFF070913) : const Color(0xFFFBF7EF);
+  static Color get paperCard => _dark ? const Color(0xFF0E1224) : const Color(0xFFF3EBDA);
+  static Color get rule => _dark ? const Color(0xFF1E243D) : const Color(0xFFDCD0B4);
+  static Color get ink => _dark ? const Color(0xFFF8FAFC) : const Color(0xFF20262B);
+  static Color get inkSoft => _dark ? const Color(0xFF94A3B8) : const Color(0xFF5C6670);
 
   // Accents stay consistent across themes — they're bright enough to
   // read clearly on both warm-cream and warm-dark backgrounds.

@@ -9,6 +9,8 @@ from google.genai import types
 
 from app.services.ai.gemini_service import get_gemini_client, SA_PATH, GCP_PROJECT_ID, GCP_LOCATION
 from app.services.ai.rag_service import rag_service
+from app.services.ai.prompt_manager import prompt_manager
+from app.services.ai.chroma_service import chroma_journey_service
 
 class UnifiedLiveAudioSession:
     """
@@ -38,6 +40,8 @@ class UnifiedLiveAudioSession:
         self.category = category
         self.live_model = "gemini-live-2.5-flash-native-audio"
         self.is_running = False
+        self.last_user_query = ""
+        self.current_ai_transcript = ""
 
     async def run(self):
         client = get_gemini_client()
@@ -62,10 +66,35 @@ class UnifiedLiveAudioSession:
             ]
         )
 
-        sys_prompt = f"""You are Buddy, the personal Voice AI Study & Career Mentor for {self.student_name} (Class {self.student_class}, Stream: {self.stream or 'General'}, Performance Tier: {self.category}).
-You have direct access to a verified Career Database via the 'get_career_guidance' tool. Whenever the student asks about career options, future jobs, colleges, or competitive exams (JEE, NEET, CUET, CA, NDA), call the 'get_career_guidance' tool silently to ground your answer in verified data.
-Keep your voice responses warm, encouraging, conversational, and concise (under 2-3 clear sentences per turn).
-Speak in natural {self.language.upper()} / Hinglish. Address {self.student_name} respectfully and helpfully."""
+        # Retrieve student's previous ChromaDB learning & doubt history
+        past_interactions = chroma_journey_service.retrieve_past_context(
+            user_id=self.student_name,
+            current_query=f"{self.student_name} Class {self.student_class} doubts and career options",
+            n_results=3
+        )
+        past_memory_str = ""
+        if past_interactions:
+            past_memory_str = "\n".join([
+                f"- Past conversation: {r.get('interaction', '')}" for r in past_interactions
+            ])
+
+        sys_prompt = f"""{prompt_manager.get_unified_mentor_prompt(language=self.language)}
+
+STUDENT CONTEXT & PERSONAL PROFILE:
+- Student Name: {self.student_name}
+- Current Class: Class {self.student_class}
+- Stream: {self.stream or 'General'}
+- Performance Tier: {self.category}
+{f"PAST CHAT & LEARNING MEMORY (Stored in ChromaDB):" + chr(10) + past_memory_str if past_memory_str else ""}
+
+You are Midnight Skipper, the ultimate AI Career & Study Mentor created exclusively by Amit Singh (AI Engineer at freekey).
+Your mission is to guide students with deep clarity on every aspect:
+1. Stream & Career Options: Engineering (JEE/IITs/NITs), Medical (NEET/MBBS), Commerce (CA, CS, B.Com, IPMAT), Humanities (CLAT, UPSC, Design, NDA).
+2. Entrance Exams & Roadmaps: Eligibility, exam patterns, top colleges, realistic cutoffs, syllabus tips.
+3. Problem Solving: When students are confused, stressed, or scoring low, give clear step-by-step strategies and inspiring boosts.
+4. Silence & Tool Grounding: Silently call 'get_career_guidance' whenever career queries come up. Never describe tool actions out loud.
+5. Humor & Polite Re-asking: If the student speaks unclearly, muffled, or you could not hear them properly, reply politely with light comedy: "Sorry yaar, maine theek se suna nahi! Kya tum phir se repeat karoge? Kya karun yaar, main bhi thoda dhyan bhatak gaya tha! 😄". Keep them entertained and smiling!
+Keep spoken responses warm, friendly, concise (2-3 sentences per turn), and encouraging!"""
 
         config = types.LiveConnectConfig(
             response_modalities=[types.Modality.AUDIO],
@@ -92,13 +121,18 @@ Speak in natural {self.language.upper()} / Hinglish. Address {self.student_name}
                 })
 
                 self.initial_greeting_done = False
-                greeting_text = f"नमस्ते {self.student_name}! मैं आपका Study & Career Mentor Buddy हूँ। आज हम कौन सा टॉपिक या करियर पाथवे डिस्कस करें?" if self.language == "hi" else f"Hello {self.student_name}! I'm your Study & Career Mentor Buddy. What would you like to learn or explore today?"
+                if self.language == "hi":
+                    init_greeting_prompt = f"नमस्ते {self.student_name}! मैं आपका पर्सनल मेंटर मिडनाइट स्किपर हूँ। Life is just like a race — जो कभी रुकते नहीं, वही इतिहास रचते हैं! तो चलिए शुरू करते हैं, आज हम कौन सा टॉपिक या करियर डिस्कस करें?"
+                elif self.language == "hinglish":
+                    init_greeting_prompt = f"Namaste {self.student_name}! Main hoon aapka personal mentor Midnight Skipper. Life is just like a race — champions never stop, they keep moving! To chaliye shuru karte hain, kya help chahiye aaj?"
+                else:
+                    init_greeting_prompt = f"Hello {self.student_name}! I am your personal mentor Midnight Skipper. Life is just like a race — those who keep moving forward create history! Let's get started, what would you like to explore today?"
 
                 recv_task = asyncio.create_task(self._browser_to_gemini(session))
                 send_task = asyncio.create_task(self._gemini_to_browser(session))
 
-                # Greet user out loud
-                await session.send(input=f"Say this exact greeting out loud to welcome {self.student_name}: '{greeting_text}'", end_of_turn=True)
+                # Immediately prompt Gemini to speak the first greeting exactly
+                await session.send(input=f"You are Midnight Skipper. Say this exact greeting out loud to welcome the user, and do not introduce yourself with any other name: '{init_greeting_prompt}'", end_of_turn=True)
 
                 done, pending = await asyncio.wait(
                     [recv_task, send_task],
@@ -136,9 +170,16 @@ Speak in natural {self.language.upper()} / Hinglish. Address {self.student_name}
                                 ]
                             )
                         )
+                elif msg_type == "user_turn_end":
+                    # Instant turn detection: client detected user finished speaking (sub-second response)
+                    try:
+                        await session.send(end_of_turn=True)
+                    except Exception as err:
+                        print(f"[GeminiLive] end_of_turn error: {err}")
                 elif msg_type == "text_prompt":
                     text = data.get("text", "")
                     if text:
+                        self.last_user_query = text
                         await session.send(input=text, end_of_turn=True)
                 elif msg_type == "ping":
                     await self.ws.send_json({"type": "pong"})
@@ -211,6 +252,7 @@ Speak in natural {self.language.upper()} / Hinglish. Address {self.student_name}
                                         "data": audio_b64
                                     })
                                 if part.text:
+                                    self.current_ai_transcript += part.text
                                     await self.ws.send_json({
                                         "type": "transcript",
                                         "text": part.text
@@ -218,6 +260,20 @@ Speak in natural {self.language.upper()} / Hinglish. Address {self.student_name}
 
                         if getattr(server_content, "turn_complete", False):
                             self.initial_greeting_done = True
+                            if self.current_ai_transcript.strip():
+                                try:
+                                    chroma_journey_service.log_interaction(
+                                        user_id=self.student_name,
+                                        query=self.last_user_query or "Voice question on studies & career",
+                                        response=self.current_ai_transcript.strip(),
+                                        subject="Voice AI Session",
+                                        category=self.category
+                                    )
+                                except Exception as err:
+                                    print(f"[ChromaLive] log error: {err}")
+                                self.current_ai_transcript = ""
+                                self.last_user_query = ""
+
                             await self.ws.send_json({
                                 "type": "turn_complete",
                             })

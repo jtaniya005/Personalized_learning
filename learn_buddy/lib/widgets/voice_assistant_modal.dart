@@ -1,7 +1,11 @@
-import 'dart:math' as math;
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:google_fonts/google_fonts.dart';
+import '../services/auth_service.dart';
 import '../services/voice_assistant_service.dart';
+import '../services/web_audio_helper.dart';
+import 'cyberpunk_decorations.dart';
+import 'voice_orb.dart';
 
 enum AssistantState { idle, listening, thinking, speaking }
 
@@ -32,13 +36,6 @@ class _VoiceAssistantModalState extends State<VoiceAssistantModal>
   late AnimationController _rotationController;
   late AnimationController _breatheController;
 
-  final List<String> _quickVoicePrompts = const [
-    'What are the top careers after Class 12 Science PCM?',
-    'Explain the concept of Photosynthesis in simple words',
-    'Best career options for Commerce without Maths',
-    'Give me a 3-hour daily revision timetable for board exams',
-  ];
-
   @override
   void initState() {
     super.initState();
@@ -62,9 +59,11 @@ class _VoiceAssistantModalState extends State<VoiceAssistantModal>
       if (!isSpeaking && _state == AssistantState.speaking) {
         if (mounted) {
           setState(() {
-            _state = AssistantState.idle;
-            _statusText = 'Tap microphone to speak again';
+            _state = AssistantState.listening;
+            _statusText = 'Listening... Speak your question';
           });
+          // Automatically start listening for student's voice response after speaking
+          widget.voiceService.startRecording();
         }
       }
     });
@@ -76,6 +75,92 @@ class _VoiceAssistantModalState extends State<VoiceAssistantModal>
     });
 
     _checkServer();
+
+    // ── Instant Live Voice Session (Voice-to-Voice WebSocket with gemini-live-2.5-flash-native-audio) ──
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (kIsWeb) {
+        _startLiveSession();
+      } else {
+        _speakInitialGreeting();
+      }
+    });
+  }
+
+  void _startLiveSession() {
+    final user = AuthService.currentUser;
+    final name = user?['name'] ?? 'Amit';
+    setState(() {
+      _state = AssistantState.thinking;
+      _statusText = 'Connecting to Gemini Live Voice...';
+      _assistantReply = '';
+    });
+
+    startLiveVoiceSession(
+      language: 'hi',
+      voice: 'Puck',
+      name: name,
+      onStateChange: (stateStr) {
+        if (!mounted) return;
+        setState(() {
+          if (stateStr == 'speaking') {
+            _state = AssistantState.speaking;
+            _statusText = 'Midnight Skipper is speaking...';
+          } else if (stateStr == 'listening') {
+            _state = AssistantState.listening;
+            _statusText = 'Listening... Speak your question';
+          } else if (stateStr == 'connecting') {
+            _state = AssistantState.thinking;
+            _statusText = 'Connecting to Gemini Live Voice...';
+          } else if (stateStr == 'idle') {
+            _state = AssistantState.idle;
+            _statusText = 'Tap avatar to talk with Midnight Skipper';
+          }
+        });
+      },
+      onTranscript: (chunk) {
+        if (!mounted) return;
+        setState(() {
+          _assistantReply += chunk;
+        });
+      },
+      onAudioLevel: (lvl) {
+        if (!mounted) return;
+        setState(() => _amplitude = lvl);
+      },
+      onError: (err) {
+        debugPrint('[VoiceModal] Live voice error: $err');
+        if (!mounted) return;
+        setState(() {
+          _state = AssistantState.idle;
+          _statusText = 'Tap avatar to start live voice';
+        });
+      },
+      onDetailsUpdated: (details) {
+        debugPrint('[VoiceModal] Details updated: $details');
+      },
+    );
+  }
+
+  Future<void> _speakInitialGreeting() async {
+    const greeting = "नमस्ते! मैं आपका पर्सनल मेंटर मिडनाइट स्किपर हूँ। Life is just like a race — जो कभी रुकते नहीं, वही इतिहास रचते हैं! तो चलिए शुरू करते हैं, आपका शुभ नाम क्या है?";
+    if (!mounted) return;
+    setState(() {
+      _state = AssistantState.speaking;
+      _statusText = 'Midnight Skipper is speaking...';
+      _assistantReply = greeting;
+    });
+
+    try {
+      await widget.voiceService.speakText(greeting, language: 'hi');
+    } catch (e) {
+      debugPrint('[VoiceModal] Greeting playback error: $e');
+      if (mounted) {
+        setState(() {
+          _state = AssistantState.idle;
+          _statusText = 'Tap avatar to speak with Buddy';
+        });
+      }
+    }
   }
 
   Future<void> _checkServer() async {
@@ -85,6 +170,9 @@ class _VoiceAssistantModalState extends State<VoiceAssistantModal>
 
   @override
   void dispose() {
+    if (kIsWeb) {
+      stopLiveVoiceSession();
+    }
     _pulseController.dispose();
     _rotationController.dispose();
     _breatheController.dispose();
@@ -92,6 +180,19 @@ class _VoiceAssistantModalState extends State<VoiceAssistantModal>
   }
 
   Future<void> _toggleVoice() async {
+    if (kIsWeb) {
+      if (_state == AssistantState.speaking || _state == AssistantState.listening || _state == AssistantState.thinking) {
+        stopLiveVoiceSession();
+        setState(() {
+          _state = AssistantState.idle;
+          _statusText = 'Voice paused. Tap avatar to talk.';
+        });
+      } else {
+        _startLiveSession();
+      }
+      return;
+    }
+
     if (_state == AssistantState.listening) {
       setState(() {
         _state = AssistantState.thinking;
@@ -128,7 +229,7 @@ class _VoiceAssistantModalState extends State<VoiceAssistantModal>
       await widget.voiceService.stopSpeaking();
       setState(() {
         _state = AssistantState.idle;
-        _statusText = 'Voice stopped. Tap microphone to speak.';
+        _statusText = 'Voice stopped. Tap avatar to speak.';
       });
     } else if (_state == AssistantState.idle) {
       final started = await widget.voiceService.startRecording();
@@ -137,13 +238,23 @@ class _VoiceAssistantModalState extends State<VoiceAssistantModal>
           _state = AssistantState.listening;
           _statusText = 'Listening... Tap again when finished';
           _userSpeech = '';
-          _assistantReply = '';
         });
       }
     }
   }
 
   Future<void> _askQuickPrompt(String prompt) async {
+    if (kIsWeb) {
+      setState(() {
+        _userSpeech = prompt;
+        _assistantReply = '';
+        _state = AssistantState.thinking;
+        _statusText = 'Midnight Skipper is thinking...';
+      });
+      sendLiveTextPrompt(prompt);
+      return;
+    }
+
     if (_state == AssistantState.listening) {
       await widget.voiceService.cancelRecording();
     }
@@ -182,14 +293,15 @@ class _VoiceAssistantModalState extends State<VoiceAssistantModal>
         maxHeight: MediaQuery.of(context).size.height * 0.88,
       ),
       padding: const EdgeInsets.fromLTRB(20, 14, 20, 24),
-      decoration: const BoxDecoration(
-        color: Color(0xFFFFFDF9), // Warm Editorial Cream
-        borderRadius: BorderRadius.vertical(top: Radius.circular(30)),
+      decoration: BoxDecoration(
+        color: const Color(0xFF0C1022),
+        borderRadius: const BorderRadius.vertical(top: Radius.circular(30)),
+        border: Border.all(color: Colors.white.withOpacity(0.12)),
         boxShadow: [
           BoxShadow(
-            color: Colors.black12,
+            color: Colors.black.withOpacity(0.6),
             blurRadius: 24,
-            offset: Offset(0, -4),
+            offset: const Offset(0, -4),
           ),
         ],
       ),
@@ -202,7 +314,7 @@ class _VoiceAssistantModalState extends State<VoiceAssistantModal>
               width: 44,
               height: 4,
               decoration: BoxDecoration(
-                color: const Color(0xFFD6C8B8),
+                color: Colors.white.withOpacity(0.2),
                 borderRadius: BorderRadius.circular(4),
               ),
             ),
@@ -215,91 +327,184 @@ class _VoiceAssistantModalState extends State<VoiceAssistantModal>
                 Row(
                   children: [
                     Container(
-                      width: 32,
-                      height: 32,
-                      decoration: const BoxDecoration(
-                        color: Color(0xFFFFF3E5),
+                      width: 40,
+                      height: 40,
+                      decoration: BoxDecoration(
+                        gradient: CyberpunkColors.cyanPurpleGradient,
                         shape: BoxShape.circle,
+                        boxShadow: [
+                          BoxShadow(
+                            color: CyberpunkColors.neonCyan.withOpacity(0.4),
+                            blurRadius: 10,
+                          ),
+                        ],
                       ),
                       child: const Center(
-                        child: Icon(Icons.smart_toy_outlined, size: 18, color: Color(0xFFEA580C)),
+                        child: Icon(Icons.smart_toy_rounded, size: 22, color: Colors.white),
                       ),
                     ),
-                    const SizedBox(width: 10),
-                    Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text(
-                          'Voice AI Mentor',
-                          style: GoogleFonts.fraunces(
-                            fontSize: 18,
-                            fontWeight: FontWeight.w700,
-                            color: const Color(0xFF1E1B18),
-                          ),
-                        ),
-                        Text(
-                          'Gemini 2.5 Flash · Pinecone Grounded',
-                          style: GoogleFonts.plusJakartaSans(
-                            fontSize: 11,
-                            fontWeight: FontWeight.w600,
-                            color: const Color(0xFF78716C),
-                          ),
-                        ),
-                      ],
+                    const SizedBox(width: 12),
+                    Text(
+                      'Voice AI Mentor',
+                      style: GoogleFonts.plusJakartaSans(
+                        fontSize: 20,
+                        fontWeight: FontWeight.w800,
+                        color: Colors.white,
+                        letterSpacing: -0.3,
+                      ),
                     ),
                   ],
                 ),
-                Container(
-                  padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+                Row(
+                  children: [
+                    Container(
+                      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+                      decoration: BoxDecoration(
+                        color: _isOnline ? const Color(0xFF064E3B) : const Color(0xFF7F1D1D),
+                        borderRadius: BorderRadius.circular(16),
+                        border: Border.all(
+                          color: _isOnline ? CyberpunkColors.neonCyan : Colors.redAccent,
+                        ),
+                        boxShadow: [
+                          if (_isOnline)
+                            BoxShadow(
+                              color: CyberpunkColors.neonCyan.withOpacity(0.3),
+                              blurRadius: 6,
+                            ),
+                        ],
+                      ),
+                      child: Row(
+                        children: [
+                          Container(
+                            width: 7,
+                            height: 7,
+                            decoration: BoxDecoration(
+                              shape: BoxShape.circle,
+                              color: _isOnline ? CyberpunkColors.neonCyan : Colors.redAccent,
+                            ),
+                          ),
+                          const SizedBox(width: 5),
+                          Text(
+                            _isOnline ? 'Online' : 'Offline',
+                            style: GoogleFonts.plusJakartaSans(
+                              fontSize: 11,
+                              fontWeight: FontWeight.w700,
+                              color: Colors.white,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                    const SizedBox(width: 10),
+                    GestureDetector(
+                      onTap: () => Navigator.of(context).pop(),
+                      child: Container(
+                        width: 32,
+                        height: 32,
+                        decoration: BoxDecoration(
+                          color: Colors.white.withOpacity(0.08),
+                          shape: BoxShape.circle,
+                          border: Border.all(color: Colors.white.withOpacity(0.15)),
+                        ),
+                        child: const Icon(Icons.close_rounded, color: Colors.white70, size: 18),
+                      ),
+                    ),
+                  ],
+                ),
+              ],
+            ),
+
+            const SizedBox(height: 24),
+
+            // Central Reactive VoiceOrb Widget (matching Voice_AI)
+            Padding(
+              padding: const EdgeInsets.symmetric(vertical: 8),
+              child: VoiceOrb(
+                state: _state == AssistantState.listening
+                    ? VoiceOrbState.listening
+                    : _state == AssistantState.thinking
+                        ? VoiceOrbState.processing
+                        : _state == AssistantState.speaking
+                            ? VoiceOrbState.speaking
+                            : VoiceOrbState.idle,
+                audioLevel: _amplitude,
+                size: 155,
+                onTap: _toggleVoice,
+              ),
+            ),
+
+            const SizedBox(height: 8),
+
+            // Live Conversational Status & Instruction (Only when active)
+            if (_state != AssistantState.idle)
+              AnimatedSwitcher(
+                duration: const Duration(milliseconds: 250),
+                child: Container(
+                  padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 6),
                   decoration: BoxDecoration(
-                    color: _isOnline ? const Color(0xFFECFDF5) : const Color(0xFFFEF2F2),
-                    borderRadius: BorderRadius.circular(16),
+                    color: (_state == AssistantState.listening
+                            ? CyberpunkColors.neonCyan
+                            : CyberpunkColors.neonPurple)
+                        .withOpacity(0.12),
+                    borderRadius: BorderRadius.circular(20),
                     border: Border.all(
-                      color: _isOnline ? const Color(0xFFA7F3D0) : const Color(0xFFFCA5A5),
+                      color: (_state == AssistantState.listening
+                              ? CyberpunkColors.neonCyan
+                              : CyberpunkColors.neonPurple)
+                          .withOpacity(0.35),
                     ),
                   ),
                   child: Row(
+                    mainAxisSize: MainAxisSize.min,
                     children: [
-                      Container(
-                        width: 7,
-                        height: 7,
-                        decoration: BoxDecoration(
-                          shape: BoxShape.circle,
-                          color: _isOnline ? const Color(0xFF059669) : const Color(0xFFDC2626),
-                        ),
+                      Icon(
+                        _state == AssistantState.listening
+                            ? Icons.graphic_eq_rounded
+                            : (_state == AssistantState.speaking
+                                ? Icons.volume_up_rounded
+                                : Icons.hourglass_top_rounded),
+                        size: 15,
+                        color: _state == AssistantState.listening
+                            ? CyberpunkColors.neonCyan
+                            : CyberpunkColors.neonPurple,
                       ),
-                      const SizedBox(width: 5),
+                      const SizedBox(width: 6),
                       Text(
-                        _isOnline ? 'Online' : 'Offline',
+                        _state == AssistantState.speaking
+                            ? 'Midnight Skipper is speaking...'
+                            : _state == AssistantState.listening
+                                ? 'Listening... (Speak your question)'
+                                : 'Thinking...',
                         style: GoogleFonts.plusJakartaSans(
-                          fontSize: 11,
-                          fontWeight: FontWeight.w700,
-                          color: _isOnline ? const Color(0xFF059669) : const Color(0xFFDC2626),
+                          fontSize: 12.5,
+                          fontWeight: FontWeight.w600,
+                          color: _state == AssistantState.listening
+                              ? CyberpunkColors.neonCyan
+                              : CyberpunkColors.neonPurple,
                         ),
                       ),
                     ],
                   ),
                 ),
-              ],
-            ),
+              ),
 
-            const SizedBox(height: 18),
+            const SizedBox(height: 16),
 
-            // Transcription & Reply Card
+            // Transcription & Live Subtitles Bubble
             if (_userSpeech.isNotEmpty || _assistantReply.isNotEmpty)
               Container(
                 width: double.infinity,
-                padding: const EdgeInsets.all(14),
-                margin: const EdgeInsets.only(bottom: 16),
+                padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+                margin: const EdgeInsets.only(bottom: 14),
                 decoration: BoxDecoration(
-                  color: Colors.white,
-                  borderRadius: BorderRadius.circular(18),
-                  border: Border.all(color: const Color(0xFFE8DECF)),
+                  color: const Color(0xFF141933).withOpacity(0.85),
+                  borderRadius: BorderRadius.circular(20),
+                  border: Border.all(color: Colors.white.withOpacity(0.12)),
                   boxShadow: [
                     BoxShadow(
-                      color: Colors.black.withOpacity(0.02),
-                      blurRadius: 6,
-                      offset: const Offset(0, 2),
+                      color: Colors.black.withOpacity(0.3),
+                      blurRadius: 10,
+                      offset: const Offset(0, 3),
                     ),
                   ],
                 ),
@@ -309,55 +514,53 @@ class _VoiceAssistantModalState extends State<VoiceAssistantModal>
                     if (_userSpeech.isNotEmpty) ...[
                       Row(
                         children: [
-                          const Icon(Icons.mic, size: 14, color: Color(0xFFEA580C)),
+                          const Icon(Icons.mic_rounded, size: 14, color: CyberpunkColors.neonCyan),
                           const SizedBox(width: 6),
                           Text(
-                            'You asked:',
+                            'You:',
                             style: GoogleFonts.plusJakartaSans(
-                              fontSize: 11.5,
-                              color: const Color(0xFFEA580C),
+                              fontSize: 11,
+                              color: CyberpunkColors.neonCyan,
                               fontWeight: FontWeight.w700,
                             ),
                           ),
                         ],
                       ),
-                      const SizedBox(height: 4),
+                      const SizedBox(height: 2),
                       Text(
                         _userSpeech,
                         style: GoogleFonts.plusJakartaSans(
-                          fontSize: 13.5,
+                          fontSize: 13,
                           fontWeight: FontWeight.w600,
-                          color: const Color(0xFF1E1B18),
+                          color: Colors.white,
                         ),
                       ),
-                      const SizedBox(height: 10),
-                      const Divider(height: 1, color: Color(0xFFF0E7DB)),
-                      const SizedBox(height: 10),
+                      const SizedBox(height: 8),
                     ],
                     if (_assistantReply.isNotEmpty) ...[
                       Row(
                         children: [
-                          const Icon(Icons.auto_awesome, size: 14, color: Color(0xFFD97706)),
+                          const Icon(Icons.auto_awesome_rounded, size: 14, color: CyberpunkColors.neonPurple),
                           const SizedBox(width: 6),
                           Text(
-                            'Buddy replied (Voice AI):',
+                            'Midnight Skipper:',
                             style: GoogleFonts.plusJakartaSans(
-                              fontSize: 11.5,
-                              color: const Color(0xFFD97706),
+                              fontSize: 11,
+                              color: CyberpunkColors.neonPurple,
                               fontWeight: FontWeight.w700,
                             ),
                           ),
                         ],
                       ),
-                      const SizedBox(height: 4),
+                      const SizedBox(height: 2),
                       Text(
                         _assistantReply,
                         style: GoogleFonts.plusJakartaSans(
                           fontSize: 13,
-                          color: const Color(0xFF44403C),
+                          color: Colors.white.withOpacity(0.92),
                           height: 1.4,
                         ),
-                        maxLines: 5,
+                        maxLines: 4,
                         overflow: TextOverflow.ellipsis,
                       ),
                     ],
@@ -365,195 +568,123 @@ class _VoiceAssistantModalState extends State<VoiceAssistantModal>
                 ),
               ),
 
-            // Central Animated Pulsing Microphone Widget
-            SizedBox(
-              height: 140,
-              child: Center(
-                child: Stack(
-                  alignment: Alignment.center,
-                  children: [
-                    // Concentric waves when LISTENING
-                    if (_state == AssistantState.listening)
-                      ...List.generate(3, (index) {
-                        final wave = (_pulseController.value + (index / 3.0)) % 1.0;
-                        final radius = 38.0 + (wave * 38.0) + (_amplitude * 16.0);
-                        final opacity = (1.0 - wave).clamp(0.0, 0.6);
-                        return Container(
-                          width: radius * 2,
-                          height: radius * 2,
-                          decoration: BoxDecoration(
-                            shape: BoxShape.circle,
-                            border: Border.all(
-                              color: const Color(0xFFEA580C).withOpacity(opacity),
-                              width: 2.2,
-                            ),
+            // ── Attractive Neon Glassmorphic Voice Control Dock ──
+            Padding(
+              padding: const EdgeInsets.symmetric(vertical: 8),
+              child: Row(
+                mainAxisAlignment: MainAxisAlignment.center,
+                children: [
+                  // 1. Speaker Audio Indicator / Mute Toggle Button
+                  GestureDetector(
+                    onTap: () {
+                      if (_state == AssistantState.speaking) {
+                        widget.voiceService.stopSpeaking();
+                      }
+                    },
+                    child: Container(
+                      width: 46,
+                      height: 46,
+                      decoration: BoxDecoration(
+                        color: const Color(0xFF141933).withOpacity(0.85),
+                        shape: BoxShape.circle,
+                        border: Border.all(
+                          color: CyberpunkColors.neonCyan.withOpacity(0.4),
+                          width: 1.2,
+                        ),
+                        boxShadow: [
+                          BoxShadow(
+                            color: CyberpunkColors.neonCyan.withOpacity(0.2),
+                            blurRadius: 10,
                           ),
-                        );
-                      }),
-
-                    // Rotating gradient spinner when THINKING
-                    if (_state == AssistantState.thinking)
-                      AnimatedBuilder(
-                        animation: _rotationController,
-                        builder: (_, __) => Transform.rotate(
-                          angle: _rotationController.value * 2 * math.pi,
-                          child: Container(
-                            width: 92,
-                            height: 92,
-                            decoration: const BoxDecoration(
-                              shape: BoxShape.circle,
-                              gradient: SweepGradient(
-                                colors: [
-                                  Colors.transparent,
-                                  Color(0xFFF59E0B),
-                                  Color(0xFFEA580C),
-                                  Colors.transparent,
-                                ],
-                              ),
-                            ),
-                          ),
+                        ],
+                      ),
+                      child: const Center(
+                        child: Icon(
+                          Icons.volume_up_rounded,
+                          color: CyberpunkColors.neonCyan,
+                          size: 21,
                         ),
                       ),
-
-                    // Breathing aura when IDLE or SPEAKING
-                    if (_state == AssistantState.idle || _state == AssistantState.speaking)
-                      AnimatedBuilder(
-                        animation: _breatheController,
-                        builder: (_, __) => Container(
-                          width: 80 + (_breatheController.value * 10),
-                          height: 80 + (_breatheController.value * 10),
-                          decoration: BoxDecoration(
-                            shape: BoxShape.circle,
-                            color: const Color(0xFFF59E0B).withOpacity(0.15),
-                          ),
-                        ),
-                      ),
-
-                    // Core Button
-                    GestureDetector(
-                      onTap: _toggleVoice,
-                      child: Container(
-                        width: 74,
-                        height: 74,
-                        decoration: BoxDecoration(
-                          shape: BoxShape.circle,
-                          gradient: LinearGradient(
-                            colors: _state == AssistantState.listening
-                                ? [const Color(0xFFDC2626), const Color(0xFFEF4444)]
-                                : _state == AssistantState.speaking
-                                    ? [const Color(0xFFF59E0B), const Color(0xFFD97706)]
-                                    : [const Color(0xFFF97316), const Color(0xFFEA580C)],
-                          ),
-                          boxShadow: [
-                            BoxShadow(
-                              color: const Color(0xFFEA580C).withOpacity(0.35),
-                              blurRadius: 16,
-                              offset: const Offset(0, 4),
-                            ),
-                          ],
-                        ),
-                        child: Center(
-                          child: Icon(
-                            _state == AssistantState.listening
-                                ? Icons.stop_rounded
-                                : _state == AssistantState.thinking
-                                    ? Icons.hourglass_top_rounded
-                                    : _state == AssistantState.speaking
-                                        ? Icons.volume_up_rounded
-                                        : Icons.mic_rounded,
-                            color: Colors.white,
-                            size: 34,
-                          ),
-                        ),
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-            ),
-
-            const SizedBox(height: 8),
-
-            // Status message
-            Text(
-              _statusText,
-              textAlign: TextAlign.center,
-              style: GoogleFonts.plusJakartaSans(
-                fontSize: 13.5,
-                fontWeight: FontWeight.w600,
-                color: _state == AssistantState.listening
-                    ? const Color(0xFFDC2626)
-                    : const Color(0xFF1E1B18),
-              ),
-            ),
-
-            if (_state == AssistantState.speaking) ...[
-              const SizedBox(height: 10),
-              TextButton.icon(
-                icon: const Icon(Icons.stop_circle_outlined, size: 18, color: Color(0xFFDC2626)),
-                label: Text(
-                  'Stop Speaking',
-                  style: GoogleFonts.plusJakartaSans(
-                    fontWeight: FontWeight.w700,
-                    color: const Color(0xFFDC2626),
-                  ),
-                ),
-                onPressed: () async {
-                  await widget.voiceService.stopSpeaking();
-                  setState(() {
-                    _state = AssistantState.idle;
-                    _statusText = 'Speech stopped. Tap microphone to speak.';
-                  });
-                },
-              ),
-            ],
-
-            const SizedBox(height: 16),
-
-            // Quick Voice Suggestion Prompts
-            Align(
-              alignment: Alignment.centerLeft,
-              child: Text(
-                'Try asking verbally:',
-                style: GoogleFonts.plusJakartaSans(
-                  fontSize: 12,
-                  fontWeight: FontWeight.w700,
-                  color: const Color(0xFF78716C),
-                ),
-              ),
-            ),
-            const SizedBox(height: 8),
-            Wrap(
-              spacing: 8,
-              runSpacing: 8,
-              children: _quickVoicePrompts.map((p) {
-                return GestureDetector(
-                  onTap: () => _askQuickPrompt(p),
-                  child: Container(
-                    padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 7),
-                    decoration: BoxDecoration(
-                      color: Colors.white,
-                      borderRadius: BorderRadius.circular(16),
-                      border: Border.all(color: const Color(0xFFE8DECF)),
-                    ),
-                    child: Row(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        const Icon(Icons.record_voice_over_rounded, size: 14, color: Color(0xFFEA580C)),
-                        const SizedBox(width: 6),
-                        Text(
-                          p,
-                          style: GoogleFonts.plusJakartaSans(
-                            fontSize: 11.5,
-                            fontWeight: FontWeight.w600,
-                            color: const Color(0xFF1E1B18),
-                          ),
-                        ),
-                      ],
                     ),
                   ),
-                );
-              }).toList(),
+
+                  const SizedBox(width: 22),
+
+                  // 2. Central Glowing Neon Action Button (Speak / Pause)
+                  GestureDetector(
+                    onTap: _toggleVoice,
+                    child: Container(
+                      width: 64,
+                      height: 64,
+                      decoration: BoxDecoration(
+                        gradient: CyberpunkColors.cyanPurpleGradient,
+                        shape: BoxShape.circle,
+                        boxShadow: [
+                          BoxShadow(
+                            color: (_state == AssistantState.listening
+                                    ? CyberpunkColors.neonCyan
+                                    : CyberpunkColors.neonPurple)
+                                .withOpacity(0.55),
+                            blurRadius: 18,
+                            spreadRadius: 2,
+                            offset: const Offset(0, 3),
+                          ),
+                        ],
+                      ),
+                      child: Center(
+                        child: Icon(
+                          _state == AssistantState.idle
+                              ? Icons.mic_rounded
+                              : (_state == AssistantState.listening
+                                  ? Icons.graphic_eq_rounded
+                                  : Icons.pause_rounded),
+                          color: Colors.white,
+                          size: 30,
+                        ),
+                      ),
+                    ),
+                  ),
+
+                  const SizedBox(width: 22),
+
+                  // 3. Reset / Reconnect Live Voice Session
+                  GestureDetector(
+                    onTap: () {
+                      if (kIsWeb) {
+                        stopLiveVoiceSession();
+                        _startLiveSession();
+                      } else {
+                        _speakInitialGreeting();
+                      }
+                    },
+                    child: Container(
+                      width: 46,
+                      height: 46,
+                      decoration: BoxDecoration(
+                        color: const Color(0xFF141933).withOpacity(0.85),
+                        shape: BoxShape.circle,
+                        border: Border.all(
+                          color: CyberpunkColors.neonPurple.withOpacity(0.4),
+                          width: 1.2,
+                        ),
+                        boxShadow: [
+                          BoxShadow(
+                            color: CyberpunkColors.neonPurple.withOpacity(0.2),
+                            blurRadius: 10,
+                          ),
+                        ],
+                      ),
+                      child: const Center(
+                        child: Icon(
+                          Icons.refresh_rounded,
+                          color: CyberpunkColors.neonPurple,
+                          size: 21,
+                        ),
+                      ),
+                    ),
+                  ),
+                ],
+              ),
             ),
           ],
         ),

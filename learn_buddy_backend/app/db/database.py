@@ -6,9 +6,14 @@ from app.core.config import settings
 
 db_url = settings.DATABASE_URL
 
+# Absolute path to backend's SQLite DB to prevent empty DB creation when run from root
+BACKEND_DIR = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", ".."))
+SQLITE_DB_PATH = os.path.join(BACKEND_DIR, "sql_app.db")
+SQLITE_URL = f"sqlite:///{SQLITE_DB_PATH.replace(os.sep, '/')}"
+
 # If explicitly set to local SQLite, or if pointing to the expired legacy Supabase tenant, use SQLite directly
 if os.getenv("USE_LOCAL_DB", "").lower() in ("true", "1") or "fxhklhfapzplvvafndqq" in db_url:
-    db_url = "sqlite:///./sql_app.db"
+    db_url = SQLITE_URL
 
 if db_url.startswith("postgresql://"):
     db_url = db_url.replace("postgresql://", "postgresql+psycopg2://", 1)
@@ -25,7 +30,7 @@ try:
             pass
 except Exception:
     # Clean fallback to SQLite for local development
-    engine = create_engine("sqlite:///./sql_app.db", connect_args={"check_same_thread": False})
+    engine = create_engine(SQLITE_URL, connect_args={"check_same_thread": False})
 
 SessionLocal = sessionmaker(autocommit=False, autoflush=False, bind=engine)
 

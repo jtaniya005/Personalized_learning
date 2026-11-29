@@ -12,6 +12,7 @@ import 'package:record/record.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:uuid/uuid.dart';
 import 'auth_service.dart';
+import 'web_audio_helper.dart';
 
 class VoiceResponse {
   final String question;
@@ -67,9 +68,9 @@ class VoiceAssistantService {
   Stream<double> get amplitudeStream => _amplitudeController.stream;
 
   static String getDefaultBaseUrl() {
-    if (kIsWeb) return 'http://localhost:8001';
-    if (Platform.isAndroid) return 'http://10.0.2.2:8001';
-    return 'http://localhost:8001';
+    if (kIsWeb) return 'http://localhost:8000';
+    if (Platform.isAndroid) return 'http://10.0.2.2:8000';
+    return 'http://localhost:8000';
   }
 
   Future<void> init() async {
@@ -83,8 +84,8 @@ class VoiceAssistantService {
     _sessionId = prefs.getString(_keySessionId) ?? const Uuid().v4();
     await prefs.setString(_keySessionId, _sessionId);
 
-    // Auto-detect live port (8001 or 8000)
-    for (final port in [8001, 8000]) {
+    // Auto-detect live port (8000 or 8001)
+    for (final port in [8000, 8001]) {
       try {
         final host = kIsWeb ? 'http://localhost:$port' : (Platform.isAndroid ? 'http://10.0.2.2:$port' : 'http://127.0.0.1:$port');
         final res = await _client.get(Uri.parse('$host/api/health')).timeout(const Duration(milliseconds: 700));
@@ -303,6 +304,73 @@ class VoiceAssistantService {
     }
   }
 
+  /// Speaks text directly using Edge-TTS (/api/tts) with local Web Audio/Speech fallback
+  Future<void> speakText(String text, {String language = 'hi'}) async {
+    await stopSpeaking();
+    _isSpeaking = true;
+    _speakingStateController.add(true);
+
+    if (kIsWeb) {
+      initWebAudioContext();
+    }
+
+    final candidateUrls = [
+      if (_baseUrl.isNotEmpty) _baseUrl,
+      'http://localhost:8000',
+      'http://localhost:8001',
+      if (Platform.isAndroid) 'http://10.0.2.2:8000',
+    ];
+
+    for (final base in candidateUrls) {
+      try {
+        final uri = Uri.parse('$base/api/tts');
+        final response = await _client.post(
+          uri,
+          headers: {'Content-Type': 'application/json'},
+          body: jsonEncode({'text': text, 'language': language}),
+        ).timeout(const Duration(seconds: 8));
+
+        if (response.statusCode >= 200 && response.statusCode < 300) {
+          final bytes = response.bodyBytes;
+          if (bytes.isNotEmpty) {
+            _baseUrl = base;
+            if (kIsWeb) {
+              final b64 = base64Encode(bytes);
+              final played = playWebAudioBase64(b64, () {
+                _finishSpeaking();
+              });
+              if (played) return;
+            } else {
+              await _player.play(BytesSource(bytes, mimeType: 'audio/mpeg'));
+              return;
+            }
+          }
+        }
+      } catch (e) {
+        debugPrint('[VoiceAssistantService] /api/tts on $base failed: $e');
+      }
+    }
+
+    // Web SpeechSynthesis Fallback (zero latency in Chrome)
+    if (kIsWeb) {
+      final played = speakWebAudioText(text, language, () {
+        _finishSpeaking();
+      });
+      if (played) return;
+    }
+
+    // Mobile Local TTS Fallback
+    try {
+      await _tts.setSpeechRate(0.48);
+      await _tts.setPitch(1.0);
+      await _tts.setLanguage(language == 'hi' || language == 'hinglish' ? 'hi-IN' : 'en-US');
+      await _tts.speak(text);
+    } catch (e) {
+      debugPrint('[VoiceAssistantService] TTS speak failed: $e');
+      _finishSpeaking();
+    }
+  }
+
   /// Plays audio response (base64 or TTS fallback)
   Future<void> playVoiceResponse(VoiceResponse response) async {
     await stopSpeaking();
@@ -318,32 +386,40 @@ class VoiceAssistantService {
 
         var clean = response.audioBase64!.trim();
         if (clean.contains(',')) clean = clean.split(',').last;
-        final bytes = base64Decode(clean);
 
         if (kIsWeb) {
-          try {
-            await _player.play(BytesSource(bytes));
-          } catch (_) {
-            await _player.play(UrlSource('data:audio/mp3;base64,$clean'));
-          }
+          final played = playWebAudioBase64(clean, () {
+            _finishSpeaking();
+          });
+          if (played) return;
         } else {
-          await _player.play(BytesSource(bytes));
+          final bytes = base64Decode(clean);
+          await _player.play(BytesSource(bytes, mimeType: 'audio/mpeg'));
+          return;
         }
-        return;
       } catch (e) {
         debugPrint('Server audio failed, falling back to TTS: $e');
       }
     }
 
-    // TTS Fallback
-    if (response.reply.trim().isNotEmpty) {
+    // Web SpeechSynthesis or Mobile TTS Fallback
+    final replyText = response.reply.trim();
+    if (replyText.isNotEmpty) {
+      _isSpeaking = true;
+      _speakingStateController.add(true);
+
+      if (kIsWeb) {
+        final played = speakWebAudioText(replyText, 'hi', () {
+          _finishSpeaking();
+        });
+        if (played) return;
+      }
+
       try {
-        _isSpeaking = true;
-        _speakingStateController.add(true);
-        await _tts.setSpeechRate(0.5);
+        await _tts.setSpeechRate(0.48);
         await _tts.setPitch(1.0);
-        await _tts.setLanguage('en-US');
-        await _tts.speak(response.reply);
+        await _tts.setLanguage('hi-IN');
+        await _tts.speak(replyText);
       } catch (e) {
         debugPrint('TTS fallback failed: $e');
         _finishSpeaking();
@@ -353,6 +429,9 @@ class VoiceAssistantService {
 
   /// Stops audio or speech playback
   Future<void> stopSpeaking() async {
+    if (kIsWeb) {
+      stopWebAudio();
+    }
     try {
       await _player.stop();
     } catch (_) {}

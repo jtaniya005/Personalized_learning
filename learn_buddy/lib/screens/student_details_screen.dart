@@ -207,8 +207,8 @@ class _StudentDetailsScreenState extends State<StudentDetailsScreen> {
     showDialog(
       context: context,
       builder: (ctx) => AlertDialog(
-        backgroundColor: const Color(0xFFFFFDF9),
-        title: Text('Add Subject', style: GoogleFonts.fraunces(fontWeight: FontWeight.bold)),
+        backgroundColor: AppColors.paperCard,
+        title: Text('Add Subject', style: GoogleFonts.fraunces(fontWeight: FontWeight.bold, color: AppColors.ink)),
         content: TextField(
           controller: textCtl,
           autofocus: true,
@@ -317,7 +317,7 @@ class _StudentDetailsScreenState extends State<StudentDetailsScreen> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      backgroundColor: const Color(0xFFFFFDF9),
+      backgroundColor: AppColors.paper,
       body: Stack(
         children: [
           // Screen-dependent floral decoration

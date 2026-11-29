@@ -4,6 +4,7 @@ import 'package:firebase_auth/firebase_auth.dart';
 import '../theme/app_theme.dart';
 import '../widgets/app_logo.dart';
 import '../widgets/page_transitions.dart';
+import '../services/auth_service.dart';
 import 'auth_choice_screen.dart';
 import 'home_screen.dart';
 
@@ -69,22 +70,32 @@ class _SplashScreenState extends State<SplashScreen>
   }
 
   Future<void> _initializeApp() async {
-    // Wait for BOTH the minimum splash duration (2.8s) and the first auth state
-    final results = await Future.wait([
-      FirebaseAuth.instance.authStateChanges().first,
-      Future.delayed(const Duration(milliseconds: 2800)),
+    // Wait for minimum splash delay & restore persistent student login session
+    await Future.wait([
+      AuthService.restoreSession(),
+      Future.delayed(const Duration(milliseconds: 2200)),
     ]);
     
     if (!mounted) return;
     
-    final user = results[0] as User?;
+    final cachedUser = AuthService.currentUser;
+    final firebaseUser = FirebaseAuth.instance.currentUser;
     Widget nextScreen;
     
-    if (user != null && user.emailVerified) {
-      nextScreen = const HomeScreen(
+    if (cachedUser != null) {
+      final studentClass = (cachedUser['student_class'] as num?)?.toInt() ?? 10;
+      final studentName = (cachedUser['name'] ?? 'Student').toString();
+      final avatarIndex = (cachedUser['avatar_index'] as num?)?.toInt() ?? 0;
+      nextScreen = HomeScreen(
+        studentClass: studentClass,
+        studentName: studentName,
+        avatarIndex: avatarIndex,
+      );
+    } else if (firebaseUser != null) {
+      nextScreen = HomeScreen(
         studentClass: 10, 
-        studentName: 'Student', 
-        avatarIndex: 0
+        studentName: firebaseUser.displayName ?? 'Student', 
+        avatarIndex: 0,
       );
     } else {
       nextScreen = const AuthChoiceScreen();

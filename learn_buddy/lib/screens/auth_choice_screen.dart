@@ -2,7 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:google_fonts/google_fonts.dart';
 
 import '../theme/app_theme.dart';
-import '../widgets/theme_decorations.dart';
+import '../widgets/cyberpunk_decorations.dart';
 import '../widgets/page_transitions.dart';
 import 'login_screen.dart';
 import 'register_screen.dart';
@@ -12,202 +12,199 @@ class AuthChoiceScreen extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final size = MediaQuery.of(context).size;
-
     return Scaffold(
-      backgroundColor: const Color(0xFFFFFDF9),
-      body: Stack(
-        children: [
-          // ── Top Left Organic Golden Shape ──
-          Positioned(
-            top: -40,
-            left: -40,
-            child: Container(
-              width: 160,
-              height: 160,
-              decoration: BoxDecoration(
-                shape: BoxShape.circle,
-                gradient: RadialGradient(
-                  colors: [
-                    const Color(0xFFFDE68A).withOpacity(0.55),
-                    const Color(0xFFFFFDF9).withOpacity(0.0),
+      backgroundColor: CyberpunkColors.bgDark,
+      body: CyberpunkBackground(
+        child: SafeArea(
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 26),
+            child: Column(
+              mainAxisAlignment: MainAxisAlignment.center,
+              children: [
+                const Spacer(flex: 3),
+
+                // Glowing AI Mascot
+                const Center(
+                  child: GlowingRobotMascot(size: 110),
+                ),
+                const SizedBox(height: 22),
+
+                // Brand Title
+                Text(
+                  'Learn Buddy',
+                  style: GoogleFonts.plusJakartaSans(
+                    fontSize: 38,
+                    fontWeight: FontWeight.w800,
+                    color: Colors.white,
+                    letterSpacing: -0.8,
+                  ),
+                  textAlign: TextAlign.center,
+                ),
+                const SizedBox(height: 8),
+
+                // Subtitle
+                Text(
+                  'Your AI Mentor & Study Companion\nfor Class 10 & 12',
+                  style: GoogleFonts.plusJakartaSans(
+                    fontSize: 15,
+                    fontWeight: FontWeight.w500,
+                    color: const Color(0xFFA5B4FC).withOpacity(0.88),
+                    height: 1.4,
+                  ),
+                  textAlign: TextAlign.center,
+                ),
+                const SizedBox(height: 24),
+
+                // Feature Highlights row
+                Wrap(
+                  spacing: 8,
+                  runSpacing: 8,
+                  alignment: WrapAlignment.center,
+                  children: [
+                    _buildFeatureChip('✨ AI Voice Mentor'),
+                    _buildFeatureChip('📊 Marksheet OCR'),
+                    _buildFeatureChip('🚀 Adaptive RAG'),
                   ],
                 ),
-              ),
-            ),
-          ),
 
-          // ── Top Right Floral Marigold Decoration ──
-          const Positioned(
-            top: -10,
-            right: -10,
-            child: MarigoldFloralWidget(size: 140),
-          ),
+                const Spacer(flex: 4),
 
-          // ── Bottom Left Floral Marigold Decoration ──
-          const Positioned(
-            bottom: 30,
-            left: -15,
-            child: MarigoldFloralWidget(size: 120, mirror: true),
-          ),
-
-          // ── Bottom Right Stack of Books Illustration ──
-          const Positioned(
-            bottom: 110,
-            right: 24,
-            child: StackOfBooksWidget(width: 90, height: 55),
-          ),
-
-          // ── Main Content Area ──
-          SafeArea(
-            child: Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 28),
-              child: Column(
-                mainAxisAlignment: MainAxisAlignment.center,
-                children: [
-                  const Spacer(flex: 3),
-
-                  // Open Glowing Book Illustration
-                  const Center(
-                    child: OpenBookIllustration(size: 120),
+                // ── 1. Get Started Button (Cyan to Purple Gradient) ──
+                GestureDetector(
+                  onTap: () => Navigator.of(context).push(
+                    FadeSlidePageRoute(page: const RegisterScreen()),
                   ),
-                  const SizedBox(height: 16),
-
-                  // Brand Title
-                  Text(
-                    'Learn Buddy',
-                    style: GoogleFonts.fraunces(
-                      fontSize: 36,
-                      fontWeight: FontWeight.w700,
-                      color: const Color(0xFF1E1B18),
-                      letterSpacing: -0.5,
-                    ),
-                    textAlign: TextAlign.center,
-                  ),
-                  const SizedBox(height: 6),
-
-                  // Subtitle
-                  Text(
-                    'Your Personal Mentor\nfor Class 10 & 12',
-                    style: GoogleFonts.plusJakartaSans(
-                      fontSize: 15,
-                      fontWeight: FontWeight.w600,
-                      color: const Color(0xFF524C42),
-                      height: 1.35,
-                    ),
-                    textAlign: TextAlign.center,
-                  ),
-                  const SizedBox(height: 14),
-
-                  // Cursive Tagline
-                  Text(
-                    'Learn · Plan · Grow.',
-                    style: GoogleFonts.caveat(
-                      fontSize: 26,
-                      fontWeight: FontWeight.bold,
-                      color: const Color(0xFFB45309),
-                      fontStyle: FontStyle.italic,
-                    ),
-                    textAlign: TextAlign.center,
-                  ),
-
-                  const Spacer(flex: 4),
-
-                  // ── Action Buttons ──
-                  // 1. Get Started (Dark Pill)
-                  SizedBox(
+                  child: Container(
                     width: double.infinity,
                     height: 52,
-                    child: ElevatedButton(
-                      onPressed: () => Navigator.of(context).push(
-                        FadeSlidePageRoute(page: const RegisterScreen()),
+                    decoration: BoxDecoration(
+                      gradient: const LinearGradient(
+                        colors: [CyberpunkColors.neonCyan, CyberpunkColors.neonPurple],
+                        begin: Alignment.centerLeft,
+                        end: Alignment.centerRight,
                       ),
-                      style: ElevatedButton.styleFrom(
-                        backgroundColor: const Color(0xFF1E1B18),
-                        foregroundColor: Colors.white,
-                        elevation: 2,
-                        shape: RoundedRectangleBorder(
-                          borderRadius: BorderRadius.circular(28),
+                      borderRadius: BorderRadius.circular(28),
+                      boxShadow: [
+                        BoxShadow(
+                          color: CyberpunkColors.neonCyan.withOpacity(0.35),
+                          blurRadius: 14,
+                          offset: const Offset(-2, 3),
                         ),
-                      ),
-                      child: Row(
-                        mainAxisAlignment: MainAxisAlignment.center,
-                        children: [
-                          Text(
-                            'Get Started',
-                            style: GoogleFonts.plusJakartaSans(
-                              fontSize: 16,
-                              fontWeight: FontWeight.w700,
-                            ),
+                        BoxShadow(
+                          color: CyberpunkColors.neonPurple.withOpacity(0.35),
+                          blurRadius: 14,
+                          offset: const Offset(2, 4),
+                        ),
+                      ],
+                    ),
+                    child: Row(
+                      mainAxisAlignment: MainAxisAlignment.center,
+                      children: [
+                        Text(
+                          'Get Started',
+                          style: GoogleFonts.plusJakartaSans(
+                            fontSize: 16,
+                            fontWeight: FontWeight.w700,
+                            color: Colors.white,
                           ),
-                          const SizedBox(width: 8),
-                          const Icon(Icons.arrow_forward_rounded, size: 18),
-                        ],
-                      ),
+                        ),
+                        const SizedBox(width: 8),
+                        const Icon(Icons.arrow_forward_rounded, size: 18, color: Colors.white),
+                      ],
                     ),
                   ),
-                  const SizedBox(height: 12),
+                ),
+                const SizedBox(height: 14),
 
-                  // 2. Login (White Pill Button)
-                  SizedBox(
+                // ── 2. Login Button (Dark Frosted Glass) ──
+                GestureDetector(
+                  onTap: () => Navigator.of(context).push(
+                    FadeSlidePageRoute(page: const LoginScreen()),
+                  ),
+                  child: Container(
                     width: double.infinity,
                     height: 52,
-                    child: OutlinedButton(
-                      onPressed: () => Navigator.of(context).push(
-                        FadeSlidePageRoute(page: const LoginScreen()),
+                    decoration: BoxDecoration(
+                      color: const Color(0xFF14192E).withOpacity(0.7),
+                      borderRadius: BorderRadius.circular(28),
+                      border: Border.all(
+                        color: Colors.white.withOpacity(0.14),
+                        width: 1.1,
                       ),
-                      style: OutlinedButton.styleFrom(
-                        backgroundColor: Colors.white,
-                        foregroundColor: const Color(0xFF1E1B18),
-                        side: const BorderSide(color: Color(0xFFE5D5BD), width: 1.4),
-                        elevation: 0.5,
-                        shape: RoundedRectangleBorder(
-                          borderRadius: BorderRadius.circular(28),
+                      boxShadow: [
+                        BoxShadow(
+                          color: Colors.black.withOpacity(0.2),
+                          blurRadius: 10,
+                          offset: const Offset(0, 3),
                         ),
-                      ),
+                      ],
+                    ),
+                    child: Center(
                       child: Text(
-                        'Login',
+                        'Log In',
                         style: GoogleFonts.plusJakartaSans(
                           fontSize: 16,
                           fontWeight: FontWeight.w700,
-                          color: const Color(0xFF1E1B18),
+                          color: Colors.white,
                         ),
                       ),
                     ),
                   ),
-                  const SizedBox(height: 16),
+                ),
+                const SizedBox(height: 20),
 
-                  // 3. Footer Link
-                  GestureDetector(
-                    onTap: () => Navigator.of(context).push(
-                      FadeSlidePageRoute(page: const RegisterScreen()),
-                    ),
-                    child: RichText(
-                      text: TextSpan(
-                        style: GoogleFonts.plusJakartaSans(
-                          fontSize: 13.5,
-                          color: const Color(0xFF6B655B),
-                        ),
-                        children: const [
-                          TextSpan(text: 'New here? '),
-                          TextSpan(
-                            text: 'Create Account',
-                            style: TextStyle(
-                              fontWeight: FontWeight.bold,
-                              color: Color(0xFFD97706),
-                            ),
+                // ── 3. Footer Link ──
+                GestureDetector(
+                  onTap: () => Navigator.of(context).push(
+                    FadeSlidePageRoute(page: const RegisterScreen()),
+                  ),
+                  child: RichText(
+                    text: TextSpan(
+                      style: GoogleFonts.plusJakartaSans(
+                        fontSize: 13.5,
+                        color: CyberpunkColors.textMuted,
+                      ),
+                      children: const [
+                        TextSpan(text: 'New here? '),
+                        TextSpan(
+                          text: 'Create Account',
+                          style: TextStyle(
+                            fontWeight: FontWeight.bold,
+                            color: CyberpunkColors.neonCyan,
                           ),
-                        ],
-                      ),
+                        ),
+                      ],
                     ),
                   ),
+                ),
 
-                  const SizedBox(height: 20),
-                ],
-              ),
+                const SizedBox(height: 28),
+              ],
             ),
           ),
-        ],
+        ),
+      ),
+    );
+  }
+
+  Widget _buildFeatureChip(String label) {
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+      decoration: BoxDecoration(
+        color: const Color(0xFF161B33).withOpacity(0.7),
+        borderRadius: BorderRadius.circular(20),
+        border: Border.all(
+          color: Colors.white.withOpacity(0.1),
+          width: 1,
+        ),
+      ),
+      child: Text(
+        label,
+        style: GoogleFonts.plusJakartaSans(
+          fontSize: 11.5,
+          fontWeight: FontWeight.w600,
+          color: CyberpunkColors.textWhite,
+        ),
       ),
     );
   }

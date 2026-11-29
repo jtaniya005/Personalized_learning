@@ -54,8 +54,20 @@ app.include_router(students_router, prefix=settings.API_V1_STR)
 app.include_router(chat_router, prefix=settings.API_V1_STR)
 app.include_router(stub_router, prefix=settings.API_V1_STR)
 
+@app.on_event("startup")
+async def warmup_client():
+    # Pre-initialize Gemini client and credentials in background so WebSocket & Live Voice are instant
+    try:
+        from app.services.ai.gemini_service import get_gemini_client
+        get_gemini_client()
+        print("[INIT] Gemini client successfully pre-warmed for instant voice connections.")
+    except Exception as e:
+        print(f"[WARN] Failed to pre-warm Gemini client: {e}")
+
 @app.get("/health", tags=["Health"])
 @app.get("/api/health", tags=["Health"])
+@app.get("/api/warmup", tags=["Health"])
+@app.get("/api/v1/warmup", tags=["Health"])
 def health_check():
     return {
         "status": "healthy",
@@ -92,6 +104,15 @@ async def tts_endpoint(payload: dict):
 @app.post("/api/reset", tags=["Voice Assistant"])
 def legacy_reset_endpoint():
     return {"ok": True, "message": "Session reset successfully"}
+
+@app.get("/api/chat/history", tags=["Voice Assistant"])
+@app.get("/api/history", tags=["Voice Assistant"])
+def api_chat_history(limit: int = 40, user_id: Optional[str] = None):
+    """Retrieves stored ChromaDB chat interactions."""
+    from app.services.ai.chroma_service import chroma_journey_service
+    uid = user_id or "Student"
+    history = chroma_journey_service.get_recent_history(user_id=uid, limit=limit)
+    return {"history": history, "count": len(history)}
 
 # ── Real-Time WebSocket Voice-to-Voice (Gemini Live) ──
 @app.websocket("/ws/live")

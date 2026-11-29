@@ -5,7 +5,7 @@ import 'package:flutter/material.dart';
 /// every screen already reads `Theme.of(context)` for text styles —
 /// correctly cascades a rebuild to every live screen, including ones
 /// already pushed on the Navigator stack.
-final ValueNotifier<bool> isDarkNotifier = ValueNotifier(false);
+final ValueNotifier<bool> isDarkNotifier = ValueNotifier(true);
 
 /// Current app language: 'en' or 'hi'. Propagated via [AppLocale] so
 /// that toggling it updates every screen instantly without resetting

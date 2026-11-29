@@ -9,9 +9,14 @@ import 'package:firebase_auth/firebase_auth.dart';
 class AuthService {
   static String? _cachedToken;
   static Map<String, dynamic>? _cachedUser;
+  static String? _customHost;
 
-  static String _activePort = '8001';
+  static String _activePort = '8000';
   static String get baseUrl {
+    if (_customHost != null && _customHost!.isNotEmpty) {
+      final host = _customHost!.trim().replaceAll(RegExp(r'/+$'), '');
+      return host.endsWith('/api/v1') ? host : '$host/api/v1';
+    }
     if (kIsWeb) return 'http://localhost:$_activePort/api/v1';
     if (Platform.isAndroid) return 'http://10.0.2.2:$_activePort/api/v1';
     return 'http://127.0.0.1:$_activePort/api/v1';
@@ -19,6 +24,10 @@ class AuthService {
 
   static void setActivePort(String port) {
     _activePort = port;
+  }
+
+  static void setCustomHost(String host) {
+    _customHost = host;
   }
 
   static Map<String, dynamic>? get currentUser => _cachedUser;
@@ -81,34 +90,41 @@ class AuthService {
     String? stream,
     List<String>? subjects,
   }) async {
-    final url = Uri.parse('$baseUrl/auth/register');
-    try {
-      final response = await http.post(
-        url,
-        headers: {'Content-Type': 'application/json'},
-        body: jsonEncode({
-          'name': name,
-          'email': email.trim().toLowerCase(),
-          'password': password,
-          'student_class': studentClass,
-          'school': school,
-          'board': board,
-          'stream': stream,
-          'subjects': subjects ?? [],
-        }),
-      ).timeout(const Duration(seconds: 10));
+    final ports = [_activePort, _activePort == '8000' ? '8001' : '8000'];
+    String lastError = 'Registration failed';
 
-      final data = jsonDecode(response.body);
-      if (response.statusCode == 201) {
-        final token = data['access_token'];
-        final user = data['user'] as Map<String, dynamic>;
-        await _saveSession(token, user);
-        return {'success': true, 'user': user};
+    for (final port in ports) {
+      _activePort = port;
+      final url = Uri.parse('$baseUrl/auth/register');
+      try {
+        final response = await http.post(
+          url,
+          headers: {'Content-Type': 'application/json'},
+          body: jsonEncode({
+            'name': name,
+            'email': email.trim().toLowerCase(),
+            'password': password,
+            'student_class': studentClass,
+            'school': school,
+            'board': board,
+            'stream': stream,
+            'subjects': subjects ?? [],
+          }),
+        ).timeout(const Duration(seconds: 5));
+
+        final data = jsonDecode(response.body);
+        if (response.statusCode == 201) {
+          final token = data['access_token'];
+          final user = data['user'] as Map<String, dynamic>;
+          await _saveSession(token, user);
+          return {'success': true, 'user': user};
+        }
+        return {'success': false, 'message': data['detail'] ?? 'Registration failed'};
+      } catch (e) {
+        lastError = 'Network error: $e';
       }
-      return {'success': false, 'message': data['detail'] ?? 'Registration failed'};
-    } catch (e) {
-      return {'success': false, 'message': 'Network error: $e'};
     }
+    return {'success': false, 'message': lastError};
   }
 
   /// Login student with email and password
@@ -116,28 +132,35 @@ class AuthService {
     required String email,
     required String password,
   }) async {
-    final url = Uri.parse('$baseUrl/auth/login');
-    try {
-      final response = await http.post(
-        url,
-        headers: {'Content-Type': 'application/json'},
-        body: jsonEncode({
-          'email': email.trim().toLowerCase(),
-          'password': password,
-        }),
-      ).timeout(const Duration(seconds: 10));
+    final ports = [_activePort, _activePort == '8000' ? '8001' : '8000'];
+    String lastError = 'Invalid credentials';
 
-      final data = jsonDecode(response.body);
-      if (response.statusCode == 200) {
-        final token = data['access_token'];
-        final user = data['user'] as Map<String, dynamic>;
-        await _saveSession(token, user);
-        return {'success': true, 'user': user};
+    for (final port in ports) {
+      _activePort = port;
+      final url = Uri.parse('$baseUrl/auth/login');
+      try {
+        final response = await http.post(
+          url,
+          headers: {'Content-Type': 'application/json'},
+          body: jsonEncode({
+            'email': email.trim().toLowerCase(),
+            'password': password,
+          }),
+        ).timeout(const Duration(seconds: 5));
+
+        final data = jsonDecode(response.body);
+        if (response.statusCode == 200) {
+          final token = data['access_token'];
+          final user = data['user'] as Map<String, dynamic>;
+          await _saveSession(token, user);
+          return {'success': true, 'user': user};
+        }
+        return {'success': false, 'message': data['detail'] ?? 'Invalid credentials'};
+      } catch (e) {
+        lastError = 'Network error: $e';
       }
-      return {'success': false, 'message': data['detail'] ?? 'Invalid credentials'};
-    } catch (e) {
-      return {'success': false, 'message': 'Network error: $e'};
     }
+    return {'success': false, 'message': lastError};
   }
 
   /// Update student academic details
@@ -300,28 +323,35 @@ class AuthService {
 
   /// Get past chat interactions from ChromaDB
   static Future<List<Map<String, dynamic>>> getChatHistory() async {
-    final url = Uri.parse('$baseUrl/chat/history');
-    try {
-      final token = await _getToken();
-      final response = await http.get(
-        url,
-        headers: {
-          'Content-Type': 'application/json',
-          if (token != null) 'Authorization': 'Bearer $token',
-        },
-      ).timeout(const Duration(seconds: 8));
+    final user = currentUser;
+    final uid = (user?['id'] ?? user?['name'] ?? 'Student').toString();
+    final candidateUrls = [
+      Uri.parse('$baseUrl/chat/history?user_id=$uid'),
+      Uri.parse('${baseUrl.replaceAll("/api/v1", "")}/api/chat/history?user_id=$uid'),
+    ];
 
-      if (response.statusCode == 200) {
-        final data = jsonDecode(response.body);
-        final list = (data['history'] as List? ?? [])
-            .map((item) => item as Map<String, dynamic>)
-            .toList();
-        return list;
+    for (final url in candidateUrls) {
+      try {
+        final token = await _getToken();
+        final response = await http.get(
+          url,
+          headers: {
+            'Content-Type': 'application/json',
+            if (token != null) 'Authorization': 'Bearer $token',
+          },
+        ).timeout(const Duration(seconds: 5));
+
+        if (response.statusCode == 200) {
+          final data = jsonDecode(response.body);
+          final list = (data['history'] as List? ?? [])
+              .map((item) => item as Map<String, dynamic>)
+              .toList();
+          return list;
+        }
+      } catch (e) {
+        debugPrint('getChatHistory attempt on $url failed: $e');
       }
-      return [];
-    } catch (e) {
-      debugPrint('getChatHistory failed: $e');
-      return [];
     }
+    return [];
   }
 }

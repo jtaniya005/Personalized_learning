@@ -96,14 +96,22 @@ async def send_chat_message(
 
 @router.get("/history")
 def get_chat_history(
-    limit: int = 30,
-    current_user: User = Depends(get_current_user)
+    limit: int = 40,
+    user_id: Optional[str] = None,
+    current_user: Optional[User] = Depends(get_current_user_optional)
 ):
     """Retrieves previous chat interactions stored in ChromaDB for this student."""
+    uid = str(current_user.id) if (current_user and current_user.id) else (user_id or "Student")
     history = chroma_journey_service.get_recent_history(
-        user_id=current_user.id,
+        user_id=uid,
         limit=limit
     )
+    # Also fallback to name or generic guest if empty
+    if not history and current_user and current_user.name:
+        history = chroma_journey_service.get_recent_history(
+            user_id=current_user.name,
+            limit=limit
+        )
     return {"history": history, "count": len(history)}
 
 # Core handler callable both internally and via FastAPI route

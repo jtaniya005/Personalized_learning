@@ -41,6 +41,512 @@
       cMapPacked: true,
     }
   </script>
+  <script type="text/javascript">
+    // Voice AI Audio & Speech Synthesis Engine (matching Voice_AI)
+    window.voiceAiAudio = {
+      currentAudio: null,
+      audioCtx: null,
+
+      initContext: function() {
+        try {
+          const AudioContextClass = window.AudioContext || window.webkitAudioContext;
+          if (!window.voiceAiAudio.audioCtx && AudioContextClass) {
+            window.voiceAiAudio.audioCtx = new AudioContextClass();
+          }
+          if (window.voiceAiAudio.audioCtx && window.voiceAiAudio.audioCtx.state === 'suspended') {
+            window.voiceAiAudio.audioCtx.resume();
+          }
+        } catch (e) {
+          console.warn('[VoiceAI] AudioContext resume failed:', e);
+        }
+      },
+
+      stop: function() {
+        if (window.voiceAiAudio.currentAudio) {
+          try {
+            window.voiceAiAudio.currentAudio.pause();
+            window.voiceAiAudio.currentAudio.currentTime = 0;
+          } catch (_) {}
+          window.voiceAiAudio.currentAudio = null;
+        }
+        if (window.speechSynthesis) {
+          try {
+            window.speechSynthesis.cancel();
+          } catch (_) {}
+        }
+      },
+
+      playBase64Mp3: function(base64Data, onEndCallback) {
+        window.voiceAiAudio.stop();
+        window.voiceAiAudio.initContext();
+
+        try {
+          let clean = (base64Data || '').trim();
+          if (clean.indexOf(',') !== -1) clean = clean.split(',')[1];
+          const byteCharacters = atob(clean);
+          const byteNumbers = new Array(byteCharacters.length);
+          for (let i = 0; i < byteCharacters.length; i++) {
+            byteNumbers[i] = byteCharacters.charCodeAt(i);
+          }
+          const byteArray = new Uint8Array(byteNumbers);
+          const blob = new Blob([byteArray], { type: 'audio/mpeg' });
+          const url = URL.createObjectURL(blob);
+          const audio = new Audio(url);
+          audio.volume = 1.0;
+          window.voiceAiAudio.currentAudio = audio;
+
+          let hasEnded = false;
+          const finish = function() {
+            if (!hasEnded) {
+              hasEnded = true;
+              URL.revokeObjectURL(url);
+              window.voiceAiAudio.currentAudio = null;
+              if (typeof onEndCallback === 'function') onEndCallback();
+            }
+          };
+
+          audio.onended = finish;
+          audio.onerror = function(err) {
+            console.warn('[VoiceAI] HTML Audio error, falling back:', err);
+            finish();
+          };
+
+          const playPromise = audio.play();
+          if (playPromise !== undefined) {
+            playPromise.then(function() {
+              console.log('[VoiceAI] HTML Audio playing successfully!');
+            }).catch(function(error) {
+              console.warn('[VoiceAI] Audio autoplay was prevented:', error);
+              finish();
+            });
+          }
+          return true;
+        } catch (e) {
+          console.error('[VoiceAI] playBase64Mp3 exception:', e);
+          if (typeof onEndCallback === 'function') onEndCallback();
+          return false;
+        }
+      },
+
+      speakText: function(text, lang, onEndCallback) {
+        window.voiceAiAudio.stop();
+        window.voiceAiAudio.initContext();
+
+        if (!('speechSynthesis' in window)) {
+          if (typeof onEndCallback === 'function') onEndCallback();
+          return false;
+        }
+
+        // Clean text: strip markdown characters (*, _, #, `, etc.)
+        const cleanText = (text || '')
+          .replace(/[*_#`~>•]/g, '')
+          .replace(/\[([^\]]+)\]\([^)]+\)/g, '$1')
+          .trim();
+
+        if (!cleanText) {
+          if (typeof onEndCallback === 'function') onEndCallback();
+          return false;
+        }
+
+        const utterance = new SpeechSynthesisUtterance(cleanText);
+        utterance.volume = 1.0;
+        utterance.rate = 1.0;
+        utterance.pitch = 1.0;
+
+        const voices = window.speechSynthesis.getVoices();
+        let targetLang = (lang === 'hi' || lang === 'hinglish') ? 'hi-IN' : 'en-US';
+
+        const matchedVoice = voices.find(function(v) {
+          return v.lang && (v.lang.startsWith(targetLang) || v.lang.replace('_', '-').startsWith(targetLang));
+        }) || voices.find(function(v) {
+          return v.lang && v.lang.startsWith('hi');
+        }) || voices.find(function(v) {
+          return v.lang && v.lang.startsWith('en');
+        });
+
+        if (matchedVoice) {
+          utterance.voice = matchedVoice;
+        }
+        utterance.lang = targetLang;
+
+        window.__currentVoiceUtterance = utterance;
+
+        let hasEnded = false;
+        const safeEnd = function() {
+          if (!hasEnded) {
+            hasEnded = true;
+            window.__currentVoiceUtterance = null;
+            if (typeof onEndCallback === 'function') onEndCallback();
+          }
+        };
+
+        utterance.onend = safeEnd;
+        utterance.onerror = function(e) {
+          console.warn('[VoiceAI] SpeechSynthesis error:', e);
+          safeEnd();
+        };
+
+        window.speechSynthesis.speak(utterance);
+        console.log('[VoiceAI] SpeechSynthesis started speaking!');
+        return true;
+      }
+    };
+
+    // Live WebSocket Voice-to-Voice Session Manager (Direct Port of Voice_AI LiveAudioManager)
+    window.liveVoiceSession = {
+      ws: null,
+      inputAudioCtx: null,
+      outputAudioCtx: null,
+      microphoneStream: null,
+      processorNode: null,
+      analyser: null,
+      animationFrameId: null,
+      nextPlayTime: 0,
+      scheduledSources: [],
+      audioChunkQueue: [],
+      isPlayingQueue: false,
+      isAiSpeaking: false,
+      callbacks: {},
+
+      start: async function(options) {
+        window.liveVoiceSession.stop();
+        window.voiceAiAudio.stop();
+
+        options = options || {};
+        window.liveVoiceSession.callbacks = {
+          onStateChange: options.onStateChange || function() {},
+          onTranscript: options.onTranscript || function() {},
+          onAudioLevel: options.onAudioLevel || function() {},
+          onError: options.onError || function() {},
+          onDetailsUpdated: options.onDetailsUpdated || function() {}
+        };
+
+        const notifyState = function(state) {
+          try { window.liveVoiceSession.callbacks.onStateChange(state); } catch (e) {}
+        };
+
+        notifyState('connecting');
+
+        try {
+          const stream = await navigator.mediaDevices.getUserMedia({
+            audio: {
+              echoCancellation: true,
+              noiseSuppression: true,
+              autoGainControl: true,
+            }
+          });
+          window.liveVoiceSession.microphoneStream = stream;
+
+          const AudioContextClass = window.AudioContext || window.webkitAudioContext;
+          window.liveVoiceSession.inputAudioCtx = new AudioContextClass({ sampleRate: 16000 });
+          window.liveVoiceSession.outputAudioCtx = new AudioContextClass({ sampleRate: 24000 });
+
+          if (window.liveVoiceSession.inputAudioCtx.state === 'suspended') {
+            await window.liveVoiceSession.inputAudioCtx.resume();
+          }
+          if (window.liveVoiceSession.outputAudioCtx.state === 'suspended') {
+            await window.liveVoiceSession.outputAudioCtx.resume();
+          }
+
+          const source = window.liveVoiceSession.inputAudioCtx.createMediaStreamSource(stream);
+          const analyser = window.liveVoiceSession.inputAudioCtx.createAnalyser();
+          analyser.fftSize = 64;
+          source.connect(analyser);
+          window.liveVoiceSession.analyser = analyser;
+
+          const protocol = window.location.protocol === 'https:' ? 'wss:' : 'ws:';
+          const host = window.location.hostname || 'localhost';
+          const port = '8000';
+          const lang = encodeURIComponent(options.language || 'hi');
+          const voice = encodeURIComponent(options.voice || 'Puck');
+          const name = encodeURIComponent(options.name || 'Student');
+          const wsUrl = protocol + '//' + host + ':' + port + '/ws/live?language=' + lang + '&voice=' + voice + '&name=' + name;
+
+          console.log('[LiveVoice] Connecting to WebSocket:', wsUrl);
+          const ws = new WebSocket(wsUrl);
+          window.liveVoiceSession.ws = ws;
+
+          ws.onopen = function() {
+            console.log('[LiveVoice] WebSocket connected!');
+            window.liveVoiceSession.isAiSpeaking = true;
+            window.liveVoiceSession.turnCompleteReceived = false;
+            notifyState('speaking');
+
+            const processor = window.liveVoiceSession.inputAudioCtx.createScriptProcessor(512, 1, 1);
+            window.liveVoiceSession.processorNode = processor;
+
+            let userHasSpoken = false;
+            let silenceTimer = null;
+            const SPEECH_RMS_THRESHOLD = 0.015;
+
+            processor.onaudioprocess = function(e) {
+              // Never capture or stream mic while AI is actively speaking (prevents speaker echo from interrupting AI)
+              if (window.liveVoiceSession.isAiSpeaking) {
+                userHasSpoken = false;
+                if (silenceTimer) { clearTimeout(silenceTimer); silenceTimer = null; }
+                return;
+              }
+
+              if (ws.readyState === WebSocket.OPEN) {
+                const inputData = e.inputBuffer.getChannelData(0);
+                
+                // Voice Activity Detection (RMS energy calculation)
+                let sumSquares = 0;
+                for (let i = 0; i < inputData.length; i++) {
+                  sumSquares += inputData[i] * inputData[i];
+                }
+                const rms = Math.sqrt(sumSquares / inputData.length);
+
+                if (rms >= SPEECH_RMS_THRESHOLD) {
+                  userHasSpoken = true;
+                  if (silenceTimer) {
+                    clearTimeout(silenceTimer);
+                    silenceTimer = null;
+                  }
+                } else if (userHasSpoken) {
+                  // User was speaking, now paused/silent -> start instant turn trigger timer (500ms)
+                  if (!silenceTimer) {
+                    silenceTimer = setTimeout(function() {
+                      if (userHasSpoken && !window.liveVoiceSession.isAiSpeaking) {
+                        userHasSpoken = false;
+                        silenceTimer = null;
+                        console.log('[LiveVoice] User finished speaking (silence detected). Triggering instant response!');
+                        if (ws.readyState === WebSocket.OPEN) {
+                          ws.send(JSON.stringify({ type: 'user_turn_end' }));
+                        }
+                      }
+                    }, 500);
+                  }
+                }
+
+                // Send 16-bit PCM chunk to WebSocket
+                const pcm16 = new Int16Array(inputData.length);
+                for (let i = 0; i < inputData.length; i++) {
+                  const s = Math.max(-1, Math.min(1, inputData[i]));
+                  pcm16[i] = s < 0 ? s * 0x8000 : s * 0x7FFF;
+                }
+                const uint8 = new Uint8Array(pcm16.buffer);
+                let binary = '';
+                for (let i = 0; i < uint8.byteLength; i++) {
+                  binary += String.fromCharCode(uint8[i]);
+                }
+                const b64 = window.btoa(binary);
+                ws.send(JSON.stringify({ type: 'audio_chunk', data: b64 }));
+              }
+            };
+
+            source.connect(processor);
+            const muteNode = window.liveVoiceSession.inputAudioCtx.createGain();
+            muteNode.gain.value = 0;
+            processor.connect(muteNode);
+            muteNode.connect(window.liveVoiceSession.inputAudioCtx.destination);
+
+            const dataArray = new Uint8Array(analyser.frequencyBinCount);
+            const updateLevel = function() {
+              if (window.liveVoiceSession.analyser) {
+                window.liveVoiceSession.analyser.getByteFrequencyData(dataArray);
+                let sum = 0;
+                for (let i = 0; i < dataArray.length; i++) sum += dataArray[i];
+                const avg = sum / dataArray.length;
+                const normalized = Math.min(1, avg / 128);
+                try {
+                  window.liveVoiceSession.callbacks.onAudioLevel(normalized);
+                } catch (_) {}
+              }
+              window.liveVoiceSession.animationFrameId = requestAnimationFrame(updateLevel);
+            };
+            updateLevel();
+          };
+
+          ws.onmessage = function(event) {
+            try {
+              const msg = JSON.parse(event.data);
+              if (msg.type === 'audio_out' && msg.data) {
+                window.liveVoiceSession.isAiSpeaking = true;
+                window.liveVoiceSession.turnCompleteReceived = false;
+                notifyState('speaking');
+                window.liveVoiceSession.playPcmChunk(msg.data, 24000);
+              } else if (msg.type === 'transcript' && msg.text) {
+                try { window.liveVoiceSession.callbacks.onTranscript(msg.text); } catch (_) {}
+              } else if (msg.type === 'turn_complete') {
+                console.log('[LiveVoice] Turn complete received from Gemini');
+                window.liveVoiceSession.turnCompleteReceived = true;
+                // Check if all scheduled audio has also finished playing
+                window.liveVoiceSession.checkTurnFinished();
+              } else if (msg.type === 'interrupted') {
+                window.liveVoiceSession.interruptPlayback();
+              } else if (msg.type === 'details_updated' && msg.details) {
+                try { window.liveVoiceSession.callbacks.onDetailsUpdated(JSON.stringify(msg.details)); } catch (_) {}
+              }
+            } catch (err) {
+              console.warn('[LiveVoice] Message parse error:', err);
+            }
+          };
+
+          ws.onerror = function(err) {
+            console.error('[LiveVoice] WebSocket error:', err);
+            try { window.liveVoiceSession.callbacks.onError('WebSocket connection error'); } catch (_) {}
+            notifyState('error');
+          };
+
+          ws.onclose = function() {
+            console.log('[LiveVoice] WebSocket closed');
+            notifyState('idle');
+          };
+
+          return true;
+        } catch (err) {
+          console.error('[LiveVoice] start error:', err);
+          try { window.liveVoiceSession.callbacks.onError(err.message || 'Error starting voice'); } catch (_) {}
+          notifyState('error');
+          return false;
+        }
+      },
+
+      checkTurnFinished: function() {
+        const self = this;
+        if (self.turnCompleteReceived && self.scheduledSources.length === 0 && self.audioChunkQueue.length === 0) {
+          // Extra 200ms acoustic dampening buffer so residual speaker room reverberation is never picked up by mic
+          setTimeout(function() {
+            if (self.turnCompleteReceived && self.scheduledSources.length === 0 && self.audioChunkQueue.length === 0) {
+              self.isPlayingQueue = false;
+              self.isAiSpeaking = false;
+              try {
+                self.callbacks.onStateChange('listening');
+              } catch (_) {}
+            }
+          }, 200);
+        }
+      },
+
+      playPcmChunk: function(base64Pcm, sampleRate) {
+        sampleRate = sampleRate || 24000;
+        if (!this.outputAudioCtx) {
+          const AudioContextClass = window.AudioContext || window.webkitAudioContext;
+          this.outputAudioCtx = new AudioContextClass({ sampleRate: sampleRate });
+        }
+        if (this.outputAudioCtx.state === 'suspended') {
+          this.outputAudioCtx.resume();
+        }
+
+        try {
+          const binaryString = window.atob(base64Pcm);
+          const len = binaryString.length;
+          const bytes = new Uint8Array(len);
+          for (let i = 0; i < len; i++) {
+            bytes[i] = binaryString.charCodeAt(i);
+          }
+          const int16Samples = new Int16Array(bytes.buffer);
+          if (int16Samples.length === 0) return;
+
+          const float32Samples = new Float32Array(int16Samples.length);
+          for (let i = 0; i < int16Samples.length; i++) {
+            float32Samples[i] = int16Samples[i] / 32768.0;
+          }
+
+          this.audioChunkQueue.push(float32Samples);
+
+          if (!this.isPlayingQueue) {
+            this.isPlayingQueue = true;
+            this.flushQueue(sampleRate);
+          } else {
+            this.flushQueue(sampleRate);
+          }
+        } catch (e) {
+          console.warn('[LiveVoice] Error playing PCM chunk:', e);
+        }
+      },
+
+      flushQueue: function(sampleRate) {
+        if (!this.outputAudioCtx) return;
+
+        while (this.audioChunkQueue.length > 0) {
+          const samples = this.audioChunkQueue.shift();
+          if (!samples) break;
+
+          const audioBuffer = this.outputAudioCtx.createBuffer(1, samples.length, sampleRate);
+          audioBuffer.getChannelData(0).set(samples);
+
+          const source = this.outputAudioCtx.createBufferSource();
+          source.buffer = audioBuffer;
+          source.connect(this.outputAudioCtx.destination);
+
+          const currentTime = this.outputAudioCtx.currentTime;
+          if (this.nextPlayTime < currentTime) {
+            this.nextPlayTime = currentTime + 0.02;
+          }
+
+          source.start(this.nextPlayTime);
+          this.nextPlayTime += audioBuffer.duration;
+          this.scheduledSources.push(source);
+
+          const self = this;
+          source.onended = function() {
+            const idx = self.scheduledSources.indexOf(source);
+            if (idx !== -1) {
+              self.scheduledSources.splice(idx, 1);
+            }
+            // Check if turn has completed and queue is completely drained
+            self.checkTurnFinished();
+          };
+        }
+      },
+
+      interruptPlayback: function() {
+        this.audioChunkQueue = [];
+        this.isPlayingQueue = false;
+        this.isAiSpeaking = false;
+        this.turnCompleteReceived = true;
+        for (let i = 0; i < this.scheduledSources.length; i++) {
+          try {
+            this.scheduledSources[i].stop();
+            this.scheduledSources[i].disconnect();
+          } catch (_) {}
+        }
+        this.scheduledSources = [];
+        if (this.outputAudioCtx) {
+          this.nextPlayTime = this.outputAudioCtx.currentTime;
+        }
+      },
+
+      sendTextPrompt: function(text) {
+        if (this.ws && this.ws.readyState === WebSocket.OPEN) {
+          this.ws.send(JSON.stringify({ type: 'text_prompt', text: text }));
+        }
+      },
+
+      stop: function() {
+        if (this.animationFrameId !== null) {
+          cancelAnimationFrame(this.animationFrameId);
+          this.animationFrameId = null;
+        }
+        this.interruptPlayback();
+
+        if (this.ws) {
+          try { this.ws.close(); } catch (_) {}
+          this.ws = null;
+        }
+        if (this.processorNode) {
+          try { this.processorNode.disconnect(); } catch (_) {}
+          this.processorNode = null;
+        }
+        if (this.microphoneStream) {
+          try {
+            this.microphoneStream.getTracks().forEach(function(t) { t.stop(); });
+          } catch (_) {}
+          this.microphoneStream = null;
+        }
+        if (this.inputAudioCtx && this.inputAudioCtx.state !== 'closed') {
+          try { this.inputAudioCtx.close(); } catch (_) {}
+          this.inputAudioCtx = null;
+        }
+        if (this.outputAudioCtx && this.outputAudioCtx.state !== 'closed') {
+          try { this.outputAudioCtx.close(); } catch (_) {}
+          this.outputAudioCtx = null;
+        }
+      }
+    };
+  </script>
   <!--
     You can customize the "flutter_bootstrap.js" script.
     This is useful to provide a custom configuration to the Flutter loader
