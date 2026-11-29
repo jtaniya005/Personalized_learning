@@ -5,12 +5,14 @@ import 'package:flutter/foundation.dart';
 import 'dart:typed_data';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:firebase_auth/firebase_auth.dart';
+import '../config/api_config.dart';
 
 class AuthService {
   static String? _cachedToken;
   static Map<String, dynamic>? _cachedUser;
   static String? _customHost;
 
+<<<<<<< HEAD
   static String _activePort = '8000';
   static String get baseUrl {
     if (_customHost != null && _customHost!.isNotEmpty) {
@@ -21,9 +23,13 @@ class AuthService {
     if (Platform.isAndroid) return 'http://10.0.2.2:$_activePort/api/v1';
     return 'http://127.0.0.1:$_activePort/api/v1';
   }
+=======
+  static String get baseUrl => ApiConfig.apiV1Url;
+>>>>>>> bef196f2549a24a01102b44f006ba85199731e10
 
   static void setActivePort(String port) {
-    _activePort = port;
+    final intPort = int.tryParse(port) ?? ApiConfig.dockerPort;
+    ApiConfig.setBaseUrl(ApiConfig.getLocalBaseUrl(port: intPort));
   }
 
   static void setCustomHost(String host) {

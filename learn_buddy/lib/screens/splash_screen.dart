@@ -70,10 +70,17 @@ class _SplashScreenState extends State<SplashScreen>
   }
 
   Future<void> _initializeApp() async {
+<<<<<<< HEAD
     // Wait for minimum splash delay & restore persistent student login session
     await Future.wait([
       AuthService.restoreSession(),
       Future.delayed(const Duration(milliseconds: 2200)),
+=======
+    // Wait for BOTH the minimum splash duration (2.8s) and the first auth state
+    final results = await Future.wait<dynamic>([
+      FirebaseAuth.instance.authStateChanges().first,
+      Future.delayed(const Duration(milliseconds: 2800)),
+>>>>>>> bef196f2549a24a01102b44f006ba85199731e10
     ]);
     
     if (!mounted) return;
