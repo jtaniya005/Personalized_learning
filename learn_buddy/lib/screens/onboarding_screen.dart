@@ -1,15 +1,10 @@
 import 'package:flutter/material.dart';
-import '../theme/app_theme.dart';
-import '../state/app_settings.dart';
-import 'auth_choice_screen.dart';
+import 'package:google_fonts/google_fonts.dart';
 
-class _Slide {
-  final IconData icon;
-  final Color bg;
-  final String title;
-  final String body;
-  const _Slide(this.icon, this.bg, this.title, this.body);
-}
+import '../theme/app_theme.dart';
+import '../widgets/lavender_widgets.dart';
+import '../widgets/page_transitions.dart';
+import 'auth_choice_screen.dart';
 
 class OnboardingScreen extends StatefulWidget {
   const OnboardingScreen({super.key});
@@ -19,133 +14,157 @@ class OnboardingScreen extends StatefulWidget {
 }
 
 class _OnboardingScreenState extends State<OnboardingScreen> {
-  final PageController controller = PageController();
-  int index = 0;
+  int _currentSlide = 1; // 0, 1, 2
+
+  final List<Map<String, String>> _slides = [
+    {
+      'title': 'Learn with AI Buddy',
+      'body': 'Your round-the-clock tutor for concepts, doubt-clearing and exam tips.',
+    },
+    {
+      'title': 'Personalized\nLearning for You',
+      'body': 'AI-powered study plans,\nsmart practice and\ncontinuous guidance.',
+    },
+    {
+      'title': 'Smart Diagnostic &\nProgress Tracking',
+      'body': 'Scan marksheets, uncover weak areas, and level up with fun brain-breaks.',
+    },
+  ];
 
   void _finish() {
     Navigator.of(context).pushReplacement(
-      PageRouteBuilder(
-        transitionDuration: const Duration(milliseconds: 450),
-        pageBuilder: (_, anim, __) => const AuthChoiceScreen(),
-        transitionsBuilder: (_, anim, __, child) =>
-            FadeTransition(opacity: anim, child: child),
-      ),
+      FadeSlidePageRoute(page: const AuthChoiceScreen()),
     );
+  }
+
+  void _next() {
+    if (_currentSlide < _slides.length - 1) {
+      setState(() => _currentSlide++);
+    } else {
+      _finish();
+    }
   }
 
   @override
   Widget build(BuildContext context) {
-    final slides = [
-      _Slide(Icons.auto_stories_rounded, AppColors.marigold, tr(context, 'onb1_title'), tr(context, 'onb1_body')),
-      _Slide(Icons.face_retouching_natural_rounded, AppColors.coral, tr(context, 'onb2_title'), tr(context, 'onb2_body')),
-      _Slide(Icons.insights_rounded, AppColors.sage, tr(context, 'onb3_title'), tr(context, 'onb3_body')),
-    ];
-    final isLast = index == slides.length - 1;
+    final slide = _slides[_currentSlide];
 
     return Scaffold(
-      backgroundColor: AppColors.paper,
-      body: SafeArea(
+      backgroundColor: const Color(0xFFFFF9F5),
+      body: LavenderWaveBackground(
         child: Column(
           children: [
+            // ── Top Bar with Skip ──
             Align(
               alignment: Alignment.topRight,
               child: Padding(
-                padding: const EdgeInsets.fromLTRB(0, 8, 20, 0),
+                padding: const EdgeInsets.fromLTRB(0, 12, 20, 0),
                 child: TextButton(
                   onPressed: _finish,
-                  child: Text(tr(context, 'onb_skip'),
-                      style: Theme.of(context)
-                          .textTheme
-                          .bodyMedium
-                          ?.copyWith(fontWeight: FontWeight.w700)),
-                ),
-              ),
-            ),
-            Expanded(
-              child: PageView.builder(
-                controller: controller,
-                itemCount: slides.length,
-                onPageChanged: (i) => setState(() => index = i),
-                itemBuilder: (context, i) {
-                  final s = slides[i];
-                  return Padding(
-                    padding: const EdgeInsets.symmetric(horizontal: 32),
-                    child: Column(
-                      mainAxisAlignment: MainAxisAlignment.center,
-                      children: [
-                        Container(
-                          width: 140,
-                          height: 140,
-                          decoration: BoxDecoration(
-                            color: s.bg.withOpacity(0.18),
-                            shape: BoxShape.circle,
-                          ),
-                          alignment: Alignment.center,
-                          child: Container(
-                            width: 92,
-                            height: 92,
-                            decoration: BoxDecoration(
-                              color: s.bg.withOpacity(0.28),
-                              shape: BoxShape.circle,
-                            ),
-                            alignment: Alignment.center,
-                            child: Icon(s.icon, color: AppColors.ink, size: 40),
-                          ),
-                        ),
-                        const SizedBox(height: 36),
-                        Text(
-                          s.title,
-                          textAlign: TextAlign.center,
-                          style: Theme.of(context).textTheme.displayLarge,
-                        ),
-                        const SizedBox(height: 14),
-                        Text(
-                          s.body,
-                          textAlign: TextAlign.center,
-                          style: Theme.of(context).textTheme.bodyMedium,
-                        ),
-                      ],
+                  child: Text(
+                    'Skip',
+                    style: GoogleFonts.poppins(
+                      fontSize: 14,
+                      fontWeight: FontWeight.w600,
+                      color: const Color(0xFF7C728E),
                     ),
-                  );
-                },
-              ),
-            ),
-
-            Row(
-              mainAxisAlignment: MainAxisAlignment.center,
-              children: List.generate(
-                slides.length,
-                (i) => AnimatedContainer(
-                  duration: const Duration(milliseconds: 200),
-                  margin: const EdgeInsets.symmetric(horizontal: 4),
-                  width: i == index ? 22 : 8,
-                  height: 8,
-                  decoration: BoxDecoration(
-                    color: i == index ? AppColors.marigold : AppColors.rule,
-                    borderRadius: BorderRadius.circular(4),
                   ),
                 ),
               ),
             ),
-            const SizedBox(height: 28),
 
+            const Spacer(),
+
+            // ── Student Desk with Laptop & Glowing Lightbulb ──
+            const StudentDeskIllustration(size: 230),
+
+            const SizedBox(height: 36),
+
+            // ── Heading ──
             Padding(
-              padding: const EdgeInsets.fromLTRB(24, 0, 24, 24),
-              child: SizedBox(
-                width: double.infinity,
-                child: ElevatedButton(
-                  onPressed: () {
-                    if (isLast) {
-                      _finish();
-                    } else {
-                      controller.nextPage(
-                        duration: const Duration(milliseconds: 350),
-                        curve: Curves.easeOut,
-                      );
-                    }
-                  },
-                  child: Text(isLast ? tr(context, 'onb_start') : tr(context, 'onb_next')),
+              padding: const EdgeInsets.symmetric(horizontal: 28),
+              child: Text(
+                slide['title']!,
+                textAlign: TextAlign.center,
+                style: GoogleFonts.poppins(
+                  fontSize: 26,
+                  fontWeight: FontWeight.w700,
+                  color: const Color(0xFF2D2342),
+                  height: 1.25,
                 ),
+              ),
+            ),
+            const SizedBox(height: 14),
+
+            // ── Subheading ──
+            Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 36),
+              child: Text(
+                slide['body']!,
+                textAlign: TextAlign.center,
+                style: GoogleFonts.inter(
+                  fontSize: 14,
+                  fontWeight: FontWeight.w400,
+                  color: const Color(0xFF7C728E),
+                  height: 1.45,
+                ),
+              ),
+            ),
+
+            const Spacer(),
+
+            // ── Bottom Indicators + Deep Lavender Forward Button ──
+            Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 28, vertical: 24),
+              child: Row(
+                mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                children: [
+                  // Dot indicators
+                  Row(
+                    children: List.generate(_slides.length, (i) {
+                      final isActive = _currentSlide == i;
+                      return Padding(
+                        padding: const EdgeInsets.only(right: 6),
+                        child: AnimatedContainer(
+                          duration: const Duration(milliseconds: 200),
+                          width: isActive ? 22 : 8,
+                          height: 8,
+                          decoration: BoxDecoration(
+                            color: isActive
+                                ? const Color(0xFF483F72)
+                                : const Color(0xFFD6CEE5),
+                            borderRadius: BorderRadius.circular(4),
+                          ),
+                        ),
+                      );
+                    }),
+                  ),
+
+                  // Deep Lavender Round Forward Button
+                  GestureDetector(
+                    onTap: _next,
+                    child: Container(
+                      width: 54,
+                      height: 54,
+                      decoration: BoxDecoration(
+                        shape: BoxShape.circle,
+                        color: const Color(0xFF483F72),
+                        boxShadow: [
+                          BoxShadow(
+                            color: const Color(0xFF483F72).withOpacity(0.35),
+                            blurRadius: 12,
+                            offset: const Offset(0, 4),
+                          ),
+                        ],
+                      ),
+                      child: const Icon(
+                        Icons.arrow_forward_rounded,
+                        color: Colors.white,
+                        size: 24,
+                      ),
+                    ),
+                  ),
+                ],
               ),
             ),
           ],

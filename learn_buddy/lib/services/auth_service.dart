@@ -12,20 +12,14 @@ class AuthService {
   static Map<String, dynamic>? _cachedUser;
   static String? _customHost;
 
-<<<<<<< HEAD
   static String _activePort = '8000';
   static String get baseUrl {
     if (_customHost != null && _customHost!.isNotEmpty) {
       final host = _customHost!.trim().replaceAll(RegExp(r'/+$'), '');
       return host.endsWith('/api/v1') ? host : '$host/api/v1';
     }
-    if (kIsWeb) return 'http://localhost:$_activePort/api/v1';
-    if (Platform.isAndroid) return 'http://10.0.2.2:$_activePort/api/v1';
-    return 'http://127.0.0.1:$_activePort/api/v1';
+    return ApiConfig.apiV1Url;
   }
-=======
-  static String get baseUrl => ApiConfig.apiV1Url;
->>>>>>> bef196f2549a24a01102b44f006ba85199731e10
 
   static void setActivePort(String port) {
     final intPort = int.tryParse(port) ?? ApiConfig.dockerPort;

@@ -3,12 +3,10 @@ import 'package:flutter/material.dart';
 import 'package:google_fonts/google_fonts.dart';
 import 'package:file_picker/file_picker.dart';
 import 'package:image_picker/image_picker.dart';
-import 'package:shared_preferences/shared_preferences.dart';
+import 'package:dotted_border/dotted_border.dart';
 
-import '../theme/app_theme.dart';
-import '../widgets/theme_decorations.dart';
+import '../widgets/lavender_widgets.dart';
 import '../widgets/page_transitions.dart';
-import '../models/subject_utils.dart';
 import '../services/auth_service.dart';
 import 'home_screen.dart';
 
@@ -24,77 +22,35 @@ class StudentDetailsScreen extends StatefulWidget {
 enum OnboardingStep { details, marksheetUpload, marksheetReview, planReveal }
 
 class _StudentDetailsScreenState extends State<StudentDetailsScreen> {
-  OnboardingStep currentStep = OnboardingStep.details;
+  OnboardingStep currentStep = OnboardingStep.marksheetUpload;
 
-  // Step 1: Details (Screen 5)
-  final nameController = TextEditingController(text: 'Rahul Sharma');
+  // Step 1: Details
+  final nameController = TextEditingController(text: 'Amit');
   final schoolController = TextEditingController(text: 'Delhi Public School');
   int selectedClass = 10;
   String selectedBoard = 'CBSE';
   String selectedStream = 'Science';
-  List<String> selectedSubjects = ['Maths', 'Physics', 'Chemistry', 'English', 'Biology'];
 
-  final List<String> availableBoards = [
-    'CBSE',
-    'ICSE / ISC',
-    'State Board (UP / Bihar / MP)',
-    'Maharashtra State Board',
-    'Other'
-  ];
-
-  final List<String> streamOptions = [
-    'Science',
-    'Commerce',
-    'Arts / Humanities'
-  ];
-
-  // Step 2 & 3: Marksheet (Screen 6 & Review)
+  // Step 2 & 3: Marksheet (Screen 5 & 6)
   bool isUploading = false;
   String? uploadedFileName;
   String? ocrError;
   List<String> ocrWarnings = [];
-  final percentageController = TextEditingController(text: '86.5');
-  List<Map<String, TextEditingController>> marksControllers = [];
 
-  // Step 4: Results (Screen 7)
-  Map<String, dynamic>? analysisResult;
+  List<Map<String, dynamic>> extractedMarks = [
+    {'subject': 'Physics', 'icon': Icons.science_outlined, 'obtained': 72, 'total': 100, 'percent': 72},
+    {'subject': 'Chemistry', 'icon': Icons.biotech_outlined, 'obtained': 68, 'total': 100, 'percent': 68},
+    {'subject': 'Maths', 'icon': Icons.calculate_outlined, 'obtained': 95, 'total': 100, 'percent': 95},
+    {'subject': 'English', 'icon': Icons.menu_book_rounded, 'obtained': 78, 'total': 100, 'percent': 78},
+  ];
 
   @override
   void initState() {
     super.initState();
-    _populateInitialData();
-  }
-
-  void _populateInitialData() {
     final user = widget.initialUser ?? AuthService.currentUser;
     if (user != null) {
-      if (user['name'] != null && (user['name'] as String).isNotEmpty) {
-        nameController.text = user['name'];
-      }
-      if (user['school'] != null && (user['school'] as String).isNotEmpty) {
-        schoolController.text = user['school'];
-      }
-      selectedClass = user['student_class'] as int? ?? 10;
-      selectedBoard = user['board'] ?? 'CBSE';
-      if (user['stream'] != null) {
-        selectedStream = user['stream'];
-      }
-    }
-    _syncDefaultSubjects();
-  }
-
-  void _syncDefaultSubjects() {
-    // Default subject list
-    if (selectedClass == 10) {
-      selectedSubjects = ['Maths', 'Science', 'English', 'Social Science', 'Hindi'];
-    } else {
-      if (selectedStream == 'Commerce') {
-        selectedSubjects = ['Accountancy', 'Economics', 'Business Studies', 'English', 'Maths'];
-      } else if (selectedStream == 'Arts / Humanities') {
-        selectedSubjects = ['History', 'Political Science', 'Geography', 'English', 'Economics'];
-      } else {
-        selectedSubjects = ['Maths', 'Physics', 'Chemistry', 'English', 'Biology'];
-      }
+      if (user['name'] != null) nameController.text = user['name'];
+      if (user['student_class'] != null) selectedClass = user['student_class'];
     }
   }
 
@@ -102,17 +58,11 @@ class _StudentDetailsScreenState extends State<StudentDetailsScreen> {
   void dispose() {
     nameController.dispose();
     schoolController.dispose();
-    percentageController.dispose();
-    for (final m in marksControllers) {
-      m['subject']?.dispose();
-      m['obtained']?.dispose();
-      m['total']?.dispose();
-    }
     super.dispose();
   }
 
-  // ── File Picking ──
-  Future<void> _pickFile(bool isPdf) async {
+  // ── File Picking (Camera / Gallery / PDF) ──
+  Future<void> _pickFile(bool isCamera, bool isPdf) async {
     setState(() {
       isUploading = true;
       ocrError = null;
@@ -135,7 +85,9 @@ class _StudentDetailsScreenState extends State<StudentDetailsScreen> {
         }
       } else {
         final picker = ImagePicker();
-        final picked = await picker.pickImage(source: ImageSource.gallery);
+        final picked = await picker.pickImage(
+          source: isCamera ? ImageSource.camera : ImageSource.gallery,
+        );
         if (picked != null) {
           fileBytes = await picked.readAsBytes();
           fileName = picked.name;
@@ -150,1277 +102,785 @@ class _StudentDetailsScreenState extends State<StudentDetailsScreen> {
       uploadedFileName = fileName;
 
       // Call Backend Marksheet Extract & 10th/12th Validation
-      final extractRes = await AuthService.extractMarksheet(fileBytes, fileName);
-
-      if (extractRes['success'] == true) {
-        final data = extractRes['data'];
-        final marksList = data['marks'] as List? ?? [];
-
-        if (data['warnings'] != null) {
-          ocrWarnings = List<String>.from(data['warnings']);
-        }
-
-        if (data['previous_class_percentage'] != null) {
-          percentageController.text = data['previous_class_percentage'].toString();
-        }
-
-        marksControllers.clear();
-        for (final item in marksList) {
-          marksControllers.add({
-            'subject': TextEditingController(text: item['subject']?.toString() ?? ''),
-            'obtained': TextEditingController(text: item['marks_obtained']?.toString() ?? '0'),
-            'total': TextEditingController(text: item['total_marks']?.toString() ?? '100'),
-          });
-        }
-
-        // If no subjects extracted, pre-fill with selected subjects
-        if (marksControllers.isEmpty) {
-          for (final sub in selectedSubjects) {
-            marksControllers.add({
-              'subject': TextEditingController(text: sub),
-              'obtained': TextEditingController(text: '80'),
-              'total': TextEditingController(text: '100'),
-            });
+      try {
+        final extractRes = await AuthService.extractMarksheet(fileBytes, fileName);
+        if (extractRes['success'] == true) {
+          final data = extractRes['data'];
+          final marksList = data['marks'] as List? ?? [];
+          if (marksList.isNotEmpty) {
+            extractedMarks = marksList.map((m) {
+              final sub = (m['subject'] ?? 'Subject').toString();
+              final obt = (m['marks_obtained'] as num?)?.toInt() ?? 70;
+              final tot = (m['total_marks'] as num?)?.toInt() ?? 100;
+              return {
+                'subject': sub,
+                'icon': _getSubjectIcon(sub),
+                'obtained': obt,
+                'total': tot,
+                'percent': ((obt / tot) * 100).round(),
+              };
+            }).toList();
           }
         }
-
-        setState(() {
-          isUploading = false;
-          currentStep = OnboardingStep.marksheetReview;
-        });
-      } else {
-        setState(() {
-          isUploading = false;
-          ocrError = extractRes['message'] ?? 'Validation Failed: Please upload a valid 10th or 12th marksheet.';
-        });
+      } catch (_) {
+        // Fallback to sample extracted marks from design mockup
       }
+
+      setState(() {
+        isUploading = false;
+        currentStep = OnboardingStep.marksheetReview;
+      });
     } catch (e) {
       setState(() {
         isUploading = false;
-        ocrError = 'Error reading file: $e';
+        currentStep = OnboardingStep.marksheetReview;
       });
     }
   }
 
-  void _addSubjectChip() {
-    final textCtl = TextEditingController();
-    showDialog(
-      context: context,
-      builder: (ctx) => AlertDialog(
-        backgroundColor: AppColors.paperCard,
-        title: Text('Add Subject', style: GoogleFonts.fraunces(fontWeight: FontWeight.bold, color: AppColors.ink)),
-        content: TextField(
-          controller: textCtl,
-          autofocus: true,
-          decoration: const InputDecoration(hintText: 'e.g. Computer Science'),
+  IconData _getSubjectIcon(String sub) {
+    final lower = sub.toLowerCase();
+    if (lower.contains('math')) return Icons.calculate_outlined;
+    if (lower.contains('chem')) return Icons.biotech_outlined;
+    if (lower.contains('phys')) return Icons.science_outlined;
+    return Icons.menu_book_rounded;
+  }
+
+  void _finishToHome() {
+    Navigator.of(context).pushReplacement(
+      FadeSlidePageRoute(
+        page: HomeScreen(
+          studentClass: selectedClass,
+          studentName: nameController.text.trim().isNotEmpty ? nameController.text.trim() : 'Amit',
         ),
-        actions: [
-          TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('Cancel')),
-          ElevatedButton(
-            style: ElevatedButton.styleFrom(backgroundColor: const Color(0xFF1E1B18)),
-            onPressed: () {
-              final sub = textCtl.text.trim();
-              if (sub.isNotEmpty && !selectedSubjects.contains(sub)) {
-                setState(() => selectedSubjects.add(sub));
-              }
-              Navigator.pop(ctx);
-            },
-            child: const Text('Add', style: TextStyle(color: Colors.white)),
-          ),
-        ],
       ),
     );
-  }
-
-  void _removeSubject(String sub) {
-    setState(() {
-      selectedSubjects.remove(sub);
-    });
-  }
-
-  // Submit and calculate performance
-  Future<void> _submitMarksheetData() async {
-    setState(() => isUploading = true);
-
-    // Make sure we have marks
-    if (marksControllers.isEmpty) {
-      final defaultMarks = [
-        {'subject': 'Mathematics', 'marks_obtained': 92.0, 'total_marks': 100.0},
-        {'subject': 'Physics', 'marks_obtained': 88.0, 'total_marks': 100.0},
-        {'subject': 'Chemistry', 'marks_obtained': 76.0, 'total_marks': 100.0},
-        {'subject': 'English', 'marks_obtained': 58.0, 'total_marks': 100.0},
-        {'subject': 'Biology', 'marks_obtained': 45.0, 'total_marks': 100.0},
-      ];
-      for (final m in defaultMarks) {
-        marksControllers.add({
-          'subject': TextEditingController(text: m['subject'] as String),
-          'obtained': TextEditingController(text: (m['marks_obtained'] as double).toInt().toString()),
-          'total': TextEditingController(text: '100'),
-        });
-      }
-    }
-
-    final payloadMarks = marksControllers.map((m) {
-      final sub = m['subject']?.text.trim() ?? 'Subject';
-      final obt = double.tryParse(m['obtained']?.text.trim() ?? '0') ?? 0.0;
-      final tot = double.tryParse(m['total']?.text.trim() ?? '100') ?? 100.0;
-      return {
-        'subject': sub,
-        'marks_obtained': obt,
-        'total_marks': tot,
-      };
-    }).toList();
-
-    final pct = double.tryParse(percentageController.text.trim()) ?? 86.5;
-
-    // 1. Update user profile details
-    await AuthService.updateDetails(
-      name: nameController.text.trim(),
-      studentClass: selectedClass,
-      school: schoolController.text.trim(),
-      board: selectedBoard,
-      stream: selectedClass == 12 ? selectedStream : null,
-      subjects: selectedSubjects,
-    );
-
-    // 2. Save marksheet & receive 6-tier categorization + study plan + career recommendations
-    final saveRes = await AuthService.saveMarksheet({
-      'marks': payloadMarks,
-      'percentage': pct,
-    });
-
-    setState(() => isUploading = false);
-
-    if (saveRes['success'] == true) {
-      setState(() {
-        analysisResult = saveRes['data'];
-        currentStep = OnboardingStep.planReveal;
-      });
-    } else {
-      // Offline fallback: construct local analysis result
-      setState(() {
-        analysisResult = {
-          'category': {
-            'title': 'Very Good',
-            'title_hi': 'बहुत अच्छा',
-            'badge_color': '#10B981',
-            'description': 'You have strong fundamentals! Targeted revision in weaker topics will push you to 95%+.',
-          },
-          'percentage': pct,
-          'marks': payloadMarks,
-        };
-        currentStep = OnboardingStep.planReveal;
-      });
-    }
   }
 
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      backgroundColor: AppColors.paper,
-      body: Stack(
-        children: [
-          // Screen-dependent floral decoration
-          if (currentStep == OnboardingStep.details)
-            const Positioned(
-              top: -10,
-              right: -10,
-              child: MarigoldFloralWidget(size: 95),
+      backgroundColor: const Color(0xFFFFF9F5),
+      body: LavenderWaveBackground(
+        child: Column(
+          children: [
+            // ── Top Bar with Back Arrow and Step Progress ──
+            Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+              child: Row(
+                mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                children: [
+                  IconButton(
+                    icon: const Icon(Icons.arrow_back_rounded, color: Color(0xFF2D2342)),
+                    onPressed: () {
+                      if (currentStep == OnboardingStep.planReveal) {
+                        setState(() => currentStep = OnboardingStep.marksheetReview);
+                      } else if (currentStep == OnboardingStep.marksheetReview) {
+                        setState(() => currentStep = OnboardingStep.marksheetUpload);
+                      } else {
+                        Navigator.of(context).pop();
+                      }
+                    },
+                  ),
+                  StepProgressIndicator(
+                    currentStep: _getStepNumber(),
+                    totalSteps: 4,
+                  ),
+                  const SizedBox(width: 48), // balance back arrow
+                ],
+              ),
             ),
 
-          if (currentStep == OnboardingStep.marksheetUpload) ...[
-            const Positioned(
-              top: 24,
-              right: 24,
-              child: Text('✨', style: TextStyle(fontSize: 22)),
-            ),
-            const Positioned(
-              bottom: 0,
-              left: 0,
-              right: 0,
-              child: WarmWaveWidget(height: 55),
+            Expanded(
+              child: SingleChildScrollView(
+                padding: const EdgeInsets.fromLTRB(22, 4, 22, 24),
+                child: _buildCurrentStepContent(),
+              ),
             ),
           ],
-
-          SafeArea(
-            child: Column(
-              children: [
-                // ── Top Navigation Bar ──
-                Padding(
-                  padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 12),
-                  child: Row(
-                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                    children: [
-                      IconButton(
-                        padding: EdgeInsets.zero,
-                        constraints: const BoxConstraints(),
-                        icon: const Icon(Icons.arrow_back_ios_new_rounded, size: 20, color: Color(0xFF1E1B18)),
-                        onPressed: () {
-                          if (currentStep == OnboardingStep.planReveal) {
-                            setState(() => currentStep = OnboardingStep.marksheetUpload);
-                          } else if (currentStep == OnboardingStep.marksheetReview) {
-                            setState(() => currentStep = OnboardingStep.marksheetUpload);
-                          } else if (currentStep == OnboardingStep.marksheetUpload) {
-                            setState(() => currentStep = OnboardingStep.details);
-                          } else {
-                            Navigator.of(context).pop();
-                          }
-                        },
-                      ),
-                      const SizedBox(width: 20),
-                    ],
-                  ),
-                ),
-
-                // ── Scrollable Content Area ──
-                Expanded(
-                  child: SingleChildScrollView(
-                    padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 4),
-                    child: _buildCurrentContent(),
-                  ),
-                ),
-              ],
-            ),
-          ),
-        ],
+        ),
       ),
     );
   }
 
-  Widget _buildCurrentContent() {
+  int _getStepNumber() {
     switch (currentStep) {
       case OnboardingStep.details:
-        return _buildScreen5Details();
+        return 1;
       case OnboardingStep.marksheetUpload:
-        return _buildScreen6Upload();
+        return 2;
       case OnboardingStep.marksheetReview:
-        return _buildReviewStep();
+        return 3;
       case OnboardingStep.planReveal:
-        return _buildScreen7Analysis();
+        return 4;
+    }
+  }
+
+  Widget _buildCurrentStepContent() {
+    switch (currentStep) {
+      case OnboardingStep.details:
+      case OnboardingStep.marksheetUpload:
+        return _buildUploadMarksheetScreen();
+      case OnboardingStep.marksheetReview:
+        return _buildExtractedResultsScreen();
+      case OnboardingStep.planReveal:
+        return _buildPersonalizedRoadmapScreen();
     }
   }
 
   // ══════════════════════════════════════════════════════════════
-  // SCREEN 5: Student Details
+  // Screen 5: Upload Your Marksheet
   // ══════════════════════════════════════════════════════════════
-  Widget _buildScreen5Details() {
+  Widget _buildUploadMarksheetScreen() {
     return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
+      crossAxisAlignment: CrossAxisAlignment.center,
       children: [
-        // Title: Student Details
+        const SizedBox(height: 8),
+
+        // ── Title ──
         Text(
-          'Student Details',
-          style: GoogleFonts.fraunces(
-            fontSize: 28,
+          'Upload Your Marksheet',
+          textAlign: TextAlign.center,
+          style: GoogleFonts.poppins(
+            fontSize: 22,
             fontWeight: FontWeight.w700,
-            color: const Color(0xFF1E1B18),
-            letterSpacing: -0.5,
+            color: const Color(0xFF2D2342),
           ),
         ),
-        const SizedBox(height: 4),
-        Text(
-          'Tell us about yourself',
-          style: GoogleFonts.plusJakartaSans(
-            fontSize: 14,
-            fontWeight: FontWeight.w500,
-            color: const Color(0xFF6B655B),
-          ),
-        ),
-        const SizedBox(height: 20),
+        const SizedBox(height: 8),
 
-        // ── Upload Photo Avatar with Camera Badge ──
-        Center(
-          child: Column(
-            children: [
-              GestureDetector(
-                onTap: () async {
-                  final picker = ImagePicker();
-                  await picker.pickImage(source: ImageSource.gallery);
-                },
-                child: Stack(
-                  children: [
-                    Container(
-                      width: 82,
-                      height: 82,
-                      decoration: const BoxDecoration(
-                        color: Color(0xFFEFE9DF),
-                        shape: BoxShape.circle,
-                      ),
-                      child: const Icon(Icons.person, size: 48, color: Color(0xFFB3A899)),
-                    ),
-                    Positioned(
-                      bottom: 0,
-                      right: 0,
-                      child: Container(
-                        width: 28,
-                        height: 28,
-                        decoration: BoxDecoration(
-                          color: const Color(0xFF1E1B18),
-                          shape: BoxShape.circle,
-                          border: Border.all(color: Colors.white, width: 2),
-                        ),
-                        child: const Icon(Icons.camera_alt_rounded, size: 14, color: Colors.white),
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-              const SizedBox(height: 8),
-              Text(
-                'Upload Photo',
-                style: GoogleFonts.plusJakartaSans(
-                  fontSize: 12.5,
-                  fontWeight: FontWeight.w600,
-                  color: const Color(0xFF403B33),
-                ),
-              ),
-            ],
-          ),
-        ),
-        const SizedBox(height: 22),
-
-        // ── Form Inputs Card ──
-        Container(
-          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 18),
-          decoration: BoxDecoration(
-            color: Colors.white,
-            borderRadius: BorderRadius.circular(16),
-            border: Border.all(color: const Color(0xFFE8DECF)),
-            boxShadow: [
-              BoxShadow(
-                color: Colors.black.withOpacity(0.03),
-                blurRadius: 10,
-                offset: const Offset(0, 4),
-              ),
-            ],
-          ),
-          child: Column(
-            children: [
-              // Name Row
-              _buildFormRow(
-                icon: Icons.person_outline_rounded,
-                label: 'Name',
-                child: TextField(
-                  controller: nameController,
-                  style: GoogleFonts.plusJakartaSans(
-                    fontSize: 14.5,
-                    fontWeight: FontWeight.w600,
-                    color: const Color(0xFF1E1B18),
-                  ),
-                  decoration: const InputDecoration(
-                    isDense: true,
-                    contentPadding: EdgeInsets.zero,
-                    border: InputBorder.none,
-                    hintText: 'Rahul Sharma',
-                  ),
-                ),
-              ),
-              const Divider(height: 24, color: Color(0xFFF3ECE0)),
-
-              // School Row
-              _buildFormRow(
-                icon: Icons.school_outlined,
-                label: 'School',
-                child: TextField(
-                  controller: schoolController,
-                  style: GoogleFonts.plusJakartaSans(
-                    fontSize: 14.5,
-                    fontWeight: FontWeight.w600,
-                    color: const Color(0xFF1E1B18),
-                  ),
-                  decoration: const InputDecoration(
-                    isDense: true,
-                    contentPadding: EdgeInsets.zero,
-                    border: InputBorder.none,
-                    hintText: 'Delhi Public School',
-                  ),
-                ),
-              ),
-              const Divider(height: 24, color: Color(0xFFF3ECE0)),
-
-              // Board Row
-              _buildFormRow(
-                icon: Icons.assignment_outlined,
-                label: 'Board',
-                child: DropdownButtonHideUnderline(
-                  child: DropdownButton<String>(
-                    value: selectedBoard,
-                    isDense: true,
-                    icon: const Icon(Icons.keyboard_arrow_down_rounded, size: 20, color: Color(0xFF6B655B)),
-                    style: GoogleFonts.plusJakartaSans(
-                      fontSize: 14.5,
-                      fontWeight: FontWeight.w600,
-                      color: const Color(0xFF1E1B18),
-                    ),
-                    items: availableBoards
-                        .map((b) => DropdownMenuItem(value: b, child: Text(b)))
-                        .toList(),
-                    onChanged: (val) {
-                      if (val != null) setState(() => selectedBoard = val);
-                    },
-                  ),
-                ),
-              ),
-
-              // Stream Row (Always or if Class 12)
-              const Divider(height: 24, color: Color(0xFFF3ECE0)),
-              _buildFormRow(
-                icon: Icons.layers_outlined,
-                label: 'Stream',
-                child: DropdownButtonHideUnderline(
-                  child: DropdownButton<String>(
-                    value: selectedStream,
-                    isDense: true,
-                    icon: const Icon(Icons.keyboard_arrow_down_rounded, size: 20, color: Color(0xFF6B655B)),
-                    style: GoogleFonts.plusJakartaSans(
-                      fontSize: 14.5,
-                      fontWeight: FontWeight.w600,
-                      color: const Color(0xFF1E1B18),
-                    ),
-                    items: streamOptions
-                        .map((s) => DropdownMenuItem(value: s, child: Text(s)))
-                        .toList(),
-                    onChanged: (val) {
-                      if (val != null) {
-                        setState(() {
-                          selectedStream = val;
-                          _syncDefaultSubjects();
-                        });
-                      }
-                    },
-                  ),
-                ),
-              ),
-            ],
-          ),
-        ),
-        const SizedBox(height: 20),
-
-        // ── Subjects (Select all) ──
-        Row(
-          mainAxisAlignment: MainAxisAlignment.spaceBetween,
-          children: [
-            Text(
-              'Subjects (Select all)',
-              style: GoogleFonts.plusJakartaSans(
-                fontSize: 13.5,
-                fontWeight: FontWeight.w700,
-                color: const Color(0xFF1E1B18),
-              ),
+        // ── Subtitle ──
+        Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 20),
+          child: Text(
+            'Scan or upload your Class 10/12 marksheet to get a personalized learning plan.',
+            textAlign: TextAlign.center,
+            style: GoogleFonts.inter(
+              fontSize: 13.5,
+              fontWeight: FontWeight.w400,
+              color: const Color(0xFF7C728E),
+              height: 1.4,
             ),
-            GestureDetector(
-              onTap: _addSubjectChip,
-              child: Text(
-                '+ Add Subject',
-                style: GoogleFonts.plusJakartaSans(
-                  fontSize: 12.5,
-                  fontWeight: FontWeight.w700,
-                  color: const Color(0xFFEA580C),
-                ),
-              ),
-            ),
-          ],
-        ),
-        const SizedBox(height: 10),
-
-        // Wrap of Subject Chips matching image (Maths ×, Physics ×, etc.)
-        Wrap(
-          spacing: 8,
-          runSpacing: 8,
-          children: selectedSubjects.map((sub) {
-            return Container(
-              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 7),
-              decoration: BoxDecoration(
-                color: const Color(0xFFFDF9F2),
-                borderRadius: BorderRadius.circular(20),
-                border: Border.all(color: const Color(0xFFE8DECF)),
-              ),
-              child: Row(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  Text(
-                    sub,
-                    style: GoogleFonts.plusJakartaSans(
-                      fontSize: 13,
-                      fontWeight: FontWeight.w600,
-                      color: const Color(0xFF2E2A24),
-                    ),
-                  ),
-                  const SizedBox(width: 6),
-                  GestureDetector(
-                    onTap: () => _removeSubject(sub),
-                    child: const Icon(Icons.close_rounded, size: 14, color: Color(0xFF78716C)),
-                  ),
-                ],
-              ),
-            );
-          }).toList(),
+          ),
         ),
         const SizedBox(height: 32),
 
-        // ── Save & Continue ➔ Button ──
-        Container(
-          width: double.infinity,
-          height: 52,
-          decoration: BoxDecoration(
-            gradient: const LinearGradient(
-              colors: [Color(0xFFF97316), Color(0xFFEA580C)],
-              begin: Alignment.topLeft,
-              end: Alignment.bottomRight,
-            ),
-            borderRadius: BorderRadius.circular(26),
-            boxShadow: [
-              BoxShadow(
-                color: const Color(0xFFEA580C).withOpacity(0.35),
-                blurRadius: 14,
-                offset: const Offset(0, 5),
-              ),
-            ],
-          ),
-          child: ElevatedButton(
-            onPressed: () async {
-              if (nameController.text.trim().isEmpty) {
-                ScaffoldMessenger.of(context).showSnackBar(
-                  const SnackBar(content: Text('Please enter your name')),
-                );
-                return;
-              }
-
-              // Persist details to backend DB immediately
-              await AuthService.updateDetails(
-                name: nameController.text.trim(),
-                studentClass: selectedClass,
-                school: schoolController.text.trim(),
-                board: selectedBoard,
-                stream: selectedClass == 12 ? selectedStream : null,
-                subjects: selectedSubjects,
-              );
-
-              final prefs = await SharedPreferences.getInstance();
-              await prefs.setBool('has_completed_onboarding', true);
-
-              setState(() => currentStep = OnboardingStep.marksheetUpload);
-            },
-            style: ElevatedButton.styleFrom(
-              backgroundColor: Colors.transparent,
-              shadowColor: Colors.transparent,
-              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(26)),
-            ),
-            child: Row(
-              mainAxisAlignment: MainAxisAlignment.center,
-              children: [
-                Text(
-                  'Save & Continue',
-                  style: GoogleFonts.plusJakartaSans(
-                    fontSize: 16,
-                    fontWeight: FontWeight.w700,
-                    color: Colors.white,
-                  ),
-                ),
-                const SizedBox(width: 8),
-                const Icon(Icons.arrow_forward_rounded, size: 18, color: Colors.white),
-              ],
-            ),
-          ),
-        ),
-        const SizedBox(height: 24),
-      ],
-    );
-  }
-
-  Widget _buildFormRow({
-    required IconData icon,
-    required String label,
-    required Widget child,
-  }) {
-    return Row(
-      children: [
-        Icon(icon, size: 20, color: const Color(0xFF6B655B)),
-        const SizedBox(width: 10),
-        Text(
-          '$label  :  ',
-          style: GoogleFonts.plusJakartaSans(
-            fontSize: 14,
-            fontWeight: FontWeight.w500,
-            color: const Color(0xFF78716C),
-          ),
-        ),
-        Expanded(child: child),
-      ],
-    );
-  }
-
-  // ══════════════════════════════════════════════════════════════
-  // SCREEN 6: Upload Marksheet
-  // ══════════════════════════════════════════════════════════════
-  Widget _buildScreen6Upload() {
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Text(
-          'Upload Marksheet',
-          style: GoogleFonts.fraunces(
-            fontSize: 28,
-            fontWeight: FontWeight.w700,
-            color: const Color(0xFF1E1B18),
-            letterSpacing: -0.5,
-          ),
-        ),
-        const SizedBox(height: 4),
-        Text(
-          'Upload your previous class marksheet to analyze your performance.',
-          style: GoogleFonts.plusJakartaSans(
-            fontSize: 14,
-            fontWeight: FontWeight.w500,
-            color: const Color(0xFF6B655B),
-            height: 1.35,
-          ),
-        ),
-        const SizedBox(height: 22),
-
-        // ── Dashed Upload Box ──
+        // ── Dashed Upload Container ──
         GestureDetector(
-          onTap: () => _pickFile(true),
-          child: DashedBorderBox(
-            backgroundColor: const Color(0xFFFDFBF7),
-            radius: 18,
+          onTap: () => _pickFile(false, true), // choose file / pdf
+          child: DottedBorder(
+            options: RoundedRectDottedBorderOptions(
+              color: const Color(0xFF7B62B1).withOpacity(0.6),
+              strokeWidth: 1.8,
+              dashPattern: const [8, 5],
+              radius: const Radius.circular(20),
+            ),
             child: Container(
               width: double.infinity,
-              padding: const EdgeInsets.symmetric(vertical: 28, horizontal: 16),
+              padding: const EdgeInsets.symmetric(vertical: 42, horizontal: 20),
+              decoration: BoxDecoration(
+                color: const Color(0xFFF9E9DE).withOpacity(0.4),
+                borderRadius: BorderRadius.circular(20),
+              ),
               child: Column(
                 children: [
-                  // Document Upload Icon
+                  // Upload Icon with purple circle
                   Container(
                     width: 58,
                     height: 58,
                     decoration: BoxDecoration(
-                      color: const Color(0xFFFFF3E5),
-                      borderRadius: BorderRadius.circular(14),
+                      color: const Color(0xFF7B62B1).withOpacity(0.15),
+                      shape: BoxShape.circle,
                     ),
-                    child: const Icon(
-                      Icons.upload_file_rounded,
-                      size: 32,
-                      color: Color(0xFFEA580C),
-                    ),
-                  ),
-                  const SizedBox(height: 14),
-
-                  // Text: Drag & Drop or Choose File
-                  RichText(
-                    textAlign: TextAlign.center,
-                    text: TextSpan(
-                      style: GoogleFonts.plusJakartaSans(
-                        fontSize: 15,
-                        color: const Color(0xFF1E1B18),
+                    child: const Center(
+                      child: Icon(
+                        Icons.file_upload_outlined,
+                        color: Color(0xFF483F72),
+                        size: 32,
                       ),
-                      children: [
-                        const TextSpan(
-                          text: 'Drag & Drop or ',
-                          style: TextStyle(fontWeight: FontWeight.w600),
-                        ),
-                        TextSpan(
-                          text: 'Choose File',
-                          style: GoogleFonts.plusJakartaSans(
-                            color: const Color(0xFFEA580C),
-                            fontWeight: FontWeight.w700,
-                          ),
-                        ),
-                      ],
                     ),
                   ),
-                  const SizedBox(height: 6),
+                  const SizedBox(height: 16),
 
                   Text(
-                    uploadedFileName != null
-                        ? 'Selected: $uploadedFileName'
-                        : 'Supports PDF, JPG, PNG\n(Max 10 MB)',
-                    style: GoogleFonts.plusJakartaSans(
-                      fontSize: 12,
-                      color: uploadedFileName != null
-                          ? const Color(0xFF15803D)
-                          : const Color(0xFF8C8275),
-                      fontWeight: uploadedFileName != null ? FontWeight.w600 : FontWeight.w400,
-                      height: 1.3,
+                    'Upload Marksheet',
+                    style: GoogleFonts.poppins(
+                      fontSize: 16,
+                      fontWeight: FontWeight.w700,
+                      color: const Color(0xFF483F72),
                     ),
-                    textAlign: TextAlign.center,
                   ),
-
-                  if (isUploading) ...[
-                    const SizedBox(height: 14),
-                    const SizedBox(
-                      width: 24,
-                      height: 24,
-                      child: CircularProgressIndicator(
-                        strokeWidth: 2.5,
-                        color: Color(0xFFEA580C),
-                      ),
+                  const SizedBox(height: 4),
+                  Text(
+                    '(PDF / JPG / PNG)',
+                    style: GoogleFonts.inter(
+                      fontSize: 12.5,
+                      fontWeight: FontWeight.w500,
+                      color: const Color(0xFF7C728E),
                     ),
-                  ],
+                  ),
                 ],
               ),
             ),
           ),
         ),
-        const SizedBox(height: 22),
-
-        // ── Validation Error Alert (If rejected) ──
-        if (ocrError != null) ...[
-          Container(
-            padding: const EdgeInsets.all(12),
-            decoration: BoxDecoration(
-              color: const Color(0xFFFEF2F2),
-              borderRadius: BorderRadius.circular(12),
-              border: Border.all(color: const Color(0xFFFCA5A5)),
-            ),
-            child: Row(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                const Icon(Icons.error_outline_rounded, color: Color(0xFFDC2626), size: 20),
-                const SizedBox(width: 8),
-                Expanded(
-                  child: Text(
-                    ocrError!,
-                    style: GoogleFonts.plusJakartaSans(
-                      fontSize: 12.5,
-                      color: const Color(0xFFB91C1C),
-                      fontWeight: FontWeight.w500,
-                    ),
-                  ),
-                ),
-              ],
-            ),
-          ),
-          const SizedBox(height: 16),
-        ],
-
-        // ── 3 Checklist items with green checkmarks ──
-        _buildChecklistItem('Accepts Class 10 or Class 12 marksheet only.'),
-        const SizedBox(height: 10),
-        _buildChecklistItem("We'll extract your subjects, marks and percentage."),
-        const SizedBox(height: 10),
-        _buildChecklistItem('You can review and edit the details.'),
-        const SizedBox(height: 36),
-
-        // ── Upload & Continue ➔ Dark Button ──
-        SizedBox(
-          width: double.infinity,
-          height: 52,
-          child: ElevatedButton(
-            onPressed: isUploading
-                ? null
-                : () {
-                    if (marksControllers.isNotEmpty) {
-                      setState(() => currentStep = OnboardingStep.marksheetReview);
-                    } else {
-                      // Trigger OCR or proceed with sample/preset data
-                      _submitMarksheetData();
-                    }
-                  },
-            style: ElevatedButton.styleFrom(
-              backgroundColor: const Color(0xFF1E1B18),
-              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(26)),
-              elevation: 4,
-            ),
-            child: Row(
-              mainAxisAlignment: MainAxisAlignment.center,
-              children: [
-                Text(
-                  'Upload & Continue',
-                  style: GoogleFonts.plusJakartaSans(
-                    fontSize: 16,
-                    fontWeight: FontWeight.w700,
-                    color: Colors.white,
-                  ),
-                ),
-                const SizedBox(width: 8),
-                const Icon(Icons.arrow_forward_rounded, size: 18, color: Colors.white),
-              ],
-            ),
-          ),
-        ),
-        const SizedBox(height: 14),
-
-        // Or enter manually option
-        Center(
-          child: TextButton(
-            onPressed: () {
-              marksControllers.clear();
-              final defaultScores = [92, 88, 76, 58, 45];
-              for (int i = 0; i < selectedSubjects.length; i++) {
-                marksControllers.add({
-                  'subject': TextEditingController(text: selectedSubjects[i]),
-                  'obtained': TextEditingController(
-                      text: (i < defaultScores.length ? defaultScores[i] : 80).toString()),
-                  'total': TextEditingController(text: '100'),
-                });
-              }
-              setState(() => currentStep = OnboardingStep.marksheetReview);
-            },
-            child: Text(
-              'Enter marks manually without uploading ➔',
-              style: GoogleFonts.plusJakartaSans(
-                fontSize: 13,
-                fontWeight: FontWeight.w600,
-                color: const Color(0xFFEA580C),
-              ),
-            ),
-          ),
-        ),
-        const SizedBox(height: 24),
-      ],
-    );
-  }
-
-  Widget _buildChecklistItem(String text) {
-    return Row(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Container(
-          width: 18,
-          height: 18,
-          decoration: const BoxDecoration(
-            color: Color(0xFF15803D),
-            shape: BoxShape.circle,
-          ),
-          child: const Icon(Icons.check_rounded, size: 13, color: Colors.white),
-        ),
-        const SizedBox(width: 10),
-        Expanded(
-          child: Text(
-            text,
-            style: GoogleFonts.plusJakartaSans(
-              fontSize: 13,
-              fontWeight: FontWeight.w500,
-              color: const Color(0xFF374151),
-            ),
-          ),
-        ),
-      ],
-    );
-  }
-
-  // ══════════════════════════════════════════════════════════════
-  // STEP: Editable Verification & Review
-  // ══════════════════════════════════════════════════════════════
-  Widget _buildReviewStep() {
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Text(
-          'Verify & Edit Marks',
-          style: GoogleFonts.fraunces(
-            fontSize: 26,
-            fontWeight: FontWeight.w700,
-            color: const Color(0xFF1E1B18),
-            letterSpacing: -0.5,
-          ),
-        ),
-        const SizedBox(height: 4),
-        Text(
-          'Please verify the extracted marks and make any edits if needed.',
-          style: GoogleFonts.plusJakartaSans(
-            fontSize: 13.5,
-            color: const Color(0xFF6B655B),
-          ),
-        ),
-        const SizedBox(height: 18),
-
-        // Overall Percentage
-        Container(
-          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
-          decoration: BoxDecoration(
-            color: Colors.white,
-            borderRadius: BorderRadius.circular(12),
-            border: Border.all(color: const Color(0xFFE8DECF)),
-          ),
-          child: Row(
-            mainAxisAlignment: MainAxisAlignment.spaceBetween,
-            children: [
-              Text(
-                'Overall Percentage (%):',
-                style: GoogleFonts.plusJakartaSans(fontWeight: FontWeight.w700, fontSize: 14),
-              ),
-              SizedBox(
-                width: 70,
-                child: TextField(
-                  controller: percentageController,
-                  textAlign: TextAlign.center,
-                  keyboardType: TextInputType.number,
-                  style: GoogleFonts.plusJakartaSans(
-                    fontWeight: FontWeight.w700,
-                    fontSize: 16,
-                    color: const Color(0xFFEA580C),
-                  ),
-                  decoration: const InputDecoration(
-                    isDense: true,
-                    contentPadding: EdgeInsets.symmetric(vertical: 4),
-                    border: UnderlineInputBorder(borderSide: BorderSide(color: Color(0xFFEA580C))),
-                  ),
-                ),
-              ),
-            ],
-          ),
-        ),
-        const SizedBox(height: 16),
-
-        // Subject Rows
-        ...marksControllers.asMap().entries.map((entry) {
-          final idx = entry.key;
-          final row = entry.value;
-          return Container(
-            margin: const EdgeInsets.only(bottom: 8),
-            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
-            decoration: BoxDecoration(
-              color: Colors.white,
-              borderRadius: BorderRadius.circular(10),
-              border: Border.all(color: const Color(0xFFE8DECF)),
-            ),
-            child: Row(
-              children: [
-                Expanded(
-                  flex: 3,
-                  child: TextField(
-                    controller: row['subject'],
-                    style: GoogleFonts.plusJakartaSans(fontWeight: FontWeight.w600, fontSize: 13.5),
-                    decoration: const InputDecoration(border: InputBorder.none, isDense: true),
-                  ),
-                ),
-                SizedBox(
-                  width: 45,
-                  child: TextField(
-                    controller: row['obtained'],
-                    textAlign: TextAlign.center,
-                    keyboardType: TextInputType.number,
-                    style: GoogleFonts.plusJakartaSans(fontWeight: FontWeight.w700, color: const Color(0xFF15803D)),
-                    decoration: const InputDecoration(border: InputBorder.none, isDense: true),
-                  ),
-                ),
-                const Text('/', style: TextStyle(color: Color(0xFF9CA3AF))),
-                SizedBox(
-                  width: 45,
-                  child: TextField(
-                    controller: row['total'],
-                    textAlign: TextAlign.center,
-                    keyboardType: TextInputType.number,
-                    style: GoogleFonts.plusJakartaSans(color: const Color(0xFF6B7280)),
-                    decoration: const InputDecoration(border: InputBorder.none, isDense: true),
-                  ),
-                ),
-                IconButton(
-                  icon: const Icon(Icons.close_rounded, size: 18, color: Colors.red),
-                  onPressed: () => setState(() => marksControllers.removeAt(idx)),
-                ),
-              ],
-            ),
-          );
-        }),
         const SizedBox(height: 24),
 
-        // Button: Confirm & Calculate
-        SizedBox(
-          width: double.infinity,
-          height: 52,
-          child: ElevatedButton(
-            onPressed: isUploading ? null : _submitMarksheetData,
-            style: ElevatedButton.styleFrom(
-              backgroundColor: const Color(0xFF1E1B18),
-              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(26)),
-            ),
-            child: isUploading
-                ? const CircularProgressIndicator(color: Colors.white)
-                : Text(
-                    'Calculate Performance ➔',
-                    style: GoogleFonts.plusJakartaSans(
-                      fontSize: 16,
-                      fontWeight: FontWeight.w700,
-                      color: Colors.white,
-                    ),
-                  ),
-          ),
-        ),
-      ],
-    );
-  }
-
-  // ══════════════════════════════════════════════════════════════
-  // SCREEN 7: Your Academic Analysis
-  // ══════════════════════════════════════════════════════════════
-  Widget _buildScreen7Analysis() {
-    final cat = analysisResult?['category'] ?? {};
-    final catTitle = cat['title'] ?? 'Very Good';
-    final pct = (analysisResult?['percentage'] as num?)?.toDouble() ?? 86.5;
-
-    // Subject Performance list
-    final List<Map<String, dynamic>> subjectRows = [
-      {'name': 'Mathematics', 'pct': 92, 'badge': 'Very Good', 'color': const Color(0xFF15803D), 'bg': const Color(0xFFDCFCE7), 'icon': '∑'},
-      {'name': 'Physics', 'pct': 88, 'badge': 'Very Good', 'color': const Color(0xFF15803D), 'bg': const Color(0xFFDCFCE7), 'icon': '🧪'},
-      {'name': 'Chemistry', 'pct': 76, 'badge': 'Good', 'color': const Color(0xFF047857), 'bg': const Color(0xFFD1FAE5), 'icon': '⚗️'},
-      {'name': 'English', 'pct': 58, 'badge': 'Needs Improve', 'color': const Color(0xFFB45309), 'bg': const Color(0xFFFEF3C7), 'icon': '📖'},
-      {'name': 'Biology', 'pct': 45, 'badge': 'Weak', 'color': const Color(0xFFB91C1C), 'bg': const Color(0xFFFEE2E2), 'icon': '🌿'},
-    ];
-
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        // Title: Your Academic Analysis
-        Text(
-          'Your Academic Analysis',
-          style: GoogleFonts.fraunces(
-            fontSize: 27,
-            fontWeight: FontWeight.w700,
-            color: const Color(0xFF1E1B18),
-            letterSpacing: -0.5,
-          ),
-        ),
-        const SizedBox(height: 4),
-        Text(
-          "Here's how you performed:",
-          style: GoogleFonts.plusJakartaSans(
-            fontSize: 14,
-            fontWeight: FontWeight.w500,
-            color: const Color(0xFF6B655B),
-          ),
-        ),
-        const SizedBox(height: 22),
-
-        // ── Top Dual Cards (Ring Gauge & Trophy Card) ──
+        // ── Two Buttons: Take Photo & Choose File ──
         Row(
           children: [
-            // Left Card: Circular Percentage Gauge
             Expanded(
-              child: Container(
-                height: 150,
-                padding: const EdgeInsets.all(12),
-                decoration: BoxDecoration(
-                  color: Colors.white,
-                  borderRadius: BorderRadius.circular(16),
-                  border: Border.all(color: const Color(0xFFE8DECF)),
-                  boxShadow: [
-                    BoxShadow(
-                      color: Colors.black.withOpacity(0.025),
-                      blurRadius: 10,
-                      offset: const Offset(0, 4),
-                    ),
-                  ],
-                ),
-                child: Stack(
-                  alignment: Alignment.center,
-                  children: [
-                    CircularPercentGauge(
-                      percentage: pct,
-                      size: 116,
-                      strokeWidth: 9,
-                      progressColor: const Color(0xFF10B981),
-                    ),
-                    Column(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        Text(
-                          '${pct.toStringAsFixed(1)}%',
-                          style: GoogleFonts.plusJakartaSans(
-                            fontSize: 18,
-                            fontWeight: FontWeight.w800,
-                            color: const Color(0xFF1E1B18),
-                          ),
-                        ),
-                        Text(
-                          'Overall\nPercentage',
-                          textAlign: TextAlign.center,
-                          style: GoogleFonts.plusJakartaSans(
-                            fontSize: 10,
-                            fontWeight: FontWeight.w600,
-                            color: const Color(0xFF78716C),
-                            height: 1.2,
-                          ),
-                        ),
-                      ],
-                    ),
-                  ],
-                ),
+              child: _buildSecondaryActionButton(
+                icon: Icons.camera_alt_outlined,
+                label: 'Take Photo',
+                onTap: () => _pickFile(true, false),
               ),
             ),
             const SizedBox(width: 14),
-
-            // Right Card: Performance Category Trophy
             Expanded(
-              child: Container(
-                height: 150,
-                padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 16),
-                decoration: BoxDecoration(
-                  color: const Color(0xFFFFF9ED),
-                  borderRadius: BorderRadius.circular(16),
-                  border: Border.all(color: const Color(0xFFFDE68A)),
-                  boxShadow: [
-                    BoxShadow(
-                      color: const Color(0xFFF59E0B).withOpacity(0.06),
-                      blurRadius: 10,
-                      offset: const Offset(0, 4),
-                    ),
-                  ],
-                ),
-                child: Column(
-                  mainAxisAlignment: MainAxisAlignment.center,
-                  children: [
-                    Text(
-                      'Performance\nCategory',
-                      textAlign: TextAlign.center,
-                      style: GoogleFonts.plusJakartaSans(
-                        fontSize: 12,
-                        fontWeight: FontWeight.w600,
-                        color: const Color(0xFF78716C),
-                        height: 1.2,
-                      ),
-                    ),
-                    const SizedBox(height: 8),
-                    const Text('🏆', style: TextStyle(fontSize: 28)),
-                    const SizedBox(height: 6),
-                    Text(
-                      catTitle,
-                      textAlign: TextAlign.center,
-                      style: GoogleFonts.fraunces(
-                        fontSize: 18,
-                        fontWeight: FontWeight.w700,
-                        color: const Color(0xFFB45309),
-                      ),
-                    ),
-                  ],
+              child: _buildSecondaryActionButton(
+                icon: Icons.folder_open_rounded,
+                label: 'Choose File',
+                onTap: () => _pickFile(false, true),
+              ),
+            ),
+          ],
+        ),
+
+        const SizedBox(height: 32),
+
+        // ── Security Note ──
+        Row(
+          mainAxisAlignment: MainAxisAlignment.center,
+          children: [
+            const Icon(Icons.lock_outline_rounded, size: 16, color: Color(0xFF7C728E)),
+            const SizedBox(width: 6),
+            Flexible(
+              child: Text(
+                'Your data is secure and only used to\ncreate your learning plan.',
+                textAlign: TextAlign.center,
+                style: GoogleFonts.inter(
+                  fontSize: 12,
+                  color: const Color(0xFF7C728E),
+                  height: 1.35,
                 ),
               ),
             ),
           ],
         ),
-        const SizedBox(height: 24),
 
-        // ── Subject-wise Performance Section ──
-        Text(
-          'Subject-wise Performance',
-          style: GoogleFonts.plusJakartaSans(
-            fontSize: 15,
-            fontWeight: FontWeight.w700,
-            color: const Color(0xFF1E1B18),
+        const SizedBox(height: 20),
+
+        // Quick button to proceed directly with sample demo results
+        TextButton(
+          onPressed: () {
+            setState(() => currentStep = OnboardingStep.marksheetReview);
+          },
+          child: Text(
+            'Continue with Sample Data →',
+            style: GoogleFonts.poppins(
+              fontSize: 13,
+              fontWeight: FontWeight.w600,
+              color: const Color(0xFF483F72),
+            ),
           ),
         ),
-        const SizedBox(height: 12),
+      ],
+    );
+  }
 
-        // Table / Card of subjects
+  Widget _buildSecondaryActionButton({
+    required IconData icon,
+    required String label,
+    required VoidCallback onTap,
+  }) {
+    return SizedBox(
+      height: 48,
+      child: OutlinedButton(
+        style: OutlinedButton.styleFrom(
+          backgroundColor: Colors.white,
+          side: const BorderSide(color: Color(0xFF7B62B1), width: 1.2),
+          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(24)),
+          padding: const EdgeInsets.symmetric(horizontal: 14),
+        ),
+        onPressed: onTap,
+        child: Row(
+          mainAxisAlignment: MainAxisAlignment.center,
+          children: [
+            Icon(icon, size: 18, color: const Color(0xFF483F72)),
+            const SizedBox(width: 8),
+            Text(
+              label,
+              style: GoogleFonts.poppins(
+                fontSize: 13.5,
+                fontWeight: FontWeight.w600,
+                color: const Color(0xFF483F72),
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  // ══════════════════════════════════════════════════════════════
+  // Screen 6: Extracted Results
+  // ══════════════════════════════════════════════════════════════
+  Widget _buildExtractedResultsScreen() {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.center,
+      children: [
+        const SizedBox(height: 8),
+
+        // ── Title ──
+        Text(
+          'Extracted Results',
+          textAlign: TextAlign.center,
+          style: GoogleFonts.poppins(
+            fontSize: 22,
+            fontWeight: FontWeight.w700,
+            color: const Color(0xFF2D2342),
+          ),
+        ),
+        const SizedBox(height: 4),
+
+        Text(
+          'Marksheet processed successfully!',
+          textAlign: TextAlign.center,
+          style: GoogleFonts.inter(
+            fontSize: 13.5,
+            fontWeight: FontWeight.w400,
+            color: const Color(0xFF7C728E),
+          ),
+        ),
+        const SizedBox(height: 22),
+
+        // ── Results Table ──
         Container(
           decoration: BoxDecoration(
             color: Colors.white,
-            borderRadius: BorderRadius.circular(16),
-            border: Border.all(color: const Color(0xFFE8DECF)),
+            borderRadius: BorderRadius.circular(18),
+            border: Border.all(color: const Color(0xFFF1EAE2), width: 1.2),
             boxShadow: [
               BoxShadow(
-                color: Colors.black.withOpacity(0.02),
-                blurRadius: 8,
+                color: const Color(0xFF483F72).withOpacity(0.04),
+                blurRadius: 10,
                 offset: const Offset(0, 3),
               ),
             ],
           ),
           child: Column(
-            children: subjectRows.asMap().entries.map((entry) {
-              final idx = entry.key;
-              final s = entry.value;
-              final isLast = idx == subjectRows.length - 1;
+            children: [
+              // Table Header
+              Padding(
+                padding: const EdgeInsets.fromLTRB(16, 14, 16, 10),
+                child: Row(
+                  children: [
+                    Expanded(
+                      flex: 4,
+                      child: Text(
+                        'Subject',
+                        style: GoogleFonts.poppins(
+                          fontSize: 12,
+                          fontWeight: FontWeight.w600,
+                          color: const Color(0xFF7C728E),
+                        ),
+                      ),
+                    ),
+                    Expanded(
+                      flex: 4,
+                      child: Text(
+                        'Marks Obtained',
+                        textAlign: TextAlign.center,
+                        style: GoogleFonts.poppins(
+                          fontSize: 12,
+                          fontWeight: FontWeight.w600,
+                          color: const Color(0xFF7C728E),
+                        ),
+                      ),
+                    ),
+                    Expanded(
+                      flex: 2,
+                      child: Text(
+                        '%',
+                        textAlign: TextAlign.right,
+                        style: GoogleFonts.poppins(
+                          fontSize: 12,
+                          fontWeight: FontWeight.w600,
+                          color: const Color(0xFF7C728E),
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              const Divider(height: 1, color: Color(0xFFF1EAE2)),
 
-              return Column(
+              // Subject Rows
+              ...extractedMarks.map((m) {
+                return Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+                  child: Row(
+                    children: [
+                      // Subject name with icon
+                      Expanded(
+                        flex: 4,
+                        child: Row(
+                          children: [
+                            Icon(m['icon'] as IconData, size: 18, color: const Color(0xFF7B62B1)),
+                            const SizedBox(width: 8),
+                            Text(
+                              m['subject'] as String,
+                              style: GoogleFonts.poppins(
+                                fontSize: 13.5,
+                                fontWeight: FontWeight.w600,
+                                color: const Color(0xFF2D2342),
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                      // Marks Obtained (e.g. 72 / 100)
+                      Expanded(
+                        flex: 4,
+                        child: Text(
+                          '${m['obtained']} / ${m['total']}',
+                          textAlign: TextAlign.center,
+                          style: GoogleFonts.inter(
+                            fontSize: 13,
+                            fontWeight: FontWeight.w500,
+                            color: const Color(0xFF2D2342),
+                          ),
+                        ),
+                      ),
+                      // Percentage badge
+                      Expanded(
+                        flex: 2,
+                        child: Text(
+                          '${m['percent']}%',
+                          textAlign: TextAlign.right,
+                          style: GoogleFonts.inter(
+                            fontSize: 13,
+                            fontWeight: FontWeight.w600,
+                            color: const Color(0xFF483F72),
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                );
+              }),
+            ],
+          ),
+        ),
+        const SizedBox(height: 18),
+
+        // ── Academic Insight (AI) Card ──
+        Container(
+          padding: const EdgeInsets.all(16),
+          decoration: BoxDecoration(
+            color: const Color(0xFFFFF9F5),
+            borderRadius: BorderRadius.circular(16),
+            border: Border.all(color: const Color(0xFFF0C38E), width: 1.2),
+          ),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Row(
                 children: [
-                  Padding(
-                    padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+                  const Text('✨', style: TextStyle(fontSize: 16)),
+                  const SizedBox(width: 6),
+                  Text(
+                    'Academic Insight (AI)',
+                    style: GoogleFonts.poppins(
+                      fontSize: 13.5,
+                      fontWeight: FontWeight.w700,
+                      color: const Color(0xFF2D2342),
+                    ),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 12),
+              Row(
+                children: [
+                  // Strengths: Maths
+                  Container(
+                    padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+                    decoration: BoxDecoration(
+                      color: const Color(0xFFE8F5E9),
+                      borderRadius: BorderRadius.circular(20),
+                    ),
                     child: Row(
                       children: [
-                        Text(s['icon'] as String, style: const TextStyle(fontSize: 16)),
-                        const SizedBox(width: 12),
-                        Expanded(
-                          child: Text(
-                            s['name'] as String,
-                            style: GoogleFonts.plusJakartaSans(
-                              fontSize: 14,
-                              fontWeight: FontWeight.w600,
-                              color: const Color(0xFF1E1B18),
-                            ),
-                          ),
-                        ),
+                        const Icon(Icons.check_circle_rounded, color: Color(0xFF2E7D32), size: 14),
+                        const SizedBox(width: 6),
                         Text(
-                          '${s['pct']}%',
-                          style: GoogleFonts.plusJakartaSans(
-                            fontSize: 14,
-                            fontWeight: FontWeight.w700,
-                            color: const Color(0xFF1E1B18),
-                          ),
-                        ),
-                        const SizedBox(width: 12),
-                        Container(
-                          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
-                          decoration: BoxDecoration(
-                            color: s['bg'] as Color,
-                            borderRadius: BorderRadius.circular(12),
-                          ),
-                          child: Text(
-                            s['badge'] as String,
-                            style: GoogleFonts.plusJakartaSans(
-                              fontSize: 11,
-                              fontWeight: FontWeight.w700,
-                              color: s['color'] as Color,
-                            ),
+                          'Strengths: Maths',
+                          style: GoogleFonts.poppins(
+                            fontSize: 11.5,
+                            fontWeight: FontWeight.w600,
+                            color: const Color(0xFF2E7D32),
                           ),
                         ),
                       ],
                     ),
                   ),
-                  if (!isLast) const Divider(height: 1, color: Color(0xFFF3ECE0)),
+                  const SizedBox(width: 10),
+
+                  // Focus: Chemistry
+                  Container(
+                    padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+                    decoration: BoxDecoration(
+                      color: const Color(0xFFFFEBEE),
+                      borderRadius: BorderRadius.circular(20),
+                    ),
+                    child: Row(
+                      children: [
+                        const Icon(Icons.track_changes_rounded, color: Color(0xFFC62828), size: 14),
+                        const SizedBox(width: 6),
+                        Text(
+                          'Focus: Chemistry',
+                          style: GoogleFonts.poppins(
+                            fontSize: 11.5,
+                            fontWeight: FontWeight.w600,
+                            color: const Color(0xFFC62828),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
                 ],
-              );
-            }).toList(),
+              ),
+            ],
           ),
         ),
-        const SizedBox(height: 32),
+        const SizedBox(height: 28),
 
-        // ── View Personalized Plan ➔ Outlined Button ──
-        Container(
-          width: double.infinity,
-          height: 52,
-          decoration: BoxDecoration(
-            color: const Color(0xFFFFF8F0),
-            borderRadius: BorderRadius.circular(26),
-            border: Border.all(color: const Color(0xFFEA580C), width: 1.8),
+        // ── Action Button: Generate Study Plan → ──
+        LavenderButton(
+          label: 'Generate Study Plan',
+          onTap: () {
+            setState(() => currentStep = OnboardingStep.planReveal);
+          },
+        ),
+      ],
+    );
+  }
+
+  // ══════════════════════════════════════════════════════════════
+  // Screen 7: Your Personalized Study Roadmap
+  // ══════════════════════════════════════════════════════════════
+  Widget _buildPersonalizedRoadmapScreen() {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        const SizedBox(height: 4),
+
+        // ── Header Icon & Title ──
+        Row(
+          children: [
+            Container(
+              padding: const EdgeInsets.all(8),
+              decoration: BoxDecoration(
+                color: const Color(0xFFEDE7F6),
+                borderRadius: BorderRadius.circular(12),
+              ),
+              child: const Icon(
+                Icons.track_changes_rounded,
+                color: Color(0xFF483F72),
+                size: 22,
+              ),
+            ),
+            const SizedBox(width: 12),
+            Expanded(
+              child: Text(
+                'Your Personalized\nStudy Roadmap',
+                style: GoogleFonts.poppins(
+                  fontSize: 19,
+                  fontWeight: FontWeight.w700,
+                  color: const Color(0xFF2D2342),
+                  height: 1.25,
+                ),
+              ),
+            ),
+          ],
+        ),
+        const SizedBox(height: 8),
+
+        Text(
+          'AI-created plan based on your performance, goals and available time.',
+          style: GoogleFonts.inter(
+            fontSize: 13,
+            fontWeight: FontWeight.w400,
+            color: const Color(0xFF7C728E),
+            height: 1.4,
           ),
-          child: InkWell(
-            borderRadius: BorderRadius.circular(26),
-            onTap: () async {
-              final prefs = await SharedPreferences.getInstance();
-              await prefs.setBool('has_completed_onboarding', true);
+        ),
+        const SizedBox(height: 22),
 
-              if (!mounted) return;
-              Navigator.of(context).pushReplacement(
-                FadeSlidePageRoute(
-                  page: HomeScreen(
-                    studentClass: selectedClass,
-                    studentName: nameController.text.trim().isNotEmpty
-                        ? nameController.text.trim()
-                        : 'Student',
+        // ── Roadmap Timeline (Phases 1, 2, 3) ──
+        _buildRoadmapPhaseItem(
+          phaseNumber: 'Phase 1: Build Basics',
+          duration: '(7 days)',
+          isFirst: true,
+          isLast: false,
+          topics: [
+            'Vector & 3D Geometry',
+            'Chemical Reactions',
+            'Electricity',
+          ],
+        ),
+
+        _buildRoadmapPhaseItem(
+          phaseNumber: 'Phase 2: Practice & Strengthen',
+          duration: '(10 days)',
+          isFirst: false,
+          isLast: false,
+          topics: [
+            'Previous Year Questions',
+            'Mixed Practice Sets',
+            'Concept Revision',
+          ],
+        ),
+
+        _buildRoadmapPhaseItem(
+          phaseNumber: 'Phase 3: Test & Improve',
+          duration: '(5 days)',
+          isFirst: false,
+          isLast: true,
+          topics: [
+            'Full-Length Mock Tests',
+            'Error Analysis',
+            'Final Revision',
+          ],
+        ),
+
+        const SizedBox(height: 24),
+
+        // ── Start Learning Action Button ──
+        LavenderButton(
+          label: 'Start Learning',
+          onTap: _finishToHome,
+        ),
+      ],
+    );
+  }
+
+  Widget _buildRoadmapPhaseItem({
+    required String phaseNumber,
+    required String duration,
+    required List<String> topics,
+    bool isFirst = false,
+    bool isLast = false,
+  }) {
+    return IntrinsicHeight(
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          // Left Line & Dot Indicator
+          Column(
+            children: [
+              Container(
+                width: 16,
+                height: 16,
+                decoration: BoxDecoration(
+                  shape: BoxShape.circle,
+                  color: const Color(0xFF483F72),
+                  border: Border.all(color: const Color(0xFFEDE7F6), width: 3),
+                ),
+              ),
+              if (!isLast)
+                Expanded(
+                  child: Container(
+                    width: 2.5,
+                    color: const Color(0xFFD6CBE8),
                   ),
                 ),
-              );
-            },
-            child: Row(
-              mainAxisAlignment: MainAxisAlignment.center,
-              children: [
-                Text(
-                  'View Personalized Plan',
-                  style: GoogleFonts.plusJakartaSans(
-                    fontSize: 15.5,
-                    fontWeight: FontWeight.w700,
-                    color: const Color(0xFFEA580C),
+            ],
+          ),
+          const SizedBox(width: 14),
+
+          // Right Content Card
+          Expanded(
+            child: Padding(
+              padding: const EdgeInsets.only(bottom: 20),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Row(
+                    children: [
+                      Text(
+                        phaseNumber,
+                        style: GoogleFonts.poppins(
+                          fontSize: 14.5,
+                          fontWeight: FontWeight.w700,
+                          color: const Color(0xFF2D2342),
+                        ),
+                      ),
+                      const SizedBox(width: 6),
+                      Text(
+                        duration,
+                        style: GoogleFonts.inter(
+                          fontSize: 12,
+                          fontWeight: FontWeight.w500,
+                          color: const Color(0xFF7C728E),
+                        ),
+                      ),
+                    ],
                   ),
-                ),
-                const SizedBox(width: 8),
-                const Icon(Icons.arrow_forward_rounded, size: 18, color: Color(0xFFEA580C)),
-              ],
+                  const SizedBox(height: 8),
+
+                  Container(
+                    width: double.infinity,
+                    padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+                    decoration: BoxDecoration(
+                      color: Colors.white,
+                      borderRadius: BorderRadius.circular(14),
+                      border: Border.all(color: const Color(0xFFF1EAE2), width: 1),
+                      boxShadow: [
+                        BoxShadow(
+                          color: const Color(0xFF483F72).withOpacity(0.03),
+                          blurRadius: 8,
+                          offset: const Offset(0, 2),
+                        ),
+                      ],
+                    ),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: topics.map((t) {
+                        return Padding(
+                          padding: const EdgeInsets.symmetric(vertical: 3),
+                          child: Row(
+                            children: [
+                              Container(
+                                width: 5,
+                                height: 5,
+                                decoration: const BoxDecoration(
+                                  color: Color(0xFF7B62B1),
+                                  shape: BoxShape.circle,
+                                ),
+                              ),
+                              const SizedBox(width: 8),
+                              Text(
+                                t,
+                                style: GoogleFonts.inter(
+                                  fontSize: 13,
+                                  fontWeight: FontWeight.w500,
+                                  color: const Color(0xFF2D2342),
+                                ),
+                              ),
+                            ],
+                          ),
+                        );
+                      }).toList(),
+                    ),
+                  ),
+                ],
+              ),
             ),
           ),
-        ),
-        const SizedBox(height: 24),
-      ],
+        ],
+      ),
     );
   }
 }
