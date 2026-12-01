@@ -3,75 +3,92 @@ import 'package:google_fonts/google_fonts.dart';
 import '../state/app_settings.dart';
 
 /// ─────────────────────────────────────────────────────────
-/// DESIGN SYSTEM — "Notebook & Marigold"
-/// Inspired by the Indian school notebook: cream ruled pages,
-/// ink, and the marigold-orange of exam-season highlighter caps.
-/// Warm, handwritten-feeling, never corporate-edtech-blue.
-///
-/// Surface/text colors below are dynamic getters that read
-/// [isDarkNotifier] — dark mode keeps the same warm notebook
-/// feeling (warm near-black paper, not cold pure black) rather
-/// than swapping to a generic Material dark theme.
+/// DESIGN SYSTEM — "Lavender Cream Theme (Learn Buddy)"
+/// Exactly matches the official Learn Buddy design guide:
+/// - #483F72 (Deep Lavender)
+/// - #7B62B1 (Lavender)
+/// - #F0C38E (Cream Peach)
+/// - #F9E9DE (Warm Cream)
+/// - #F5A89A (Soft Coral)
+/// - Typography: Poppins & Inter (Clean & Modern)
 /// ─────────────────────────────────────────────────────────
 class AppColors {
   AppColors._();
 
   static bool get _dark => isDarkNotifier.value;
 
-  static Color get paper => _dark ? const Color(0xFF070913) : const Color(0xFFFBF7EF);
-  static Color get paperCard => _dark ? const Color(0xFF0E1224) : const Color(0xFFF3EBDA);
-  static Color get rule => _dark ? const Color(0xFF1E243D) : const Color(0xFFDCD0B4);
-  static Color get ink => _dark ? const Color(0xFFF8FAFC) : const Color(0xFF20262B);
-  static Color get inkSoft => _dark ? const Color(0xFF94A3B8) : const Color(0xFF5C6670);
+  // Lavender Cream Primary Palette
+  static const Color deepLavender = Color(0xFF483F72);
+  static const Color lavender = Color(0xFF7B62B1);
+  static const Color lavenderLight = Color(0xFF9E8BC7);
+  static const Color lavenderSoft = Color(0xFFEDE7F6);
+  static const Color lavenderBorder = Color(0xFFD6CBE8);
 
-  // Accents stay consistent across themes — they're bright enough to
-  // read clearly on both warm-cream and warm-dark backgrounds.
-  static const Color marigold = Color(0xFFFFA531);
-  static const Color marigoldDeep = Color(0xFFE8890A);
-  static const Color coral = Color(0xFFFF6F59);
-  static const Color sage = Color(0xFF3FA06A);
-  static const Color skyInk = Color(0xFF5B9BB0);
-  static const Color teal = Color(0xFF20B2A6);
-  static const Color grape = Color(0xFF8C6FE6);
+  static const Color creamPeach = Color(0xFFF0C38E);
+  static const Color warmCream = Color(0xFFF9E9DE);
+  static const Color softCoral = Color(0xFFF5A89A);
+  static const Color lightGreen = Color(0xFF4CAF50);
+
+  // Backgrounds & Surfaces
+  static Color get paper => _dark ? const Color(0xFF13101E) : const Color(0xFFFFF9F5);
+  static Color get paperCard => _dark ? const Color(0xFF1E1A2F) : Colors.white;
+  static Color get cardLight => _dark ? const Color(0xFF25203A) : const Color(0xFFFDFBF9);
+  static Color get inputBg => _dark ? const Color(0xFF221C35) : const Color(0xFFFDFBF7);
+  static Color get rule => _dark ? const Color(0xFF332A4C) : const Color(0xFFECE4D9);
+
+  // Text Colors
+  static Color get textDark => _dark ? const Color(0xFFF5F3FA) : const Color(0xFF2D2342);
+  static Color get textMuted => _dark ? const Color(0xFFA89EBD) : const Color(0xFF7C728E);
+  static Color get ink => textDark;
+  static Color get inkSoft => textMuted;
+
+  // Accents & Compatibility
+  static const Color marigold = Color(0xFFF0C38E);
+  static const Color marigoldDeep = Color(0xFFE07A5F);
+  static const Color coral = Color(0xFFF5A89A);
+  static const Color sage = Color(0xFF4CAF50);
+  static const Color skyInk = Color(0xFF7B62B1);
+  static const Color teal = Color(0xFF5E4B8B);
+  static const Color grape = Color(0xFF483F72);
 }
 
 class AppText {
   AppText._();
 
   static TextTheme get textTheme => TextTheme(
-        displayLarge: GoogleFonts.fraunces(
-          fontSize: 34,
-          fontWeight: FontWeight.w600,
-          color: AppColors.ink,
-          height: 1.15,
-        ),
-        headlineMedium: GoogleFonts.fraunces(
-          fontSize: 24,
-          fontWeight: FontWeight.w600,
-          color: AppColors.ink,
-        ),
-        titleMedium: GoogleFonts.plusJakartaSans(
-          fontSize: 16,
+        displayLarge: GoogleFonts.poppins(
+          fontSize: 32,
           fontWeight: FontWeight.w700,
-          color: AppColors.ink,
+          color: AppColors.textDark,
+          height: 1.2,
         ),
-        bodyLarge: GoogleFonts.plusJakartaSans(
+        headlineMedium: GoogleFonts.poppins(
+          fontSize: 22,
+          fontWeight: FontWeight.w700,
+          color: AppColors.textDark,
+        ),
+        titleMedium: GoogleFonts.poppins(
+          fontSize: 16,
+          fontWeight: FontWeight.w600,
+          color: AppColors.textDark,
+        ),
+        bodyLarge: GoogleFonts.inter(
           fontSize: 15,
           fontWeight: FontWeight.w400,
-          color: AppColors.ink,
-          height: 1.4,
+          color: AppColors.textDark,
+          height: 1.45,
         ),
-        bodyMedium: GoogleFonts.plusJakartaSans(
+        bodyMedium: GoogleFonts.inter(
           fontSize: 13.5,
           fontWeight: FontWeight.w400,
-          color: AppColors.inkSoft,
+          color: AppColors.textMuted,
           height: 1.4,
         ),
-        labelSmall: GoogleFonts.spaceMono(
+        labelSmall: GoogleFonts.inter(
           fontSize: 11,
           fontWeight: FontWeight.w500,
-          letterSpacing: 0.4,
-          color: AppColors.inkSoft,
+          letterSpacing: 0.3,
+          color: AppColors.textMuted,
         ),
       );
 }
@@ -79,16 +96,14 @@ class AppText {
 class AppTheme {
   AppTheme._();
 
-  /// Rebuilt fresh every time this is read. Call it inside something
-  /// that rebuilds when [isDarkNotifier] changes (see main.dart).
   static ThemeData get theme => ThemeData(
         useMaterial3: true,
         brightness: isDarkNotifier.value ? Brightness.dark : Brightness.light,
         scaffoldBackgroundColor: AppColors.paper,
         colorScheme: ColorScheme.fromSeed(
-          seedColor: AppColors.marigold,
-          primary: AppColors.marigold,
-          secondary: AppColors.coral,
+          seedColor: AppColors.deepLavender,
+          primary: AppColors.deepLavender,
+          secondary: AppColors.lavender,
           surface: AppColors.paperCard,
           brightness: isDarkNotifier.value ? Brightness.dark : Brightness.light,
         ),
@@ -98,39 +113,7 @@ class AppTheme {
           elevation: 0,
           surfaceTintColor: Colors.transparent,
           titleTextStyle: AppText.textTheme.titleMedium,
-          iconTheme: IconThemeData(color: AppColors.ink),
-        ),
-        elevatedButtonTheme: ElevatedButtonThemeData(
-          style: ElevatedButton.styleFrom(
-            backgroundColor: AppColors.ink,
-            foregroundColor: AppColors.paper,
-            padding: const EdgeInsets.symmetric(vertical: 16),
-            shape: RoundedRectangleBorder(
-              borderRadius: BorderRadius.circular(14),
-            ),
-            textStyle: GoogleFonts.plusJakartaSans(
-              fontSize: 15,
-              fontWeight: FontWeight.w700,
-            ),
-          ),
-        ),
-        inputDecorationTheme: InputDecorationTheme(
-          filled: true,
-          fillColor: AppColors.paperCard,
-          contentPadding:
-              const EdgeInsets.symmetric(horizontal: 18, vertical: 16),
-          border: OutlineInputBorder(
-            borderRadius: BorderRadius.circular(14),
-            borderSide: BorderSide.none,
-          ),
-          enabledBorder: OutlineInputBorder(
-            borderRadius: BorderRadius.circular(14),
-            borderSide: BorderSide(color: AppColors.rule),
-          ),
-          focusedBorder: OutlineInputBorder(
-            borderRadius: BorderRadius.circular(14),
-            borderSide: const BorderSide(color: AppColors.marigold, width: 1.6),
-          ),
+          iconTheme: IconThemeData(color: AppColors.textDark),
         ),
       );
 }

@@ -12,11 +12,8 @@ import 'package:record/record.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:uuid/uuid.dart';
 import 'auth_service.dart';
-<<<<<<< HEAD
 import 'web_audio_helper.dart';
-=======
 import '../config/api_config.dart';
->>>>>>> bef196f2549a24a01102b44f006ba85199731e10
 
 class VoiceResponse {
   final String question;
@@ -72,13 +69,7 @@ class VoiceAssistantService {
   Stream<double> get amplitudeStream => _amplitudeController.stream;
 
   static String getDefaultBaseUrl() {
-<<<<<<< HEAD
-    if (kIsWeb) return 'http://localhost:8000';
-    if (Platform.isAndroid) return 'http://10.0.2.2:8000';
-    return 'http://localhost:8000';
-=======
     return ApiConfig.baseUrl;
->>>>>>> bef196f2549a24a01102b44f006ba85199731e10
   }
 
   Future<void> init() async {
@@ -92,21 +83,9 @@ class VoiceAssistantService {
     _sessionId = prefs.getString(_keySessionId) ?? const Uuid().v4();
     await prefs.setString(_keySessionId, _sessionId);
 
-<<<<<<< HEAD
-    // Auto-detect live port (8000 or 8001)
-    for (final port in [8000, 8001]) {
-      try {
-        final host = kIsWeb ? 'http://localhost:$port' : (Platform.isAndroid ? 'http://10.0.2.2:$port' : 'http://127.0.0.1:$port');
-        final res = await _client.get(Uri.parse('$host/api/health')).timeout(const Duration(milliseconds: 700));
-        if (res.statusCode == 200) {
-          _baseUrl = host;
-          break;
-        }
-      } catch (_) {}
-=======
     // Auto-detect local live port only if using a local host
     if (!_baseUrl.startsWith('https://')) {
-      for (final port in [2500, 8000, 8001]) {
+      for (final port in [8000, 8001]) {
         try {
           final host = ApiConfig.getLocalBaseUrl(port: port);
           final res = await _client.get(Uri.parse('$host/api/health')).timeout(const Duration(milliseconds: 700));
@@ -116,7 +95,6 @@ class VoiceAssistantService {
           }
         } catch (_) {}
       }
->>>>>>> bef196f2549a24a01102b44f006ba85199731e10
     }
 
     _initAudioListeners();
