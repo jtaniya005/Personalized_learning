@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import '../controllers/voice_assistant_controller.dart';
+import '../state/app_settings.dart';
 import '../theme/voice_app_theme.dart';
 import '../widgets/animated_mic_button.dart';
 import '../widgets/voice_chat_bubble.dart';
@@ -24,8 +25,8 @@ class VoiceAssistantScreen extends StatefulWidget {
         if (!snapshot.hasData) {
           return Scaffold(
             backgroundColor: VoiceAppColors.bgPrimary,
-            body: const Center(
-              child: CircularProgressIndicator(color: VoiceAppColors.primaryIndigo),
+            body: Center(
+              child: CircularProgressIndicator(color: VoiceAppColors.primaryAction),
             ),
           );
         }
@@ -99,23 +100,23 @@ class _VoiceAssistantScreenState extends State<VoiceAssistantScreen> {
         backgroundColor: VoiceAppColors.bgSurface,
         shape: RoundedRectangleBorder(
           borderRadius: BorderRadius.circular(20),
-          side: const BorderSide(color: VoiceAppColors.glassBorder),
+          side: BorderSide(color: VoiceAppColors.glassBorder),
         ),
-        title: const Row(
+        title: Row(
           children: [
-            Icon(Icons.delete_sweep_rounded, color: VoiceAppColors.recordingRed),
-            SizedBox(width: 10),
-            Text('Clear Conversation?'),
+            const Icon(Icons.delete_sweep_rounded, color: VoiceAppColors.recordingRed),
+            const SizedBox(width: 10),
+            Text('Clear Conversation?', style: TextStyle(color: VoiceAppColors.textPrimary)),
           ],
         ),
-        content: const Text(
+        content: Text(
           'This will clear your conversation history on the server and reset the current chat.',
           style: TextStyle(color: VoiceAppColors.textSecondary, fontSize: 14),
         ),
         actions: [
           TextButton(
             onPressed: () => Navigator.of(ctx).pop(false),
-            child: const Text('Cancel', style: TextStyle(color: VoiceAppColors.textSecondary)),
+            child: Text('Cancel', style: TextStyle(color: VoiceAppColors.textSecondary)),
           ),
           ElevatedButton(
             style: ElevatedButton.styleFrom(
@@ -143,6 +144,7 @@ class _VoiceAssistantScreenState extends State<VoiceAssistantScreen> {
 
   @override
   Widget build(BuildContext context) {
+    AppThemeScope.of(context);
     final controller = widget.controller;
 
     return Theme(
@@ -152,7 +154,7 @@ class _VoiceAssistantScreenState extends State<VoiceAssistantScreen> {
         appBar: AppBar(
           titleSpacing: 0,
           leading: IconButton(
-            icon: const Icon(Icons.arrow_back_rounded, color: Colors.white),
+            icon: Icon(Icons.arrow_back_rounded, color: VoiceAppColors.textPrimary),
             onPressed: () => Navigator.of(context).pop(),
           ),
           title: Row(
@@ -167,7 +169,7 @@ class _VoiceAssistantScreenState extends State<VoiceAssistantScreen> {
                 child: const Icon(Icons.graphic_eq_rounded, color: Colors.white, size: 18),
               ),
               const SizedBox(width: 10),
-              const Text(
+              Text(
                 'Voice Assistant',
                 style: TextStyle(
                   fontSize: 18,
@@ -206,7 +208,7 @@ class _VoiceAssistantScreenState extends State<VoiceAssistantScreen> {
           children: [
             Positioned.fill(
               child: Container(
-                decoration: const BoxDecoration(
+                decoration: BoxDecoration(
                   gradient: VoiceAppColors.ambientRadial,
                 ),
               ),
@@ -297,7 +299,7 @@ class _VoiceAssistantScreenState extends State<VoiceAssistantScreen> {
               ),
             ),
             const SizedBox(height: 18),
-            const Text(
+            Text(
               'How can I help you today?',
               style: TextStyle(
                 fontSize: 20,
@@ -306,7 +308,7 @@ class _VoiceAssistantScreenState extends State<VoiceAssistantScreen> {
               ),
             ),
             const SizedBox(height: 8),
-            const Text(
+            Text(
               'Tap the microphone to speak or type a message below.\nResponses are powered by your FastAPI backend.',
               textAlign: TextAlign.center,
               style: TextStyle(
@@ -323,11 +325,11 @@ class _VoiceAssistantScreenState extends State<VoiceAssistantScreen> {
               children: _quickPrompts.map((prompt) {
                 return ActionChip(
                   backgroundColor: VoiceAppColors.glassWhite,
-                  side: const BorderSide(color: VoiceAppColors.glassBorder),
+                  side: BorderSide(color: VoiceAppColors.glassBorder),
                   padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
                   label: Text(
                     prompt,
-                    style: const TextStyle(
+                    style: TextStyle(
                       fontSize: 12,
                       color: VoiceAppColors.textPrimary,
                     ),
@@ -386,12 +388,12 @@ class _VoiceAssistantScreenState extends State<VoiceAssistantScreen> {
                 color: VoiceAppColors.recordingRed,
               ),
               const SizedBox(width: 10),
-              const Text(
+              Text(
                 'Stop Speaking',
                 style: TextStyle(
                   fontSize: 13,
                   fontWeight: FontWeight.w600,
-                  color: Colors.white,
+                  color: VoiceAppColors.textPrimary,
                 ),
               ),
               const SizedBox(width: 8),
@@ -427,7 +429,7 @@ class _VoiceAssistantScreenState extends State<VoiceAssistantScreen> {
         break;
       case AssistantState.speaking:
         stateDescription = 'Speaking...';
-        stateColor = VoiceAppColors.primaryIndigo;
+        stateColor = VoiceAppColors.primaryAction;
         break;
       case AssistantState.idle:
       default:
@@ -485,14 +487,15 @@ class _VoiceAssistantScreenState extends State<VoiceAssistantScreen> {
               child: TextField(
                 controller: _textController,
                 focusNode: _focusNode,
-                style: const TextStyle(color: Colors.white, fontSize: 14),
-                decoration: const InputDecoration(
+                style: TextStyle(color: VoiceAppColors.textPrimary, fontSize: 14),
+                decoration: InputDecoration(
                   hintText: 'Ask or type fallback query...',
+                  hintStyle: TextStyle(color: VoiceAppColors.textMuted, fontSize: 14),
                   border: InputBorder.none,
                   enabledBorder: InputBorder.none,
                   focusedBorder: InputBorder.none,
                   filled: false,
-                  contentPadding: EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+                  contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
                 ),
                 textInputAction: TextInputAction.send,
                 onSubmitted: (_) => _handleSendText(),

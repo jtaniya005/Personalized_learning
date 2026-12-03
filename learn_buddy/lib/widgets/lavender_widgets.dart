@@ -1,7 +1,9 @@
 import 'dart:math' as math;
 import 'package:flutter/material.dart';
+import 'package:flutter_svg/flutter_svg.dart';
 import 'package:google_fonts/google_fonts.dart';
 import '../theme/app_theme.dart';
+import 'animated_scale_press.dart';
 
 /// ─────────────────────────────────────────────────────────
 /// Lavender Cream Theme — Core Reusable UI Components
@@ -21,8 +23,11 @@ class LavenderWaveBackground extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Container(
-      color: const Color(0xFFFFF9F5),
+      width: double.infinity,
+      height: double.infinity,
+      color: AppColors.paper,
       child: Stack(
+        fit: StackFit.expand,
         children: [
           if (showBottomWave)
             Positioned(
@@ -31,7 +36,9 @@ class LavenderWaveBackground extends StatelessWidget {
               bottom: 0,
               height: 180,
               child: CustomPaint(
-                painter: _BottomWavePainter(),
+                painter: _BottomWavePainter(
+                  peachColor: AppColors.warmCreamSurface.withOpacity(0.65),
+                ),
               ),
             ),
           SafeArea(child: child),
@@ -42,11 +49,14 @@ class LavenderWaveBackground extends StatelessWidget {
 }
 
 class _BottomWavePainter extends CustomPainter {
+  final Color peachColor;
+  _BottomWavePainter({required this.peachColor});
+
   @override
   void paint(Canvas canvas, Size size) {
     // Soft Peach lower wave
     final peachPaint = Paint()
-      ..color = const Color(0xFFF9E9DE).withOpacity(0.65)
+      ..color = peachColor
       ..style = PaintingStyle.fill;
 
     final peachPath = Path()
@@ -75,8 +85,8 @@ class _BottomWavePainter extends CustomPainter {
         begin: Alignment.topLeft,
         end: Alignment.bottomRight,
         colors: [
-          const Color(0xFF7B62B1).withOpacity(0.35),
-          const Color(0xFF483F72).withOpacity(0.40),
+          AppColors.lavender.withOpacity(0.35),
+          AppColors.deepLavender.withOpacity(0.40),
         ],
       ).createShader(Rect.fromLTWH(0, 0, size.width, size.height))
       ..style = PaintingStyle.fill;
@@ -103,10 +113,11 @@ class _BottomWavePainter extends CustomPainter {
   }
 
   @override
-  bool shouldRepaint(covariant CustomPainter oldDelegate) => false;
+  bool shouldRepaint(covariant _BottomWavePainter oldDelegate) =>
+      oldDelegate.peachColor != peachColor;
 }
 
-/// Open Book Logo in Deep Lavender with Soft Glow
+/// Bespoke Learn Buddy Vector Brand Mark (SVG)
 class BookLogoWidget extends StatelessWidget {
   final double size;
   const BookLogoWidget({super.key, this.size = 64});
@@ -117,22 +128,20 @@ class BookLogoWidget extends StatelessWidget {
       width: size,
       height: size,
       decoration: BoxDecoration(
-        color: const Color(0xFFF0EBF8),
-        borderRadius: BorderRadius.circular(size * 0.28),
+        borderRadius: BorderRadius.circular(size * 0.27),
         boxShadow: [
           BoxShadow(
-            color: const Color(0xFF7B62B1).withOpacity(0.18),
-            blurRadius: 16,
-            offset: const Offset(0, 4),
+            color: AppColors.deepLavender.withOpacity(0.24),
+            blurRadius: size * 0.34,
+            offset: Offset(0, size * 0.12),
           ),
         ],
       ),
-      child: Center(
-        child: Icon(
-          Icons.menu_book_rounded,
-          color: const Color(0xFF483F72),
-          size: size * 0.58,
-        ),
+      child: SvgPicture.asset(
+        'assets/learnbuddy_appicon.svg',
+        width: size,
+        height: size,
+        fit: BoxFit.contain,
       ),
     );
   }
@@ -157,7 +166,7 @@ class RobotMascotWidget extends StatelessWidget {
             height: size * 0.88,
             decoration: BoxDecoration(
               shape: BoxShape.circle,
-              color: const Color(0xFFF0EBF8).withOpacity(0.7),
+              color: AppColors.mascotAura.withOpacity(0.75),
             ),
           ),
 
@@ -318,7 +327,7 @@ class StudentDeskIllustration extends StatelessWidget {
             height: size * 0.85,
             decoration: BoxDecoration(
               shape: BoxShape.circle,
-              color: const Color(0xFFEDE7F6).withOpacity(0.7),
+              color: AppColors.lavenderTint.withOpacity(0.75),
             ),
           ),
 
@@ -329,7 +338,7 @@ class StudentDeskIllustration extends StatelessWidget {
             child: Container(
               padding: const EdgeInsets.all(8),
               decoration: BoxDecoration(
-                color: const Color(0xFFFFF8E1),
+                color: AppColors.bulbBg,
                 shape: BoxShape.circle,
                 boxShadow: [
                   BoxShadow(
@@ -461,8 +470,8 @@ class StepProgressIndicator extends StatelessWidget {
               width: 28,
               height: 2.5,
               color: isCompleted
-                  ? const Color(0xFF483F72)
-                  : const Color(0xFFE2DCF0),
+                  ? AppColors.primaryAction
+                  : AppColors.dotInactive,
             );
           } else {
             // Circle node
@@ -476,10 +485,10 @@ class StepProgressIndicator extends StatelessWidget {
               decoration: BoxDecoration(
                 shape: BoxShape.circle,
                 color: isActive
-                    ? const Color(0xFF483F72)
-                    : const Color(0xFFD3CCE3),
+                    ? AppColors.primaryAction
+                    : AppColors.dotInactive,
                 border: isCurrent
-                    ? Border.all(color: const Color(0xFFEDE7F6), width: 2)
+                    ? Border.all(color: AppColors.lavenderTint, width: 2)
                     : null,
               ),
             );
@@ -497,7 +506,7 @@ class LavenderButton extends StatelessWidget {
   final bool showArrow;
   final double? width;
   final double height;
-  final Color backgroundColor;
+  final Color? backgroundColor;
 
   const LavenderButton({
     super.key,
@@ -506,43 +515,58 @@ class LavenderButton extends StatelessWidget {
     this.showArrow = true,
     this.width,
     this.height = 54,
-    this.backgroundColor = const Color(0xFF483F72),
+    this.backgroundColor,
   });
 
   @override
   Widget build(BuildContext context) {
-    return SizedBox(
-      width: width ?? double.infinity,
-      height: height,
-      child: ElevatedButton(
-        style: ElevatedButton.styleFrom(
-          backgroundColor: backgroundColor,
-          foregroundColor: Colors.white,
-          elevation: 2,
-          shadowColor: backgroundColor.withOpacity(0.35),
-          shape: RoundedRectangleBorder(
-            borderRadius: BorderRadius.circular(28),
-          ),
-          padding: const EdgeInsets.symmetric(horizontal: 24),
+    final useCustomColor = backgroundColor != null;
+    final bg = backgroundColor ?? AppColors.primaryAction;
+    return AnimatedScalePress(
+      child: Container(
+        width: width ?? double.infinity,
+        height: height,
+        decoration: BoxDecoration(
+          color: useCustomColor ? bg : null,
+          gradient: useCustomColor ? null : AppColors.primaryGradient,
+          borderRadius: BorderRadius.circular(16),
+          boxShadow: [
+            BoxShadow(
+              color: bg.withOpacity(0.28),
+              blurRadius: 16,
+              offset: const Offset(0, 6),
+            ),
+          ],
         ),
-        onPressed: onTap,
-        child: Row(
-          mainAxisAlignment: MainAxisAlignment.center,
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Text(
-              label,
-              style: GoogleFonts.poppins(
-                fontSize: 16,
-                fontWeight: FontWeight.w600,
-                color: Colors.white,
+        child: Material(
+          color: Colors.transparent,
+          child: InkWell(
+            onTap: onTap,
+            borderRadius: BorderRadius.circular(16),
+            splashColor: Colors.white24,
+            highlightColor: Colors.white10,
+            child: Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 24),
+              child: Row(
+                mainAxisAlignment: MainAxisAlignment.center,
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Text(
+                    label,
+                    style: GoogleFonts.poppins(
+                      fontSize: 15.5,
+                      fontWeight: FontWeight.w600,
+                      color: Colors.white,
+                    ),
+                  ),
+                  if (showArrow) ...[
+                    const SizedBox(width: 8),
+                    const Icon(Icons.arrow_forward_rounded, size: 18, color: Colors.white),
+                  ],
+                ],
               ),
             ),
-            if (showArrow) ...[
-              const SizedBox(width: 8),
-              const Icon(Icons.arrow_forward_rounded, size: 19, color: Colors.white),
-            ],
-          ],
+          ),
         ),
       ),
     );
@@ -567,9 +591,9 @@ class SegmentedPillTab extends StatelessWidget {
     return Container(
       padding: const EdgeInsets.all(4),
       decoration: BoxDecoration(
-        color: const Color(0xFFF4EFF9),
+        color: AppColors.lavenderSurface,
         borderRadius: BorderRadius.circular(26),
-        border: Border.all(color: const Color(0xFFE8E0F3), width: 1),
+        border: Border.all(color: AppColors.rule, width: 1),
       ),
       child: Row(
         children: List.generate(tabs.length, (i) {
@@ -581,12 +605,12 @@ class SegmentedPillTab extends StatelessWidget {
                 duration: const Duration(milliseconds: 200),
                 padding: const EdgeInsets.symmetric(vertical: 10),
                 decoration: BoxDecoration(
-                  color: isSelected ? const Color(0xFF483F72) : Colors.transparent,
+                  color: isSelected ? AppColors.primaryAction : Colors.transparent,
                   borderRadius: BorderRadius.circular(22),
                   boxShadow: isSelected
                       ? [
                           BoxShadow(
-                            color: const Color(0xFF483F72).withOpacity(0.25),
+                            color: AppColors.primaryAction.withOpacity(0.25),
                             blurRadius: 8,
                             offset: const Offset(0, 2),
                           ),
@@ -599,7 +623,7 @@ class SegmentedPillTab extends StatelessWidget {
                     style: GoogleFonts.poppins(
                       fontSize: 14,
                       fontWeight: isSelected ? FontWeight.w600 : FontWeight.w500,
-                      color: isSelected ? Colors.white : const Color(0xFF7C728E),
+                      color: isSelected ? Colors.white : AppColors.textMuted,
                     ),
                   ),
                 ),
@@ -632,12 +656,12 @@ class LavenderCard extends StatelessWidget {
     final cardWidget = Container(
       padding: padding ?? const EdgeInsets.all(16),
       decoration: BoxDecoration(
-        color: backgroundColor ?? Colors.white,
+        color: backgroundColor ?? AppColors.paperCard,
         borderRadius: BorderRadius.circular(20),
-        border: Border.all(color: const Color(0xFFF1EAE2), width: 1.2),
+        border: Border.all(color: AppColors.rule, width: 1.2),
         boxShadow: [
           BoxShadow(
-            color: const Color(0xFF483F72).withOpacity(0.05),
+            color: AppColors.deepLavender.withOpacity(0.05),
             blurRadius: 14,
             offset: const Offset(0, 4),
           ),
@@ -647,12 +671,108 @@ class LavenderCard extends StatelessWidget {
     );
 
     if (onTap != null) {
-      return GestureDetector(
-        onTap: onTap,
-        behavior: HitTestBehavior.opaque,
-        child: cardWidget,
+      return AnimatedScalePress(
+        child: GestureDetector(
+          onTap: onTap,
+          behavior: HitTestBehavior.opaque,
+          child: cardWidget,
+        ),
       );
     }
     return cardWidget;
   }
+}
+
+/// Smooth Animated Circular Progress Ring in Lavender Cream palette
+class AnimatedProgressRing extends StatelessWidget {
+  final double progress; // 0.0 to 1.0
+  final double size;
+  final double strokeWidth;
+  final Color progressColor;
+  final Color trackColor;
+  final Widget? child;
+
+  const AnimatedProgressRing({
+    super.key,
+    required this.progress,
+    this.size = 76,
+    this.strokeWidth = 7.5,
+    this.progressColor = AppColors.creamPeach,
+    this.trackColor = Colors.white24,
+    this.child,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    return TweenAnimationBuilder<double>(
+      tween: Tween(begin: 0, end: progress.clamp(0.0, 1.0)),
+      duration: const Duration(milliseconds: 900),
+      curve: Curves.easeOutCubic,
+      builder: (context, value, _) {
+        return SizedBox(
+          width: size,
+          height: size,
+          child: CustomPaint(
+            painter: _ProgressRingPainter(
+              progress: value,
+              strokeWidth: strokeWidth,
+              progressColor: progressColor,
+              trackColor: trackColor,
+            ),
+            child: Center(child: child),
+          ),
+        );
+      },
+    );
+  }
+}
+
+class _ProgressRingPainter extends CustomPainter {
+  final double progress;
+  final double strokeWidth;
+  final Color progressColor;
+  final Color trackColor;
+
+  _ProgressRingPainter({
+    required this.progress,
+    required this.strokeWidth,
+    required this.progressColor,
+    required this.trackColor,
+  });
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final center = Offset(size.width / 2, size.height / 2);
+    final radius = (math.min(size.width, size.height) - strokeWidth) / 2;
+
+    final trackPaint = Paint()
+      ..color = trackColor
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = strokeWidth
+      ..strokeCap = StrokeCap.round;
+
+    canvas.drawCircle(center, radius, trackPaint);
+
+    if (progress > 0) {
+      final arcPaint = Paint()
+        ..color = progressColor
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = strokeWidth
+        ..strokeCap = StrokeCap.round;
+
+      canvas.drawArc(
+        Rect.fromCircle(center: center, radius: radius),
+        -math.pi / 2,
+        2 * math.pi * progress,
+        false,
+        arcPaint,
+      );
+    }
+  }
+
+  @override
+  bool shouldRepaint(covariant _ProgressRingPainter oldDelegate) =>
+      oldDelegate.progress != progress ||
+      oldDelegate.progressColor != progressColor ||
+      oldDelegate.trackColor != trackColor;
 }

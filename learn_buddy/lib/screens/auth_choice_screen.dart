@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:google_fonts/google_fonts.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 
+import '../state/app_settings.dart';
 import '../theme/app_theme.dart';
 import '../widgets/lavender_widgets.dart';
 import '../widgets/page_transitions.dart';
@@ -18,8 +19,8 @@ class AuthChoiceScreen extends StatefulWidget {
 
 class _AuthChoiceScreenState extends State<AuthChoiceScreen> {
   int _selectedTab = 0; // 0: Login, 1: Sign Up
-  final _emailController = TextEditingController(text: 'amit.sharma@example.com');
-  final _passwordController = TextEditingController(text: 'password123');
+  final _emailController = TextEditingController();
+  final _passwordController = TextEditingController();
   bool _obscurePassword = true;
   bool _isLoading = false;
   String? _errorMessage;
@@ -72,19 +73,21 @@ class _AuthChoiceScreenState extends State<AuthChoiceScreen> {
       if (!mounted) return;
       final cached = AuthService.currentUser;
       if (cached != null) {
-        Navigator.of(context).pushReplacement(
+        Navigator.of(context).pushAndRemoveUntil(
           FadeSlidePageRoute(
             page: HomeScreen(
               studentClass: (cached['student_class'] as num?)?.toInt() ?? 10,
               studentName: (cached['name'] ?? 'Amit').toString(),
             ),
           ),
+          (route) => false,
         );
       } else {
-        Navigator.of(context).pushReplacement(
+        Navigator.of(context).pushAndRemoveUntil(
           FadeSlidePageRoute(
             page: const StudentDetailsScreen(),
           ),
+          (route) => false,
         );
       }
     } catch (e) {
@@ -99,31 +102,35 @@ class _AuthChoiceScreenState extends State<AuthChoiceScreen> {
   }
 
   void _socialLogin(String provider) async {
-    // Quick one-tap social simulation into Home
-    Navigator.of(context).pushReplacement(
+    // Quick one-tap social login into Home, clearing Login from back stack
+    Navigator.of(context).pushAndRemoveUntil(
       FadeSlidePageRoute(
         page: const HomeScreen(
           studentClass: 10,
           studentName: 'Amit',
         ),
       ),
+      (route) => false,
     );
   }
 
   @override
   Widget build(BuildContext context) {
+    AppThemeScope.of(context);
+    AppLocale.of(context);
+
     return Scaffold(
-      backgroundColor: const Color(0xFFFFF9F5),
+      backgroundColor: AppColors.paper,
       body: LavenderWaveBackground(
         child: SingleChildScrollView(
           padding: const EdgeInsets.symmetric(horizontal: 26, vertical: 16),
           child: Column(
             children: [
-              const SizedBox(height: 14),
+              const SizedBox(height: 18),
 
-              // ── Top Book Logo ──
-              const BookLogoWidget(size: 60),
-              const SizedBox(height: 12),
+              // ── Top Bespoke Logo ──
+              const BookLogoWidget(size: 72),
+              const SizedBox(height: 14),
 
               // ── Brand Title ──
               RichText(
@@ -131,11 +138,12 @@ class _AuthChoiceScreenState extends State<AuthChoiceScreen> {
                 text: TextSpan(
                   children: [
                     TextSpan(
-                      text: 'Learn ',
+                      text: 'Learn',
                       style: GoogleFonts.poppins(
                         fontSize: 28,
                         fontWeight: FontWeight.w700,
-                        color: const Color(0xFF483F72),
+                        color: AppColors.primaryAction,
+                        letterSpacing: -0.7,
                       ),
                     ),
                     TextSpan(
@@ -143,7 +151,8 @@ class _AuthChoiceScreenState extends State<AuthChoiceScreen> {
                       style: GoogleFonts.poppins(
                         fontSize: 28,
                         fontWeight: FontWeight.w700,
-                        color: const Color(0xFFE07A5F),
+                        color: AppColors.lavender,
+                        letterSpacing: -0.7,
                       ),
                     ),
                   ],
@@ -153,7 +162,7 @@ class _AuthChoiceScreenState extends State<AuthChoiceScreen> {
 
               // ── Segmented Tab Switcher [ Login ] | [ Sign Up ] ──
               SegmentedPillTab(
-                tabs: const ['Login', 'Sign Up'],
+                tabs: [tr(context, 'auth_login'), tr(context, 'auth_signup')],
                 selectedIndex: _selectedTab,
                 onTabSelected: (idx) {
                   setState(() {
@@ -168,12 +177,12 @@ class _AuthChoiceScreenState extends State<AuthChoiceScreen> {
                 Container(
                   padding: const EdgeInsets.all(10),
                   decoration: BoxDecoration(
-                    color: const Color(0xFFFFEBEE),
+                    color: AppColors.errorBg,
                     borderRadius: BorderRadius.circular(10),
                   ),
                   child: Text(
                     _errorMessage!,
-                    style: GoogleFonts.inter(fontSize: 12, color: Colors.red[800]),
+                    style: GoogleFonts.inter(fontSize: 12, color: AppColors.errorText),
                   ),
                 ),
                 const SizedBox(height: 12),
@@ -182,7 +191,7 @@ class _AuthChoiceScreenState extends State<AuthChoiceScreen> {
               // ── Email Input Field ──
               _buildInputField(
                 controller: _emailController,
-                hintText: 'Enter your email',
+                hintText: tr(context, 'email_hint'),
                 prefixIcon: Icons.mail_outline_rounded,
                 keyboardType: TextInputType.emailAddress,
               ),
@@ -191,13 +200,13 @@ class _AuthChoiceScreenState extends State<AuthChoiceScreen> {
               // ── Password Input Field ──
               _buildInputField(
                 controller: _passwordController,
-                hintText: 'Enter your password',
+                hintText: tr(context, 'password_hint'),
                 prefixIcon: Icons.lock_outline_rounded,
                 obscureText: _obscurePassword,
                 suffixIcon: IconButton(
                   icon: Icon(
                     _obscurePassword ? Icons.visibility_outlined : Icons.visibility_off_outlined,
-                    color: const Color(0xFF7C728E),
+                    color: AppColors.textMuted,
                     size: 20,
                   ),
                   onPressed: () => setState(() => _obscurePassword = !_obscurePassword),
@@ -214,11 +223,11 @@ class _AuthChoiceScreenState extends State<AuthChoiceScreen> {
                     );
                   },
                   child: Text(
-                    'Forgot Password?',
+                    tr(context, 'forgot_password'),
                     style: GoogleFonts.inter(
                       fontSize: 12.5,
                       fontWeight: FontWeight.w500,
-                      color: const Color(0xFF7C728E),
+                      color: AppColors.textMuted,
                     ),
                   ),
                 ),
@@ -227,11 +236,13 @@ class _AuthChoiceScreenState extends State<AuthChoiceScreen> {
 
               // ── Action Button: Login → / Sign Up → ──
               _isLoading
-                  ? const Center(
-                      child: CircularProgressIndicator(color: Color(0xFF483F72)),
+                  ? Center(
+                      child: CircularProgressIndicator(color: AppColors.primaryAction),
                     )
                   : LavenderButton(
-                      label: _selectedTab == 0 ? 'Login' : 'Sign Up',
+                      label: _selectedTab == 0
+                          ? tr(context, 'auth_login')
+                          : tr(context, 'auth_signup'),
                       onTap: _submit,
                     ),
 
@@ -243,24 +254,24 @@ class _AuthChoiceScreenState extends State<AuthChoiceScreen> {
                   Expanded(
                     child: Container(
                       height: 1,
-                      color: const Color(0xFFE8E0F0),
+                      color: AppColors.divider,
                     ),
                   ),
                   Padding(
                     padding: const EdgeInsets.symmetric(horizontal: 12),
                     child: Text(
-                      'or continue with',
+                      tr(context, 'or_continue_with'),
                       style: GoogleFonts.inter(
                         fontSize: 12,
                         fontWeight: FontWeight.w500,
-                        color: const Color(0xFF9E94AD),
+                        color: AppColors.textSubtle,
                       ),
                     ),
                   ),
                   Expanded(
                     child: Container(
                       height: 1,
-                      color: const Color(0xFFE8E0F0),
+                      color: AppColors.divider,
                     ),
                   ),
                 ],
@@ -285,18 +296,29 @@ class _AuthChoiceScreenState extends State<AuthChoiceScreen> {
                   const SizedBox(width: 16),
                   _buildSocialButton(
                     onTap: () => _socialLogin('Microsoft'),
-                    child: const Icon(
-                      Icons.grid_view_rounded,
-                      color: Color(0xFF00A4EF),
-                      size: 20,
+                    child: SizedBox(
+                      width: 18,
+                      height: 18,
+                      child: GridView.count(
+                        crossAxisCount: 2,
+                        mainAxisSpacing: 2,
+                        crossAxisSpacing: 2,
+                        physics: const NeverScrollableScrollPhysics(),
+                        children: const [
+                          ColoredBox(color: Color(0xFFF25022)),
+                          ColoredBox(color: Color(0xFF7FBA00)),
+                          ColoredBox(color: Color(0xFF00A4EF)),
+                          ColoredBox(color: Color(0xFFFFB900)),
+                        ],
+                      ),
                     ),
                   ),
                   const SizedBox(width: 16),
                   _buildSocialButton(
                     onTap: () => _socialLogin('Apple'),
-                    child: const Icon(
+                    child: Icon(
                       Icons.apple,
-                      color: Colors.black,
+                      color: AppColors.textDark,
                       size: 22,
                     ),
                   ),
@@ -320,12 +342,12 @@ class _AuthChoiceScreenState extends State<AuthChoiceScreen> {
   }) {
     return Container(
       decoration: BoxDecoration(
-        color: Colors.white,
+        color: AppColors.paperCard,
         borderRadius: BorderRadius.circular(16),
-        border: Border.all(color: const Color(0xFFECE4D9), width: 1.2),
+        border: Border.all(color: AppColors.borderWarm, width: 1.2),
         boxShadow: [
           BoxShadow(
-            color: const Color(0xFF483F72).withOpacity(0.04),
+            color: AppColors.deepLavender.withOpacity(0.04),
             blurRadius: 10,
             offset: const Offset(0, 3),
           ),
@@ -337,18 +359,21 @@ class _AuthChoiceScreenState extends State<AuthChoiceScreen> {
         keyboardType: keyboardType,
         style: GoogleFonts.inter(
           fontSize: 14.5,
-          color: const Color(0xFF2D2342),
+          color: AppColors.textDark,
           fontWeight: FontWeight.w500,
         ),
         decoration: InputDecoration(
+          filled: false,
           hintText: hintText,
           hintStyle: GoogleFonts.inter(
             fontSize: 14,
-            color: const Color(0xFFA59CB6),
+            color: AppColors.textSubtle,
           ),
-          prefixIcon: Icon(prefixIcon, color: const Color(0xFF7C728E), size: 20),
+          prefixIcon: Icon(prefixIcon, color: AppColors.textMuted, size: 20),
           suffixIcon: suffixIcon,
           border: InputBorder.none,
+          enabledBorder: InputBorder.none,
+          focusedBorder: InputBorder.none,
           contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
         ),
       ),
@@ -365,9 +390,9 @@ class _AuthChoiceScreenState extends State<AuthChoiceScreen> {
         width: 50,
         height: 50,
         decoration: BoxDecoration(
-          color: Colors.white,
+          color: AppColors.paperCard,
           shape: BoxShape.circle,
-          border: Border.all(color: const Color(0xFFECE4D9), width: 1.2),
+          border: Border.all(color: AppColors.borderWarm, width: 1.2),
           boxShadow: [
             BoxShadow(
               color: Colors.black.withOpacity(0.04),

@@ -1,9 +1,14 @@
 import 'package:flutter/material.dart';
 import 'package:google_fonts/google_fonts.dart';
 
+import '../state/app_settings.dart';
 import '../theme/app_theme.dart';
+import '../widgets/animated_scale_press.dart';
+import '../widgets/fade_slide_in.dart';
 import '../widgets/lavender_widgets.dart';
+import '../widgets/page_transitions.dart';
 import '../services/auth_service.dart';
+import 'ai_chat_screen.dart';
 
 class StudyMaterialScreen extends StatefulWidget {
   const StudyMaterialScreen({super.key});
@@ -13,8 +18,16 @@ class StudyMaterialScreen extends StatefulWidget {
 }
 
 class _StudyMaterialScreenState extends State<StudyMaterialScreen> {
-  int _selectedFilter = 0; // 0: All, 1: Maths, 2: Physics, 3: Chemistry
+  int _selectedFilter = 0;
   List<dynamic> _careerRecs = [];
+
+  final List<String> _filters = const [
+    'All Tasks',
+    'Mathematics',
+    'Physics',
+    'Chemistry',
+    'English',
+  ];
 
   final List<Map<String, dynamic>> _tasks = [
     {
@@ -23,7 +36,7 @@ class _StudyMaterialScreenState extends State<StudyMaterialScreen> {
       'subtitle': 'Practice 20 questions • Topic: Scalar & Vector Product',
       'hours': '2h',
       'icon': Icons.calculate_outlined,
-      'color': const Color(0xFF483F72),
+      'usePrimary': true,
       'progress': 0.65,
     },
     {
@@ -32,8 +45,8 @@ class _StudyMaterialScreenState extends State<StudyMaterialScreen> {
       'subtitle': 'Revise Gauss\'s Law & Electric Dipole derivations',
       'hours': '1.5h',
       'icon': Icons.science_outlined,
-      'color': const Color(0xFF7B62B1),
-      'progress': 0.20,
+      'usePrimary': false,
+      'progress': 0.25,
     },
     {
       'subject': 'Chemistry',
@@ -41,8 +54,8 @@ class _StudyMaterialScreenState extends State<StudyMaterialScreen> {
       'subtitle': 'Complete notes & IUPAC nomenclature practice',
       'hours': '2h',
       'icon': Icons.biotech_outlined,
-      'color': const Color(0xFFE07A5F),
-      'progress': 0.0,
+      'usePrimary': false,
+      'progress': 0.10,
     },
     {
       'subject': 'English',
@@ -50,8 +63,8 @@ class _StudyMaterialScreenState extends State<StudyMaterialScreen> {
       'subtitle': 'Practice 2 unseen passages with answer reasoning',
       'hours': '1h',
       'icon': Icons.menu_book_rounded,
-      'color': const Color(0xFFF0C38E),
-      'progress': 0.40,
+      'usePrimary': true,
+      'progress': 0.45,
     },
   ];
 
@@ -70,53 +83,198 @@ class _StudyMaterialScreenState extends State<StudyMaterialScreen> {
     }
   }
 
+  List<Map<String, dynamic>> get _filteredTasks {
+    if (_selectedFilter == 0) return _tasks;
+    final target = _filters[_selectedFilter];
+    return _tasks.where((t) => t['subject'] == target).toList();
+  }
+
+  double get _overallProgress {
+    if (_tasks.isEmpty) return 0;
+    final total = _tasks.fold<double>(
+      0.0,
+      (sum, t) => sum + (t['progress'] as double),
+    );
+    return (total / _tasks.length).clamp(0.0, 1.0);
+  }
+
+  void _openTaskActions(Map<String, dynamic> task) {
+    final progress = task['progress'] as double;
+    final isDone = progress >= 1.0;
+
+    showModalBottomSheet(
+      context: context,
+      backgroundColor: Colors.transparent,
+      builder: (ctx) => Container(
+        padding: const EdgeInsets.fromLTRB(22, 12, 22, 26),
+        decoration: BoxDecoration(
+          color: AppColors.paperCard,
+          borderRadius: const BorderRadius.vertical(top: Radius.circular(28)),
+          border: Border(top: BorderSide(color: AppColors.rule)),
+        ),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Center(
+              child: Container(
+                width: 42,
+                height: 4.5,
+                decoration: BoxDecoration(
+                  color: AppColors.dotInactive,
+                  borderRadius: BorderRadius.circular(3),
+                ),
+              ),
+            ),
+            const SizedBox(height: 16),
+            Container(
+              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+              decoration: BoxDecoration(
+                color: AppColors.lavenderTint,
+                borderRadius: BorderRadius.circular(10),
+              ),
+              child: Text(
+                '${task['subject']} • ${task['hours']}',
+                style: GoogleFonts.poppins(
+                  fontSize: 11,
+                  fontWeight: FontWeight.w600,
+                  color: AppColors.primaryAction,
+                ),
+              ),
+            ),
+            const SizedBox(height: 8),
+            Text(
+              task['title'] as String,
+              style: GoogleFonts.poppins(
+                fontSize: 18,
+                fontWeight: FontWeight.w700,
+                color: AppColors.textDark,
+              ),
+            ),
+            const SizedBox(height: 4),
+            Text(
+              task['subtitle'] as String,
+              style: GoogleFonts.inter(
+                fontSize: 13,
+                color: AppColors.textMuted,
+              ),
+            ),
+            const SizedBox(height: 18),
+            LavenderButton(
+              label: isDone
+                  ? tr(context, 'reset_progress')
+                  : tr(context, 'mark_progress'),
+              showArrow: false,
+              height: 48,
+              onTap: () {
+                setState(() {
+                  task['progress'] =
+                      isDone ? 0.0 : (progress + 0.25).clamp(0.0, 1.0);
+                });
+                Navigator.pop(ctx);
+              },
+            ),
+            const SizedBox(height: 10),
+            SizedBox(
+              width: double.infinity,
+              height: 46,
+              child: OutlinedButton.icon(
+                style: OutlinedButton.styleFrom(
+                  foregroundColor: AppColors.primaryAction,
+                  side: BorderSide(color: AppColors.borderHighlight),
+                  shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(16),
+                  ),
+                ),
+                onPressed: () {
+                  Navigator.pop(ctx);
+                  Navigator.of(context).push(
+                    FadeSlidePageRoute(page: const AiChatScreen()),
+                  );
+                },
+                icon: const Icon(Icons.chat_bubble_outline_rounded, size: 17),
+                label: Text(
+                  tr(context, 'ask_about_topic'),
+                  style: GoogleFonts.poppins(
+                    fontSize: 13.5,
+                    fontWeight: FontWeight.w600,
+                  ),
+                ),
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
   void _showCareerModal() {
     showModalBottomSheet(
       context: context,
       backgroundColor: Colors.transparent,
       isScrollControlled: true,
       builder: (ctx) => Container(
-        padding: const EdgeInsets.all(24),
-        decoration: const BoxDecoration(
-          color: Colors.white,
-          borderRadius: BorderRadius.vertical(top: Radius.circular(26)),
+        padding: const EdgeInsets.fromLTRB(22, 12, 22, 26),
+        decoration: BoxDecoration(
+          color: AppColors.paperCard,
+          borderRadius: const BorderRadius.vertical(top: Radius.circular(28)),
+          border: Border(top: BorderSide(color: AppColors.rule)),
         ),
         child: Column(
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
+            Center(
+              child: Container(
+                width: 42,
+                height: 4.5,
+                decoration: BoxDecoration(
+                  color: AppColors.dotInactive,
+                  borderRadius: BorderRadius.circular(3),
+                ),
+              ),
+            ),
+            const SizedBox(height: 14),
             Row(
               mainAxisAlignment: MainAxisAlignment.spaceBetween,
               children: [
                 Text(
-                  'Recommended Career Pathways',
+                  'Career Pathways',
                   style: GoogleFonts.poppins(
                     fontSize: 18,
                     fontWeight: FontWeight.w700,
-                    color: const Color(0xFF2D2342),
+                    color: AppColors.textDark,
                   ),
                 ),
                 IconButton(
-                  icon: const Icon(Icons.close_rounded, color: Color(0xFF7C728E)),
+                  icon: Icon(Icons.close_rounded, color: AppColors.textMuted),
                   onPressed: () => Navigator.pop(ctx),
                 ),
               ],
             ),
-            const SizedBox(height: 8),
             Text(
-              'Personalized through Pinecone Vector RAG based on your marks & strengths:',
-              style: GoogleFonts.inter(fontSize: 13, color: const Color(0xFF7C728E)),
+              'Personalized based on your academic strengths & subject accuracy:',
+              style: GoogleFonts.inter(fontSize: 13, color: AppColors.textMuted),
             ),
             const SizedBox(height: 16),
-            _buildCareerTile(
-              'Engineering & Computer Science (B.Tech / AI)',
-              'Top match for Mathematics strength (95%). Recommended: JEE Advanced preparation, Coding basics.',
-            ),
-            _buildCareerTile(
-              'Data Science & Statistics (B.Sc / BS)',
-              'High mathematical aptitude match. Pathways: Data Analytics, Actuarial Science, Machine Learning.',
-            ),
-            const SizedBox(height: 16),
+            if (_careerRecs.isNotEmpty)
+              ..._careerRecs.take(3).map(
+                    (c) => _buildCareerTile(
+                      (c['title'] ?? c.toString()).toString(),
+                      (c['description'] ?? 'Matched to your current learning profile.')
+                          .toString(),
+                    ),
+                  )
+            else ...[
+              _buildCareerTile(
+                'Engineering & Computer Science (B.Tech / AI)',
+                'Top match for Mathematics strength (95%). Recommended: JEE prep & problem solving.',
+              ),
+              _buildCareerTile(
+                'Data Science & Statistics (B.Sc / BS)',
+                'High analytical aptitude match. Pathways: Data Analytics, Actuarial Science, ML.',
+              ),
+            ],
           ],
         ),
       ),
@@ -128,16 +286,30 @@ class _StudyMaterialScreenState extends State<StudyMaterialScreen> {
       margin: const EdgeInsets.only(bottom: 12),
       padding: const EdgeInsets.all(14),
       decoration: BoxDecoration(
-        color: const Color(0xFFFFF9F5),
-        borderRadius: BorderRadius.circular(14),
-        border: Border.all(color: const Color(0xFFF0C38E).withOpacity(0.6)),
+        color: AppColors.paper,
+        borderRadius: BorderRadius.circular(16),
+        border: Border.all(color: AppColors.borderHighlight),
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Text(title, style: GoogleFonts.poppins(fontWeight: FontWeight.w700, fontSize: 13.5, color: const Color(0xFF483F72))),
+          Text(
+            title,
+            style: GoogleFonts.poppins(
+              fontWeight: FontWeight.w700,
+              fontSize: 13.5,
+              color: AppColors.primaryAction,
+            ),
+          ),
           const SizedBox(height: 4),
-          Text(desc, style: GoogleFonts.inter(fontSize: 12, color: const Color(0xFF7C728E))),
+          Text(
+            desc,
+            style: GoogleFonts.inter(
+              fontSize: 12.5,
+              color: AppColors.textMuted,
+              height: 1.4,
+            ),
+          ),
         ],
       ),
     );
@@ -145,193 +317,384 @@ class _StudyMaterialScreenState extends State<StudyMaterialScreen> {
 
   @override
   Widget build(BuildContext context) {
+    AppThemeScope.of(context);
+    AppLocale.of(context);
+
+    final visibleTasks = _filteredTasks;
+    final overallPct = (_overallProgress * 100).round();
+    final canPop = Navigator.of(context).canPop();
+
     return Scaffold(
-      backgroundColor: const Color(0xFFFFF9F5),
-      body: LavenderWaveBackground(
-        showBottomWave: true,
-        child: ListView(
-          padding: const EdgeInsets.fromLTRB(20, 12, 20, 24),
+      backgroundColor: AppColors.paper,
+      body: ListView(
+          padding: const EdgeInsets.fromLTRB(20, 12, 20, 28),
           children: [
             // ── Top Bar ──
-            Row(
-              mainAxisAlignment: MainAxisAlignment.spaceBetween,
-              children: [
-                Row(
-                  children: [
-                    IconButton(
-                      icon: const Icon(Icons.menu_rounded, color: Color(0xFF2D2342), size: 26),
-                      onPressed: () {
-                        if (Navigator.of(context).canPop()) {
-                          Navigator.of(context).pop();
-                        }
-                      },
-                    ),
-                    const SizedBox(width: 4),
-                    Text(
-                      'Study Tasks',
-                      style: GoogleFonts.poppins(
-                        fontSize: 22,
-                        fontWeight: FontWeight.w700,
-                        color: const Color(0xFF2D2342),
-                      ),
-                    ),
-                  ],
-                ),
-                GestureDetector(
-                  onTap: _showCareerModal,
-                  child: Container(
-                    padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
-                    decoration: BoxDecoration(
-                      color: const Color(0xFFEDE7F6),
-                      borderRadius: BorderRadius.circular(16),
-                    ),
-                    child: Row(
-                      children: [
-                        const Icon(Icons.explore_outlined, color: Color(0xFF483F72), size: 16),
-                        const SizedBox(width: 4),
-                        Text(
-                          'Careers',
-                          style: GoogleFonts.poppins(
-                            fontSize: 12,
-                            fontWeight: FontWeight.w600,
-                            color: const Color(0xFF483F72),
+            FadeSlideIn(
+              index: 0,
+              child: Row(
+                mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                children: [
+                  Row(
+                    children: [
+                      if (canPop) ...[
+                        IconButton(
+                          icon: Icon(
+                            Icons.arrow_back_rounded,
+                            color: AppColors.textDark,
                           ),
+                          onPressed: () => Navigator.of(context).pop(),
                         ),
+                        const SizedBox(width: 2),
                       ],
+                      Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            tr(context, 'study_tasks_title'),
+                            style: GoogleFonts.poppins(
+                              fontSize: 23,
+                              fontWeight: FontWeight.w700,
+                              color: AppColors.textDark,
+                              letterSpacing: -0.3,
+                            ),
+                          ),
+                          Text(
+                            tr(context, 'study_tasks_sub'),
+                            style: GoogleFonts.inter(
+                              fontSize: 12.5,
+                              color: AppColors.textMuted,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ],
+                  ),
+                  AnimatedScalePress(
+                    child: GestureDetector(
+                      onTap: _showCareerModal,
+                      child: Container(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 13,
+                          vertical: 8,
+                        ),
+                        decoration: BoxDecoration(
+                          color: AppColors.lavenderTint,
+                          borderRadius: BorderRadius.circular(18),
+                          border: Border.all(color: AppColors.borderHighlight),
+                        ),
+                        child: Row(
+                          children: [
+                            Icon(
+                              Icons.explore_outlined,
+                              color: AppColors.primaryAction,
+                              size: 16,
+                            ),
+                            const SizedBox(width: 5),
+                            Text(
+                              tr(context, 'careers'),
+                              style: GoogleFonts.poppins(
+                                fontSize: 12,
+                                fontWeight: FontWeight.w600,
+                                color: AppColors.primaryAction,
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
                     ),
                   ),
-                ),
-              ],
+                ],
+              ),
             ),
-            const SizedBox(height: 16),
+            const SizedBox(height: 18),
 
-            // ── Filter Chips ──
-            SingleChildScrollView(
-              scrollDirection: Axis.horizontal,
-              child: Row(
-                children: ['All Tasks', 'Mathematics', 'Physics', 'Chemistry'].asMap().entries.map((entry) {
-                  final isSelected = _selectedFilter == entry.key;
-                  return Padding(
-                    padding: const EdgeInsets.only(right: 8),
-                    child: GestureDetector(
-                      onTap: () => setState(() => _selectedFilter = entry.key),
-                      child: Container(
-                        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
-                        decoration: BoxDecoration(
-                          color: isSelected ? const Color(0xFF483F72) : Colors.white,
-                          borderRadius: BorderRadius.circular(20),
-                          border: Border.all(
-                            color: isSelected ? const Color(0xFF483F72) : const Color(0xFFECE4D9),
+            // ── Clean Lavender Today's Study Plan Summary ──
+            FadeSlideIn(
+              index: 1,
+              child: Container(
+                padding: const EdgeInsets.all(18),
+                decoration: BoxDecoration(
+                  color: AppColors.lavenderSurface,
+                  borderRadius: BorderRadius.circular(22),
+                  border: Border.all(
+                    color: AppColors.borderHighlight,
+                    width: 1.2,
+                  ),
+                ),
+                child: Row(
+                  children: [
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            tr(context, 'todays_schedule'),
+                            style: GoogleFonts.inter(
+                              fontSize: 12,
+                              fontWeight: FontWeight.w600,
+                              color: AppColors.primaryAction,
+                            ),
                           ),
-                        ),
-                        child: Text(
-                          entry.value,
-                          style: GoogleFonts.poppins(
-                            fontSize: 12.5,
-                            fontWeight: isSelected ? FontWeight.w600 : FontWeight.w500,
-                            color: isSelected ? Colors.white : const Color(0xFF7C728E),
+                          const SizedBox(height: 6),
+                          Text(
+                            '${_tasks.length} ${tr(context, 'chapters_queued')}',
+                            style: GoogleFonts.poppins(
+                              fontSize: 18,
+                              fontWeight: FontWeight.w700,
+                              color: AppColors.textDark,
+                            ),
                           ),
+                          const SizedBox(height: 2),
+                          Text(
+                            tr(context, 'tap_to_log'),
+                            style: GoogleFonts.inter(
+                              fontSize: 12.5,
+                              color: AppColors.textMuted,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                    const SizedBox(width: 12),
+                    AnimatedProgressRing(
+                      progress: _overallProgress,
+                      size: 64,
+                      strokeWidth: 6.5,
+                      progressColor: AppColors.primaryAction,
+                      trackColor: AppColors.paperCard,
+                      child: Text(
+                        '$overallPct%',
+                        style: GoogleFonts.poppins(
+                          fontSize: 14.5,
+                          fontWeight: FontWeight.w700,
+                          color: AppColors.textDark,
                         ),
                       ),
                     ),
-                  );
-                }).toList(),
-              ),
-            ),
-            const SizedBox(height: 20),
-
-            // ── Tasks List ──
-            ..._tasks.map((t) {
-              return Container(
-                margin: const EdgeInsets.only(bottom: 14),
-                padding: const EdgeInsets.all(16),
-                decoration: BoxDecoration(
-                  color: Colors.white,
-                  borderRadius: BorderRadius.circular(18),
-                  border: Border.all(color: const Color(0xFFF1EAE2), width: 1.2),
-                  boxShadow: [
-                    BoxShadow(
-                      color: const Color(0xFF483F72).withOpacity(0.04),
-                      blurRadius: 8,
-                      offset: const Offset(0, 2),
-                    ),
                   ],
                 ),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Row(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Container(
-                          padding: const EdgeInsets.all(10),
-                          decoration: BoxDecoration(
-                            color: (t['color'] as Color).withOpacity(0.12),
-                            borderRadius: BorderRadius.circular(12),
+              ),
+            ),
+            const SizedBox(height: 18),
+
+            // ── Working Subject Filter Chips ──
+            FadeSlideIn(
+              index: 2,
+              child: SingleChildScrollView(
+                scrollDirection: Axis.horizontal,
+                child: Row(
+                  children: _filters.asMap().entries.map((entry) {
+                    final isSelected = _selectedFilter == entry.key;
+                    return Padding(
+                      padding: const EdgeInsets.only(right: 8),
+                      child: AnimatedScalePress(
+                        child: GestureDetector(
+                          onTap: () =>
+                              setState(() => _selectedFilter = entry.key),
+                          child: AnimatedContainer(
+                            duration: const Duration(milliseconds: 200),
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 16,
+                              vertical: 9,
+                            ),
+                            decoration: BoxDecoration(
+                              color: isSelected
+                                  ? AppColors.primaryAction
+                                  : AppColors.paperCard,
+                              borderRadius: BorderRadius.circular(20),
+                              border: Border.all(
+                                color: isSelected
+                                    ? AppColors.primaryAction
+                                    : AppColors.borderWarm,
+                              ),
+                              boxShadow: isSelected
+                                  ? [
+                                      BoxShadow(
+                                        color: AppColors.lavender
+                                            .withOpacity(0.28),
+                                        blurRadius: 10,
+                                        offset: const Offset(0, 3),
+                                      ),
+                                    ]
+                                  : null,
+                            ),
+                            child: Text(
+                              entry.value,
+                              style: GoogleFonts.poppins(
+                                fontSize: 12.5,
+                                fontWeight: isSelected
+                                    ? FontWeight.w600
+                                    : FontWeight.w500,
+                                color: isSelected
+                                    ? Colors.white
+                                    : AppColors.textMuted,
+                              ),
+                            ),
                           ),
-                          child: Icon(t['icon'] as IconData, color: t['color'] as Color, size: 22),
                         ),
-                        const SizedBox(width: 12),
-                        Expanded(
-                          child: Column(
+                      ),
+                    );
+                  }).toList(),
+                ),
+              ),
+            ),
+            const SizedBox(height: 18),
+
+            // ── Filtered Interactive Tasks List ──
+            ...visibleTasks.asMap().entries.map((entry) {
+              final idx = entry.key;
+              final t = entry.value;
+              final color = (t['usePrimary'] == true)
+                  ? AppColors.primaryAction
+                  : AppColors.lavender;
+              final progress = t['progress'] as double;
+              final pct = (progress * 100).round();
+
+              return FadeSlideIn(
+                index: idx + 3,
+                child: AnimatedScalePress(
+                  child: GestureDetector(
+                    onTap: () => _openTaskActions(t),
+                    child: Container(
+                      margin: const EdgeInsets.only(bottom: 14),
+                      padding: const EdgeInsets.all(16),
+                      decoration: BoxDecoration(
+                        color: AppColors.paperCard,
+                        borderRadius: BorderRadius.circular(20),
+                        border: Border.all(color: AppColors.rule, width: 1.2),
+                        boxShadow: [
+                          BoxShadow(
+                            color: AppColors.deepLavender.withOpacity(0.05),
+                            blurRadius: 12,
+                            offset: const Offset(0, 4),
+                          ),
+                        ],
+                      ),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Row(
                             crossAxisAlignment: CrossAxisAlignment.start,
                             children: [
-                              Text(
-                                t['title'] as String,
-                                style: GoogleFonts.poppins(
-                                  fontSize: 14.5,
-                                  fontWeight: FontWeight.w700,
-                                  color: const Color(0xFF2D2342),
+                              Container(
+                                width: 44,
+                                height: 44,
+                                decoration: BoxDecoration(
+                                  color: color.withOpacity(0.14),
+                                  borderRadius: BorderRadius.circular(14),
+                                ),
+                                child: Icon(
+                                  t['icon'] as IconData,
+                                  color: color,
+                                  size: 22,
                                 ),
                               ),
-                              const SizedBox(height: 2),
-                              Text(
-                                t['subtitle'] as String,
-                                style: GoogleFonts.inter(
-                                  fontSize: 12,
-                                  fontWeight: FontWeight.w400,
-                                  color: const Color(0xFF7C728E),
+                              const SizedBox(width: 12),
+                              Expanded(
+                                child: Column(
+                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                  children: [
+                                    Row(
+                                      children: [
+                                        Text(
+                                          t['subject'] as String,
+                                          style: GoogleFonts.poppins(
+                                            fontSize: 11,
+                                            fontWeight: FontWeight.w600,
+                                            color: AppColors.primaryAction,
+                                          ),
+                                        ),
+                                        if (progress >= 1.0) ...[
+                                          const SizedBox(width: 6),
+                                          Icon(
+                                            Icons.check_circle_rounded,
+                                            size: 14,
+                                            color: AppColors.successText,
+                                          ),
+                                        ],
+                                      ],
+                                    ),
+                                    const SizedBox(height: 2),
+                                    Text(
+                                      t['title'] as String,
+                                      style: GoogleFonts.poppins(
+                                        fontSize: 15,
+                                        fontWeight: FontWeight.w700,
+                                        color: AppColors.textDark,
+                                      ),
+                                    ),
+                                    const SizedBox(height: 3),
+                                    Text(
+                                      t['subtitle'] as String,
+                                      style: GoogleFonts.inter(
+                                        fontSize: 12.2,
+                                        color: AppColors.textMuted,
+                                        height: 1.35,
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                              ),
+                              const SizedBox(width: 8),
+                              Container(
+                                padding: const EdgeInsets.symmetric(
+                                  horizontal: 9,
+                                  vertical: 5,
+                                ),
+                                decoration: BoxDecoration(
+                                  color: AppColors.lavenderSurface,
+                                  borderRadius: BorderRadius.circular(10),
+                                ),
+                                child: Text(
+                                  t['hours'] as String,
+                                  style: GoogleFonts.poppins(
+                                    fontSize: 11.5,
+                                    fontWeight: FontWeight.w700,
+                                    color: AppColors.primaryAction,
+                                  ),
                                 ),
                               ),
                             ],
                           ),
-                        ),
-                        Container(
-                          padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
-                          decoration: BoxDecoration(
-                            color: const Color(0xFFF4EFF9),
-                            borderRadius: BorderRadius.circular(8),
+                          const SizedBox(height: 14),
+                          Row(
+                            children: [
+                              Expanded(
+                                child: ClipRRect(
+                                  borderRadius: BorderRadius.circular(5),
+                                  child: LinearProgressIndicator(
+                                    value: progress,
+                                    backgroundColor: AppColors.lavenderTint,
+                                    valueColor: AlwaysStoppedAnimation(
+                                      progress >= 1.0
+                                          ? AppColors.lightGreen
+                                          : color,
+                                    ),
+                                    minHeight: 6,
+                                  ),
+                                ),
+                              ),
+                              const SizedBox(width: 10),
+                              Text(
+                                '$pct%',
+                                style: GoogleFonts.poppins(
+                                  fontSize: 11.5,
+                                  fontWeight: FontWeight.w700,
+                                  color: AppColors.textMuted,
+                                ),
+                              ),
+                            ],
                           ),
-                          child: Text(
-                            t['hours'] as String,
-                            style: GoogleFonts.inter(
-                              fontSize: 11.5,
-                              fontWeight: FontWeight.w700,
-                              color: const Color(0xFF483F72),
-                            ),
-                          ),
-                        ),
-                      ],
-                    ),
-                    if ((t['progress'] as double) > 0) ...[
-                      const SizedBox(height: 12),
-                      ClipRRect(
-                        borderRadius: BorderRadius.circular(4),
-                        child: LinearProgressIndicator(
-                          value: t['progress'] as double,
-                          backgroundColor: const Color(0xFFEDE7F6),
-                          valueColor: AlwaysStoppedAnimation(t['color'] as Color),
-                          minHeight: 5,
-                        ),
+                        ],
                       ),
-                    ],
-                  ],
+                    ),
+                  ),
                 ),
               );
             }),
           ],
         ),
-      ),
     );
   }
 }

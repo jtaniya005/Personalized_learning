@@ -78,10 +78,10 @@ class _VoiceSettingsDialogState extends State<VoiceSettingsDialog> {
               Row(
                 mainAxisAlignment: MainAxisAlignment.spaceBetween,
                 children: [
-                  const Row(
+                  Row(
                     children: [
-                      Icon(Icons.tune_rounded, color: VoiceAppColors.primaryCyan, size: 22),
-                      SizedBox(width: 10),
+                      const Icon(Icons.tune_rounded, color: VoiceAppColors.primaryCyan, size: 22),
+                      const SizedBox(width: 10),
                       Text(
                         'Backend Settings',
                         style: TextStyle(
@@ -93,13 +93,13 @@ class _VoiceSettingsDialogState extends State<VoiceSettingsDialog> {
                     ],
                   ),
                   IconButton(
-                    icon: const Icon(Icons.close_rounded, color: VoiceAppColors.textSecondary),
+                    icon: Icon(Icons.close_rounded, color: VoiceAppColors.textSecondary),
                     onPressed: () => Navigator.of(context).pop(),
                   ),
                 ],
               ),
               const SizedBox(height: 16),
-              const Text(
+              Text(
                 'FastAPI Base URL',
                 style: TextStyle(
                   fontSize: 13,
@@ -110,9 +110,9 @@ class _VoiceSettingsDialogState extends State<VoiceSettingsDialog> {
               const SizedBox(height: 8),
               TextField(
                 controller: _urlController,
-                style: const TextStyle(color: Colors.white, fontSize: 14),
+                style: TextStyle(color: VoiceAppColors.textPrimary, fontSize: 14),
                 decoration: InputDecoration(
-                  prefixIcon: const Icon(Icons.link_rounded, color: VoiceAppColors.primaryIndigo),
+                  prefixIcon: Icon(Icons.link_rounded, color: VoiceAppColors.primaryAction),
                   hintText: 'http://10.0.2.2:8000',
                   suffixIcon: IconButton(
                     icon: _testingConnection
@@ -128,7 +128,7 @@ class _VoiceSettingsDialogState extends State<VoiceSettingsDialog> {
                 ),
               ),
               const SizedBox(height: 12),
-              const Text(
+              Text(
                 'Quick Presets:',
                 style: TextStyle(fontSize: 12, color: VoiceAppColors.textMuted),
               ),
@@ -186,8 +186,8 @@ class _VoiceSettingsDialogState extends State<VoiceSettingsDialog> {
                   ),
                 ),
               ],
-              const Divider(color: VoiceAppColors.glassBorder, height: 28),
-              const Text(
+              Divider(color: VoiceAppColors.glassBorder, height: 28),
+              Text(
                 'Session ID (Persistent X-Session-ID)',
                 style: TextStyle(
                   fontSize: 12,
@@ -198,17 +198,17 @@ class _VoiceSettingsDialogState extends State<VoiceSettingsDialog> {
               const SizedBox(height: 4),
               SelectableText(
                 widget.controller.sessionId,
-                style: const TextStyle(
+                style: TextStyle(
                   fontSize: 11,
                   fontFamily: 'monospace',
-                  color: VoiceAppColors.accentNeon,
+                  color: VoiceAppColors.primaryAction,
                 ),
               ),
               const SizedBox(height: 16),
               Row(
                 mainAxisAlignment: MainAxisAlignment.spaceBetween,
                 children: [
-                  const Text(
+                  Text(
                     'Voice Response (TTS)',
                     style: TextStyle(fontSize: 14, color: VoiceAppColors.textPrimary),
                   ),
@@ -228,12 +228,12 @@ class _VoiceSettingsDialogState extends State<VoiceSettingsDialog> {
                 children: [
                   TextButton(
                     onPressed: () => Navigator.of(context).pop(),
-                    child: const Text('Cancel', style: TextStyle(color: VoiceAppColors.textSecondary)),
+                    child: Text('Cancel', style: TextStyle(color: VoiceAppColors.textSecondary)),
                   ),
                   const SizedBox(width: 8),
                   ElevatedButton(
                     style: ElevatedButton.styleFrom(
-                      backgroundColor: VoiceAppColors.primaryIndigo,
+                      backgroundColor: VoiceAppColors.primaryAction,
                       foregroundColor: Colors.white,
                       padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 12),
                       shape: RoundedRectangleBorder(
@@ -259,9 +259,9 @@ class _VoiceSettingsDialogState extends State<VoiceSettingsDialog> {
 
   Widget _buildPresetChip(String label, String url) {
     return ActionChip(
-      label: Text(label, style: const TextStyle(fontSize: 11, color: VoiceAppColors.textPrimary)),
+      label: Text(label, style: TextStyle(fontSize: 11, color: VoiceAppColors.textPrimary)),
       backgroundColor: VoiceAppColors.glassWhite,
-      side: const BorderSide(color: VoiceAppColors.glassBorder),
+      side: BorderSide(color: VoiceAppColors.glassBorder),
       onPressed: () => _applyPreset(url),
     );
   }

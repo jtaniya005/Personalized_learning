@@ -17,7 +17,7 @@ class AppColors {
 
   static bool get _dark => isDarkNotifier.value;
 
-  // Lavender Cream Primary Palette
+  // Lavender Cream Primary Palette (Official Design Spec)
   static const Color deepLavender = Color(0xFF483F72);
   static const Color lavender = Color(0xFF7B62B1);
   static const Color lavenderLight = Color(0xFF9E8BC7);
@@ -29,16 +29,46 @@ class AppColors {
   static const Color softCoral = Color(0xFFF5A89A);
   static const Color lightGreen = Color(0xFF4CAF50);
 
-  // Backgrounds & Surfaces
+  // Dynamic Surfaces & Backgrounds (Light = Lavender Cream, Dark = Deep Lavender Night)
   static Color get paper => _dark ? const Color(0xFF13101E) : const Color(0xFFFFF9F5);
   static Color get paperCard => _dark ? const Color(0xFF1E1A2F) : Colors.white;
   static Color get cardLight => _dark ? const Color(0xFF25203A) : const Color(0xFFFDFBF9);
   static Color get inputBg => _dark ? const Color(0xFF221C35) : const Color(0xFFFDFBF7);
-  static Color get rule => _dark ? const Color(0xFF332A4C) : const Color(0xFFECE4D9);
+  static Color get rule => _dark ? const Color(0xFF332A4C) : const Color(0xFFF1EAE2);
+  static Color get borderWarm => _dark ? const Color(0xFF332A4C) : const Color(0xFFECE4D9);
+  static Color get borderHighlight => _dark ? const Color(0xFF473B6B) : const Color(0xFFD6CBE8);
+  static Color get divider => _dark ? const Color(0xFF332A4C) : const Color(0xFFE8E0F0);
+  static Color get dotInactive => _dark ? const Color(0xFF3E355C) : const Color(0xFFD6CEE5);
+  static Color get lavenderTint => _dark ? const Color(0xFF2A2242) : const Color(0xFFEDE7F6);
+  static Color get lavenderSurface => _dark ? const Color(0xFF231D38) : const Color(0xFFF4EFF9);
+  static Color get mascotAura => _dark ? const Color(0xFF2A2242) : const Color(0xFFF0EBF8);
+  static Color get bulbBg => _dark ? const Color(0xFF3A311D) : const Color(0xFFFFF8E1);
+  static Color get warmCreamSurface => _dark ? const Color(0xFF2B2238) : const Color(0xFFF9E9DE);
+  static Color get primaryAction => _dark ? const Color(0xFF7B62B1) : const Color(0xFF483F72);
+
+  // Signature Primary Lavender Gradient (unified across Hero cards, CTAs, and FABs)
+  static LinearGradient get primaryGradient => _dark
+      ? const LinearGradient(
+          begin: Alignment.topLeft,
+          end: Alignment.bottomRight,
+          colors: [Color(0xFF8C73C7), Color(0xFF6B53A6)],
+        )
+      : const LinearGradient(
+          begin: Alignment.topLeft,
+          end: Alignment.bottomRight,
+          colors: [Color(0xFF6551B2), Color(0xFF483F72)],
+        );
+
+  // Semantic Status Surfaces & Text
+  static Color get successBg => _dark ? const Color(0xFF1B3A24) : const Color(0xFFE8F5E9);
+  static Color get successText => _dark ? const Color(0xFF81C784) : const Color(0xFF2E7D32);
+  static Color get errorBg => _dark ? const Color(0xFF3D1E24) : const Color(0xFFFFEBEE);
+  static Color get errorText => _dark ? const Color(0xFFEF9A9A) : const Color(0xFFC62828);
 
   // Text Colors
   static Color get textDark => _dark ? const Color(0xFFF5F3FA) : const Color(0xFF2D2342);
   static Color get textMuted => _dark ? const Color(0xFFA89EBD) : const Color(0xFF7C728E);
+  static Color get textSubtle => _dark ? const Color(0xFF8C82A6) : const Color(0xFFA59CB6);
   static Color get ink => textDark;
   static Color get inkSoft => textMuted;
 
@@ -102,7 +132,7 @@ class AppTheme {
         scaffoldBackgroundColor: AppColors.paper,
         colorScheme: ColorScheme.fromSeed(
           seedColor: AppColors.deepLavender,
-          primary: AppColors.deepLavender,
+          primary: AppColors.primaryAction,
           secondary: AppColors.lavender,
           surface: AppColors.paperCard,
           brightness: isDarkNotifier.value ? Brightness.dark : Brightness.light,
@@ -114,6 +144,84 @@ class AppTheme {
           surfaceTintColor: Colors.transparent,
           titleTextStyle: AppText.textTheme.titleMedium,
           iconTheme: IconThemeData(color: AppColors.textDark),
+        ),
+        elevatedButtonTheme: ElevatedButtonThemeData(
+          style: ElevatedButton.styleFrom(
+            backgroundColor: AppColors.primaryAction,
+            foregroundColor: Colors.white,
+            elevation: 2,
+            shadowColor: AppColors.primaryAction.withOpacity(0.3),
+            padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 14),
+            shape: RoundedRectangleBorder(
+              borderRadius: BorderRadius.circular(16),
+            ),
+            textStyle: GoogleFonts.poppins(
+              fontSize: 15,
+              fontWeight: FontWeight.w600,
+            ),
+          ),
+        ),
+        inputDecorationTheme: InputDecorationTheme(
+          filled: true,
+          fillColor: AppColors.paperCard,
+          hintStyle: GoogleFonts.inter(color: AppColors.textSubtle, fontSize: 14),
+          prefixIconColor: AppColors.textMuted,
+          contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
+          border: OutlineInputBorder(
+            borderRadius: BorderRadius.circular(16),
+            borderSide: BorderSide(color: AppColors.borderWarm),
+          ),
+          enabledBorder: OutlineInputBorder(
+            borderRadius: BorderRadius.circular(16),
+            borderSide: BorderSide(color: AppColors.borderWarm),
+          ),
+          focusedBorder: OutlineInputBorder(
+            borderRadius: BorderRadius.circular(16),
+            borderSide: BorderSide(color: AppColors.primaryAction, width: 1.5),
+          ),
+        ),
+        timePickerTheme: TimePickerThemeData(
+          backgroundColor: AppColors.paperCard,
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(24),
+            side: BorderSide(color: AppColors.rule),
+          ),
+          dialBackgroundColor: AppColors.lavenderSurface,
+          dialHandColor: AppColors.primaryAction,
+          dialTextColor: WidgetStateColor.resolveWith((states) =>
+              states.contains(WidgetState.selected)
+                  ? Colors.white
+                  : AppColors.textDark),
+          hourMinuteColor: WidgetStateColor.resolveWith((states) =>
+              states.contains(WidgetState.selected)
+                  ? AppColors.lavenderTint
+                  : AppColors.lavenderSurface),
+          hourMinuteTextColor: WidgetStateColor.resolveWith((states) =>
+              states.contains(WidgetState.selected)
+                  ? AppColors.primaryAction
+                  : AppColors.textDark),
+          dayPeriodColor: WidgetStateColor.resolveWith((states) =>
+              states.contains(WidgetState.selected)
+                  ? AppColors.primaryAction
+                  : AppColors.lavenderSurface),
+          dayPeriodTextColor: WidgetStateColor.resolveWith((states) =>
+              states.contains(WidgetState.selected)
+                  ? Colors.white
+                  : AppColors.textMuted),
+          dayPeriodBorderSide: BorderSide(color: AppColors.rule),
+          entryModeIconColor: AppColors.textMuted,
+          helpTextStyle: GoogleFonts.poppins(
+            fontSize: 13,
+            fontWeight: FontWeight.w600,
+            color: AppColors.textMuted,
+          ),
+          cancelButtonStyle: TextButton.styleFrom(
+            foregroundColor: AppColors.textMuted,
+          ),
+          confirmButtonStyle: TextButton.styleFrom(
+            foregroundColor: AppColors.primaryAction,
+            textStyle: GoogleFonts.poppins(fontWeight: FontWeight.w700),
+          ),
         ),
       );
 }

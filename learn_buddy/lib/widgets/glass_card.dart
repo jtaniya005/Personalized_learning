@@ -1,5 +1,6 @@
 import 'dart:ui';
 import 'package:flutter/material.dart';
+import '../state/app_settings.dart';
 import '../theme/voice_app_theme.dart';
 
 class GlassCard extends StatelessWidget {
@@ -39,9 +40,11 @@ class GlassCard extends StatelessWidget {
         boxShadow: shadows ??
             [
               BoxShadow(
-                color: Colors.black.withOpacity(0.25),
-                blurRadius: 20,
-                offset: const Offset(0, 10),
+                color: isDarkNotifier.value
+                    ? Colors.black.withOpacity(0.28)
+                    : VoiceAppColors.primaryIndigo.withOpacity(0.08),
+                blurRadius: 18,
+                offset: const Offset(0, 6),
               ),
             ],
       ),

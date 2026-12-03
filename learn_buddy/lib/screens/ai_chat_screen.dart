@@ -2,9 +2,13 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:google_fonts/google_fonts.dart';
 
+import '../state/app_settings.dart';
+import '../theme/app_theme.dart';
 import '../models/mock_data.dart';
 import '../services/voice_assistant_service.dart';
 import '../services/auth_service.dart';
+import '../widgets/animated_scale_press.dart';
+import '../widgets/fade_slide_in.dart';
 
 class AiChatScreen extends StatefulWidget {
   final int studentClass;
@@ -20,7 +24,8 @@ class AiChatScreen extends StatefulWidget {
   State<AiChatScreen> createState() => _AiChatScreenState();
 }
 
-class _AiChatScreenState extends State<AiChatScreen> with SingleTickerProviderStateMixin {
+class _AiChatScreenState extends State<AiChatScreen>
+    with SingleTickerProviderStateMixin {
   final TextEditingController _controller = TextEditingController();
   final ScrollController _scrollController = ScrollController();
   final VoiceAssistantService _voiceService = VoiceAssistantService();
@@ -32,30 +37,38 @@ class _AiChatScreenState extends State<AiChatScreen> with SingleTickerProviderSt
 
   final List<ChatMessage> _messages = [];
 
-  final List<Map<String, dynamic>> _quickPrompts = [
+  List<Map<String, dynamic>> _quickPrompts() => [
     {
       'title': 'Explain a concept',
+      'subtitle': 'Simple real-life examples',
       'icon': Icons.menu_book_rounded,
-      'color': const Color(0xFF7B62B1),
-      'prompt': 'Can you explain the key concept in simple words with a real-life example?',
+      'color': AppColors.lavender,
+      'prompt':
+          'Can you explain the key concept in simple words with a real-life example?',
     },
     {
       'title': 'Solve a doubt',
-      'icon': Icons.help_outline_rounded,
-      'color': const Color(0xFFF0C38E),
-      'prompt': 'I have a doubt in my chapter, can you solve it step-by-step?',
+      'subtitle': 'Step-by-step solution',
+      'icon': Icons.lightbulb_outline_rounded,
+      'color': AppColors.primaryAction,
+      'prompt':
+          'I have a doubt in my chapter, can you solve it step-by-step?',
     },
     {
-      'title': 'Create a study plan',
-      'icon': Icons.calendar_month_outlined,
-      'color': const Color(0xFF483F72),
-      'prompt': 'Create a high-impact daily revision study timetable for my upcoming board exams.',
+      'title': 'Create study plan',
+      'subtitle': 'Daily revision timetable',
+      'icon': Icons.calendar_month_rounded,
+      'color': AppColors.lavender,
+      'prompt':
+          'Create a high-impact daily revision study timetable for my upcoming board exams.',
     },
     {
-      'title': 'Quiz me',
+      'title': 'Quick Quiz',
+      'subtitle': '3 MCQs to test yourself',
       'icon': Icons.bolt_rounded,
-      'color': const Color(0xFFE07A5F),
-      'prompt': 'Ask me 3 quick multiple-choice questions on Class 10/12 syllabus to test my preparation.',
+      'color': AppColors.primaryAction,
+      'prompt':
+          'Ask me 3 quick multiple-choice questions on Class 10/12 syllabus to test my preparation.',
     },
   ];
 
@@ -80,7 +93,7 @@ class _AiChatScreenState extends State<AiChatScreen> with SingleTickerProviderSt
   void _injectInitialMessage() {
     _messages.add(
       ChatMessage(
-        "Hi $_studentName! 👋\nI'm your AI Buddy. Ask me anything about concepts, doubts, study plan or exam preparation.",
+        "Hi $_studentName, ask me any doubt or pick a quick topic below to get started.",
         false,
       ),
     );
@@ -138,7 +151,6 @@ class _AiChatScreenState extends State<AiChatScreen> with SingleTickerProviderSt
       });
       _scrollToBottom();
 
-      // Play neural speech audio if available
       if (response.audioBase64 != null && response.audioBase64!.isNotEmpty) {
         await _voiceService.playVoiceResponse(response);
       }
@@ -148,7 +160,7 @@ class _AiChatScreenState extends State<AiChatScreen> with SingleTickerProviderSt
         _isTyping = false;
         _messages.add(
           ChatMessage(
-            "Arre waah $_studentName! Maine aapka question (\"$trimmed\") note kar liya hai.\n\nTips: Board exam me scoring badhane ke liye formulas aur derivation steps regular revise karein! 🚀",
+            "I've noted your question (\"$trimmed\"), $_studentName. Make sure the backend server is running for live tutor replies.",
             false,
           ),
         );
@@ -188,7 +200,7 @@ class _AiChatScreenState extends State<AiChatScreen> with SingleTickerProviderSt
     Future.delayed(const Duration(milliseconds: 100), () {
       if (!_scrollController.hasClients) return;
       _scrollController.animateTo(
-        _scrollController.position.maxScrollExtent + 120,
+        _scrollController.position.maxScrollExtent + 140,
         duration: const Duration(milliseconds: 300),
         curve: Curves.easeOut,
       );
@@ -197,251 +209,304 @@ class _AiChatScreenState extends State<AiChatScreen> with SingleTickerProviderSt
 
   @override
   Widget build(BuildContext context) {
+    AppThemeScope.of(context);
+    AppLocale.of(context);
+
+    final isStarterState = _messages.length <= 1;
+
     return Scaffold(
-      backgroundColor: const Color(0xFFFFF9F5),
+      backgroundColor: AppColors.paper,
       body: SafeArea(
         child: Column(
           children: [
             // ── Top Header ──
-            Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
+            Container(
+              padding: const EdgeInsets.fromLTRB(8, 10, 14, 10),
+              decoration: BoxDecoration(
+                color: AppColors.paperCard,
+                border: Border(bottom: BorderSide(color: AppColors.rule)),
+              ),
               child: Row(
                 children: [
                   IconButton(
-                    icon: const Icon(Icons.arrow_back_rounded, color: Color(0xFF2D2342)),
+                    icon: Icon(Icons.arrow_back_rounded, color: AppColors.textDark),
                     onPressed: () => Navigator.of(context).maybePop(),
                   ),
-                  const SizedBox(width: 4),
+                  const SizedBox(width: 2),
 
-                  // Robot Avatar with green online dot
+                  // Gradient AI Buddy Avatar with online badge
                   Stack(
                     children: [
                       Container(
-                        width: 38,
-                        height: 38,
-                        decoration: const BoxDecoration(
-                          color: Color(0xFFEDE7F6),
+                        width: 40,
+                        height: 40,
+                        decoration: BoxDecoration(
+                          color: AppColors.lavenderTint,
                           shape: BoxShape.circle,
+                          border: Border.all(color: AppColors.borderHighlight),
                         ),
-                        child: const Center(
-                          child: Icon(Icons.smart_toy_rounded, color: Color(0xFF483F72), size: 22),
+                        child: Center(
+                          child: Icon(
+                            Icons.school_rounded,
+                            color: AppColors.primaryAction,
+                            size: 20,
+                          ),
                         ),
                       ),
                       Positioned(
                         bottom: 0,
                         right: 0,
                         child: Container(
-                          width: 10,
-                          height: 10,
+                          width: 11,
+                          height: 11,
                           decoration: BoxDecoration(
-                            color: const Color(0xFF4CAF50),
+                            color: AppColors.lightGreen,
                             shape: BoxShape.circle,
-                            border: Border.all(color: Colors.white, width: 2),
+                            border: Border.all(
+                              color: AppColors.paperCard,
+                              width: 2,
+                            ),
                           ),
                         ),
                       ),
                     ],
                   ),
-                  const SizedBox(width: 10),
+                  const SizedBox(width: 12),
 
-                  Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(
-                        'AI Buddy',
-                        style: GoogleFonts.poppins(
-                          fontSize: 16,
-                          fontWeight: FontWeight.w700,
-                          color: const Color(0xFF2D2342),
-                        ),
-                      ),
-                      Row(
-                        children: [
-                          Container(
-                            width: 6,
-                            height: 6,
-                            decoration: const BoxDecoration(
-                              color: Color(0xFF4CAF50),
-                              shape: BoxShape.circle,
-                            ),
-                          ),
-                          const SizedBox(width: 4),
-                          Text(
-                            'Online',
-                            style: GoogleFonts.inter(
-                              fontSize: 11,
-                              fontWeight: FontWeight.w500,
-                              color: const Color(0xFF4CAF50),
-                            ),
-                          ),
-                        ],
-                      ),
-                    ],
-                  ),
-
-                  const Spacer(),
-
-                  // Waveform Icon button on right
-                  IconButton(
-                    icon: const Icon(Icons.graphic_eq_rounded, color: Color(0xFF7B62B1), size: 24),
-                    onPressed: _toggleVoiceRecording,
-                  ),
-                ],
-              ),
-            ),
-            const Divider(height: 1, color: Color(0xFFF1EAE2)),
-
-            // ── Messages & Interactive Prompts List ──
-            Expanded(
-              child: ListView(
-                controller: _scrollController,
-                padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 14),
-                children: [
-                  // First Bot Bubble
-                  if (_messages.isNotEmpty) _buildMessageBubble(_messages.first, 0),
-
-                  const SizedBox(height: 18),
-
-                  // ── 4 Quick Prompt Cards (2x2 Grid) matching Screen 8 ──
-                  GridView.count(
-                    crossAxisCount: 2,
-                    shrinkWrap: true,
-                    physics: const NeverScrollableScrollPhysics(),
-                    mainAxisSpacing: 10,
-                    crossAxisSpacing: 10,
-                    childAspectRatio: 2.3,
-                    children: _quickPrompts.map((p) {
-                      return GestureDetector(
-                        onTap: () => _sendMessage(p['prompt'] as String),
-                        child: Container(
-                          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
-                          decoration: BoxDecoration(
-                            color: Colors.white,
-                            borderRadius: BorderRadius.circular(16),
-                            border: Border.all(color: const Color(0xFFECE4D9), width: 1.2),
-                            boxShadow: [
-                              BoxShadow(
-                                color: const Color(0xFF483F72).withOpacity(0.04),
-                                blurRadius: 6,
-                                offset: const Offset(0, 2),
-                              ),
-                            ],
-                          ),
-                          child: Row(
-                            children: [
-                              Icon(p['icon'] as IconData, size: 20, color: p['color'] as Color),
-                              const SizedBox(width: 8),
-                              Expanded(
-                                child: Text(
-                                  p['title'] as String,
-                                  style: GoogleFonts.poppins(
-                                    fontSize: 12,
-                                    fontWeight: FontWeight.w600,
-                                    color: const Color(0xFF2D2342),
-                                  ),
-                                ),
-                              ),
-                            ],
-                          ),
-                        ),
-                      );
-                    }).toList(),
-                  ),
-
-                  const SizedBox(height: 20),
-
-                  // ── Voice Waveform & Glowing Center Mic Section (Screen 8) ──
-                  Container(
-                    padding: const EdgeInsets.symmetric(vertical: 18),
+                  Expanded(
                     child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
-                        Row(
-                          mainAxisAlignment: MainAxisAlignment.center,
-                          children: [
-                            // Left Waveform Bars
-                            _buildMiniWaveform(isActive: _isRecording || _isSpeaking),
-                            const SizedBox(width: 24),
-
-                            // Center Glowing Purple Mic Button
-                            GestureDetector(
-                              onTap: _toggleVoiceRecording,
-                              child: Container(
-                                width: 68,
-                                height: 68,
-                                decoration: BoxDecoration(
-                                  shape: BoxShape.circle,
-                                  color: const Color(0xFF483F72),
-                                  boxShadow: [
-                                    BoxShadow(
-                                      color: const Color(0xFF483F72).withOpacity(0.35),
-                                      blurRadius: 18,
-                                      spreadRadius: 2,
-                                      offset: const Offset(0, 4),
-                                    ),
-                                  ],
-                                ),
-                                child: Center(
-                                  child: Icon(
-                                    _isRecording ? Icons.stop_rounded : Icons.mic_rounded,
-                                    color: Colors.white,
-                                    size: 32,
-                                  ),
-                                ),
-                              ),
-                            ),
-                            const SizedBox(width: 24),
-
-                            // Right Waveform Bars
-                            _buildMiniWaveform(isActive: _isRecording || _isSpeaking),
-                          ],
-                        ),
-                        const SizedBox(height: 10),
                         Text(
-                          _isRecording ? 'Listening...' : 'Tap to speak',
+                          tr(context, 'ai_buddy'),
+                          style: GoogleFonts.poppins(
+                            fontSize: 16,
+                            fontWeight: FontWeight.w700,
+                            color: AppColors.textDark,
+                          ),
+                        ),
+                        Text(
+                          '${tr(context, 'class_label')} ${widget.studentClass} · ${tr(context, 'tutor_online')}',
                           style: GoogleFonts.inter(
-                            fontSize: 12.5,
+                            fontSize: 11.5,
                             fontWeight: FontWeight.w500,
-                            color: const Color(0xFF7C728E),
+                            color: AppColors.textMuted,
                           ),
                         ),
                       ],
                     ),
                   ),
 
-                  const Divider(height: 1, color: Color(0xFFF1EAE2)),
-                  const SizedBox(height: 12),
+                  // Voice Toggle Pill
+                  AnimatedScalePress(
+                    child: GestureDetector(
+                      onTap: _toggleVoiceRecording,
+                      child: Container(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 12,
+                          vertical: 7,
+                        ),
+                        decoration: BoxDecoration(
+                          color: _isRecording
+                              ? AppColors.errorText
+                              : AppColors.lavenderTint,
+                          borderRadius: BorderRadius.circular(18),
+                          border: Border.all(
+                            color: _isRecording
+                                ? AppColors.errorText
+                                : AppColors.borderHighlight,
+                          ),
+                        ),
+                        child: Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            Icon(
+                              _isRecording
+                                  ? Icons.stop_rounded
+                                  : Icons.graphic_eq_rounded,
+                              color: _isRecording
+                                  ? Colors.white
+                                  : AppColors.primaryAction,
+                              size: 16,
+                            ),
+                            const SizedBox(width: 5),
+                            Text(
+                              _isRecording
+                                  ? tr(context, 'listening')
+                                  : tr(context, 'voice'),
+                              style: GoogleFonts.poppins(
+                                fontSize: 11.5,
+                                fontWeight: FontWeight.w600,
+                                color: _isRecording
+                                    ? Colors.white
+                                    : AppColors.primaryAction,
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            ),
 
-                  // Subsequent Messages in conversation
-                  ..._messages.skip(1).map((msg) {
-                    final idx = _messages.indexOf(msg);
-                    return _buildMessageBubble(msg, idx);
-                  }),
+            // ── Messages & Clean Starter View ──
+            Expanded(
+              child: ListView(
+                controller: _scrollController,
+                padding: const EdgeInsets.fromLTRB(18, 16, 18, 18),
+                children: [
+                  // Render messages cleanly
+                  ..._messages.asMap().entries.map(
+                        (entry) => _buildMessageBubble(entry.value, entry.key),
+                      ),
+
+                  // Show Quick Prompt Grid only before the conversation takes off
+                  if (isStarterState) ...[
+                    const SizedBox(height: 16),
+                    FadeSlideIn(
+                      index: 1,
+                      child: Text(
+                        tr(context, 'try_asking'),
+                        style: GoogleFonts.poppins(
+                          fontSize: 13,
+                          fontWeight: FontWeight.w600,
+                          color: AppColors.textMuted,
+                        ),
+                      ),
+                    ),
+                    const SizedBox(height: 10),
+                    FadeSlideIn(
+                      index: 2,
+                      child: GridView.count(
+                        crossAxisCount: 2,
+                        shrinkWrap: true,
+                        physics: const NeverScrollableScrollPhysics(),
+                        mainAxisSpacing: 10,
+                        crossAxisSpacing: 10,
+                        childAspectRatio: 1.42,
+                        children: _quickPrompts().map((p) {
+                          final color = p['color'] as Color;
+                          return AnimatedScalePress(
+                            child: GestureDetector(
+                              onTap: () => _sendMessage(p['prompt'] as String),
+                              child: Container(
+                                padding: const EdgeInsets.all(12),
+                                decoration: BoxDecoration(
+                                  color: AppColors.paperCard,
+                                  borderRadius: BorderRadius.circular(18),
+                                  border: Border.all(
+                                    color: AppColors.rule,
+                                    width: 1.2,
+                                  ),
+                                  boxShadow: [
+                                    BoxShadow(
+                                      color: AppColors.deepLavender
+                                          .withOpacity(0.05),
+                                      blurRadius: 10,
+                                      offset: const Offset(0, 3),
+                                    ),
+                                  ],
+                                ),
+                                child: Column(
+                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                  mainAxisAlignment:
+                                      MainAxisAlignment.spaceBetween,
+                                  children: [
+                                    Container(
+                                      width: 30,
+                                      height: 30,
+                                      decoration: BoxDecoration(
+                                        color: AppColors.lavenderTint,
+                                        borderRadius: BorderRadius.circular(9),
+                                      ),
+                                      child: Icon(
+                                        p['icon'] as IconData,
+                                        size: 17,
+                                        color: color,
+                                      ),
+                                    ),
+                                    Column(
+                                      crossAxisAlignment:
+                                          CrossAxisAlignment.start,
+                                      children: [
+                                        Text(
+                                          p['title'] as String,
+                                          maxLines: 1,
+                                          overflow: TextOverflow.ellipsis,
+                                          style: GoogleFonts.poppins(
+                                            fontSize: 12.5,
+                                            fontWeight: FontWeight.w600,
+                                            color: AppColors.textDark,
+                                          ),
+                                        ),
+                                        Text(
+                                          p['subtitle'] as String,
+                                          maxLines: 1,
+                                          overflow: TextOverflow.ellipsis,
+                                          style: GoogleFonts.inter(
+                                            fontSize: 10.5,
+                                            color: AppColors.textMuted,
+                                          ),
+                                        ),
+                                      ],
+                                    ),
+                                  ],
+                                ),
+                              ),
+                            ),
+                          );
+                        }).toList(),
+                      ),
+                    ),
+                  ],
 
                   if (_isTyping) ...[
                     const SizedBox(height: 8),
                     Row(
                       children: [
                         Container(
-                          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
+                          width: 30,
+                          height: 30,
                           decoration: BoxDecoration(
-                            color: Colors.white,
-                            borderRadius: BorderRadius.circular(16),
-                            border: Border.all(color: const Color(0xFFECE4D9)),
+                            color: AppColors.lavenderTint,
+                            shape: BoxShape.circle,
+                          ),
+                          child: Icon(
+                            Icons.school_rounded,
+                            color: AppColors.primaryAction,
+                            size: 15,
+                          ),
+                        ),
+                        const SizedBox(width: 8),
+                        Container(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 14,
+                            vertical: 10,
+                          ),
+                          decoration: BoxDecoration(
+                            color: AppColors.paperCard,
+                            borderRadius: BorderRadius.circular(18),
+                            border: Border.all(color: AppColors.rule),
                           ),
                           child: Row(
                             mainAxisSize: MainAxisSize.min,
                             children: [
                               Text(
                                 'AI Buddy is thinking...',
-                                style: GoogleFonts.inter(fontSize: 12, color: const Color(0xFF7C728E)),
+                                style: GoogleFonts.inter(
+                                  fontSize: 12.5,
+                                  color: AppColors.textMuted,
+                                ),
                               ),
-                              const SizedBox(width: 8),
-                              const SizedBox(
-                                width: 12,
-                                height: 12,
+                              const SizedBox(width: 10),
+                              SizedBox(
+                                width: 14,
+                                height: 14,
                                 child: CircularProgressIndicator(
                                   strokeWidth: 2,
-                                  color: Color(0xFF483F72),
+                                  color: AppColors.primaryAction,
                                 ),
                               ),
                             ],
@@ -454,69 +519,199 @@ class _AiChatScreenState extends State<AiChatScreen> with SingleTickerProviderSt
               ),
             ),
 
-            // ── Bottom Chat Input Row ──
+            // ── Compact Active Voice Banner (only visible when recording/speaking) ──
+            AnimatedSwitcher(
+              duration: const Duration(milliseconds: 220),
+              child: (_isRecording || _isSpeaking)
+                  ? Container(
+                      key: const ValueKey('voice_banner'),
+                      margin: const EdgeInsets.fromLTRB(16, 0, 16, 8),
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 14,
+                        vertical: 10,
+                      ),
+                      decoration: BoxDecoration(
+                        color: _isRecording
+                            ? AppColors.errorBg
+                            : AppColors.lavenderTint,
+                        borderRadius: BorderRadius.circular(18),
+                        border: Border.all(
+                          color: _isRecording
+                              ? AppColors.errorText.withOpacity(0.45)
+                              : AppColors.borderHighlight,
+                        ),
+                      ),
+                      child: Row(
+                        children: [
+                          _buildMiniWaveform(isActive: true),
+                          const SizedBox(width: 12),
+                          Expanded(
+                            child: Text(
+                              _isRecording
+                                  ? '${tr(context, 'listening')}...'
+                                  : tr(context, 'ai_buddy'),
+                              style: GoogleFonts.poppins(
+                                fontSize: 12.5,
+                                fontWeight: FontWeight.w600,
+                                color: AppColors.textDark,
+                              ),
+                            ),
+                          ),
+                          GestureDetector(
+                            onTap: () {
+                              if (_isRecording) {
+                                _toggleVoiceRecording();
+                              } else {
+                                _voiceService.stopSpeaking();
+                              }
+                            },
+                            child: Container(
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 10,
+                                vertical: 5,
+                              ),
+                              decoration: BoxDecoration(
+                                color: AppColors.errorText,
+                                borderRadius: BorderRadius.circular(12),
+                              ),
+                              child: Text(
+                                tr(context, 'stop'),
+                                style: GoogleFonts.poppins(
+                                  fontSize: 11,
+                                  fontWeight: FontWeight.w600,
+                                  color: Colors.white,
+                                ),
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
+                    )
+                  : const SizedBox.shrink(),
+            ),
+
+            // ── Sleek Bottom Input Dock ──
             Container(
-              padding: const EdgeInsets.fromLTRB(16, 8, 16, 12),
-              decoration: const BoxDecoration(
-                color: Colors.white,
-                border: Border(top: BorderSide(color: Color(0xFFF1EAE2))),
+              padding: const EdgeInsets.fromLTRB(14, 10, 14, 12),
+              decoration: BoxDecoration(
+                color: AppColors.paperCard,
+                border: Border(top: BorderSide(color: AppColors.rule)),
               ),
               child: Row(
                 children: [
-                  // Attachment + Button
-                  GestureDetector(
-                    onTap: () {
-                      _sendMessage('Can you give me a summary checklist for my exam revision?');
-                    },
-                    child: Container(
-                      width: 38,
-                      height: 38,
-                      decoration: const BoxDecoration(
-                        color: Color(0xFFF4EFF9),
-                        shape: BoxShape.circle,
+                  // Revision Checklist Shortcut
+                  AnimatedScalePress(
+                    child: GestureDetector(
+                      onTap: () => _sendMessage(
+                        'Can you give me a summary checklist for my exam revision?',
                       ),
-                      child: const Icon(Icons.add_rounded, color: Color(0xFF483F72), size: 22),
-                    ),
-                  ),
-                  const SizedBox(width: 10),
-
-                  // Message Input Field
-                  Expanded(
-                    child: Container(
-                      padding: const EdgeInsets.symmetric(horizontal: 14),
-                      decoration: BoxDecoration(
-                        color: const Color(0xFFFDFBF7),
-                        borderRadius: BorderRadius.circular(24),
-                        border: Border.all(color: const Color(0xFFECE4D9)),
-                      ),
-                      child: TextField(
-                        controller: _controller,
-                        textInputAction: TextInputAction.send,
-                        onSubmitted: _sendMessage,
-                        style: GoogleFonts.inter(fontSize: 14, color: const Color(0xFF2D2342)),
-                        decoration: InputDecoration(
-                          hintText: 'Type a message...',
-                          hintStyle: GoogleFonts.inter(fontSize: 13.5, color: const Color(0xFFA59CB6)),
-                          border: InputBorder.none,
-                          contentPadding: const EdgeInsets.symmetric(vertical: 11),
+                      child: Container(
+                        width: 40,
+                        height: 40,
+                        decoration: BoxDecoration(
+                          color: AppColors.lavenderSurface,
+                          shape: BoxShape.circle,
+                          border: Border.all(color: AppColors.rule),
+                        ),
+                        child: Icon(
+                          Icons.checklist_rounded,
+                          color: AppColors.primaryAction,
+                          size: 20,
                         ),
                       ),
                     ),
                   ),
-                  const SizedBox(width: 10),
+                  const SizedBox(width: 8),
 
-                  // Purple Send Button
-                  GestureDetector(
-                    onTap: () => _sendMessage(_controller.text),
+                  // Message Input Field with Inline Mic
+                  Expanded(
                     child: Container(
-                      width: 42,
-                      height: 42,
-                      decoration: const BoxDecoration(
-                        color: Color(0xFF483F72),
-                        shape: BoxShape.circle,
+                      padding: const EdgeInsets.only(left: 14, right: 6),
+                      decoration: BoxDecoration(
+                        color: AppColors.inputBg,
+                        borderRadius: BorderRadius.circular(24),
+                        border: Border.all(color: AppColors.borderWarm),
                       ),
-                      child: const Center(
-                        child: Icon(Icons.arrow_forward_rounded, color: Colors.white, size: 20),
+                      child: Row(
+                        children: [
+                          Expanded(
+                            child: TextField(
+                              controller: _controller,
+                              textInputAction: TextInputAction.send,
+                              onSubmitted: _sendMessage,
+                              style: GoogleFonts.inter(
+                                fontSize: 14,
+                                color: AppColors.textDark,
+                              ),
+                              decoration: InputDecoration(
+                                filled: false,
+                                hintText: tr(context, 'chat_input_hint'),
+                                hintStyle: GoogleFonts.inter(
+                                  fontSize: 13.5,
+                                  color: AppColors.textSubtle,
+                                ),
+                                border: InputBorder.none,
+                                enabledBorder: InputBorder.none,
+                                focusedBorder: InputBorder.none,
+                                contentPadding: const EdgeInsets.symmetric(
+                                  vertical: 11,
+                                ),
+                              ),
+                            ),
+                          ),
+                          GestureDetector(
+                            onTap: _toggleVoiceRecording,
+                            child: Container(
+                              width: 34,
+                              height: 34,
+                              decoration: BoxDecoration(
+                                color: _isRecording
+                                    ? AppColors.errorText
+                                    : AppColors.lavenderTint,
+                                shape: BoxShape.circle,
+                              ),
+                              child: Icon(
+                                _isRecording
+                                    ? Icons.stop_rounded
+                                    : Icons.mic_rounded,
+                                color: _isRecording
+                                    ? Colors.white
+                                    : AppColors.primaryAction,
+                                size: 18,
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
+                  const SizedBox(width: 8),
+
+                  // Solid Primary Send Button
+                  AnimatedScalePress(
+                    child: GestureDetector(
+                      onTap: () => _sendMessage(_controller.text),
+                      child: Container(
+                        width: 44,
+                        height: 44,
+                        decoration: BoxDecoration(
+                          gradient: AppColors.primaryGradient,
+                          shape: BoxShape.circle,
+                          boxShadow: [
+                            BoxShadow(
+                              color: AppColors.primaryAction.withOpacity(0.28),
+                              blurRadius: 10,
+                              offset: const Offset(0, 3),
+                            ),
+                          ],
+                        ),
+                        child: const Center(
+                          child: Icon(
+                            Icons.arrow_upward_rounded,
+                            color: Colors.white,
+                            size: 21,
+                          ),
+                        ),
                       ),
                     ),
                   ),
@@ -530,15 +725,15 @@ class _AiChatScreenState extends State<AiChatScreen> with SingleTickerProviderSt
   }
 
   Widget _buildMiniWaveform({required bool isActive}) {
-    final heights = [14.0, 26.0, 36.0, 20.0, 28.0];
+    final heights = [10.0, 18.0, 24.0, 14.0, 20.0];
     return Row(
       children: heights.map((h) {
         return Container(
-          margin: const EdgeInsets.symmetric(horizontal: 2),
-          width: 3.5,
+          margin: const EdgeInsets.symmetric(horizontal: 1.8),
+          width: 3.2,
           height: isActive ? h : (h * 0.4),
           decoration: BoxDecoration(
-            color: const Color(0xFF7B62B1).withOpacity(isActive ? 0.9 : 0.4),
+            color: _isRecording ? AppColors.errorText : AppColors.lavender,
             borderRadius: BorderRadius.circular(2),
           ),
         );
@@ -549,46 +744,83 @@ class _AiChatScreenState extends State<AiChatScreen> with SingleTickerProviderSt
   Widget _buildMessageBubble(ChatMessage msg, int index) {
     final isUser = msg.isUser;
     return Padding(
-      padding: const EdgeInsets.only(bottom: 12),
+      padding: const EdgeInsets.only(bottom: 14),
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.start,
-        mainAxisAlignment: isUser ? MainAxisAlignment.end : MainAxisAlignment.start,
+        mainAxisAlignment:
+            isUser ? MainAxisAlignment.end : MainAxisAlignment.start,
         children: [
           if (!isUser) ...[
             Container(
-              width: 32,
-              height: 32,
-              decoration: const BoxDecoration(
-                color: Color(0xFFEDE7F6),
+              width: 30,
+              height: 30,
+              decoration: BoxDecoration(
+                color: AppColors.lavenderTint,
                 shape: BoxShape.circle,
               ),
-              child: const Icon(Icons.smart_toy_rounded, color: Color(0xFF483F72), size: 18),
+              child: Icon(
+                Icons.school_rounded,
+                color: AppColors.primaryAction,
+                size: 15,
+              ),
             ),
             const SizedBox(width: 8),
           ],
           Flexible(
             child: Container(
-              padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 11),
+              padding: const EdgeInsets.symmetric(horizontal: 15, vertical: 12),
               decoration: BoxDecoration(
-                color: isUser ? const Color(0xFF483F72) : Colors.white,
-                borderRadius: BorderRadius.circular(16),
-                border: isUser ? null : Border.all(color: const Color(0xFFECE4D9)),
+                color: isUser ? AppColors.primaryAction : AppColors.paperCard,
+                borderRadius: BorderRadius.only(
+                  topLeft: Radius.circular(isUser ? 18 : 6),
+                  topRight: Radius.circular(isUser ? 6 : 18),
+                  bottomLeft: const Radius.circular(18),
+                  bottomRight: const Radius.circular(18),
+                ),
+                border: isUser ? null : Border.all(color: AppColors.rule),
                 boxShadow: [
                   BoxShadow(
-                    color: Colors.black.withOpacity(0.03),
-                    blurRadius: 6,
+                    color: AppColors.deepLavender.withOpacity(isUser ? 0.14 : 0.04),
+                    blurRadius: 8,
                     offset: const Offset(0, 2),
                   ),
                 ],
               ),
-              child: Text(
-                msg.text,
-                style: GoogleFonts.inter(
-                  fontSize: 13.5,
-                  fontWeight: FontWeight.w400,
-                  color: isUser ? Colors.white : const Color(0xFF2D2342),
-                  height: 1.4,
-                ),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  if (msg.isVoice) ...[
+                    Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        const Icon(
+                          Icons.mic_rounded,
+                          size: 12,
+                          color: AppColors.lavenderSoft,
+                        ),
+                        const SizedBox(width: 4),
+                        Text(
+                          tr(context, 'voice'),
+                          style: GoogleFonts.poppins(
+                            fontSize: 10,
+                            fontWeight: FontWeight.w600,
+                            color: AppColors.lavenderSoft,
+                          ),
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: 4),
+                  ],
+                  Text(
+                    msg.text,
+                    style: GoogleFonts.inter(
+                      fontSize: 14,
+                      fontWeight: FontWeight.w400,
+                      color: isUser ? Colors.white : AppColors.textDark,
+                      height: 1.45,
+                    ),
+                  ),
+                ],
               ),
             ),
           ),

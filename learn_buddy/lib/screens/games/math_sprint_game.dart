@@ -184,7 +184,7 @@ class _MathSprintGameState extends State<MathSprintGame> with SingleTickerProvid
                         child: Text(
                           'Score: $_score',
                           style: Theme.of(context).textTheme.titleMedium?.copyWith(
-                            color: AppColors.grape,
+                            color: AppColors.primaryAction,
                           ),
                         ),
                       ),
@@ -243,11 +243,11 @@ class _MathSprintGameState extends State<MathSprintGame> with SingleTickerProvid
 
                     if (_selectedAnswer != null) {
                       if (isRight) {
-                        bgColor = AppColors.sage.withOpacity(0.2);
-                        textColor = AppColors.sage;
+                        bgColor = AppColors.successBg;
+                        textColor = AppColors.successText;
                       } else if (option == _selectedAnswer) {
-                        bgColor = AppColors.coral.withOpacity(0.2);
-                        textColor = AppColors.coral;
+                        bgColor = AppColors.errorBg;
+                        textColor = AppColors.errorText;
                         shouldShake = true;
                       }
                     }
@@ -350,13 +350,13 @@ class _AnimatedTimer extends StatelessWidget {
                   value: 1.0 - controller.value,
                   strokeWidth: 4,
                   backgroundColor: AppColors.rule,
-                  color: isLow ? AppColors.coral : AppColors.marigoldDeep,
+                  color: isLow ? AppColors.errorText : AppColors.primaryAction,
                 ),
               ),
               Text(
                 remaining.ceil().toString(),
                 style: Theme.of(context).textTheme.titleMedium?.copyWith(
-                  color: isLow ? AppColors.coral : AppColors.ink,
+                  color: isLow ? AppColors.errorText : AppColors.ink,
                 ),
               ),
             ],

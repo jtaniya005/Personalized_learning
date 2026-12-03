@@ -3,6 +3,10 @@ import 'package:flutter/material.dart';
 import 'package:google_fonts/google_fonts.dart';
 import 'package:http/http.dart' as http;
 
+import '../state/app_settings.dart';
+import '../theme/app_theme.dart';
+import '../widgets/animated_scale_press.dart';
+import '../widgets/fade_slide_in.dart';
 import '../widgets/lavender_widgets.dart';
 import '../widgets/page_transitions.dart';
 import '../services/web_audio_helper.dart';
@@ -45,7 +49,9 @@ class _HomeScreenState extends State<HomeScreen> {
     if (kIsWeb) {
       initWebAudioContext();
     }
-    http.get(Uri.parse('http://localhost:8000/api/warmup')).catchError((_) => http.Response('', 500));
+    http
+        .get(Uri.parse('http://localhost:8000/api/warmup'))
+        .catchError((_) => http.Response('', 500));
   }
 
   void _openSettings() async {
@@ -67,17 +73,34 @@ class _HomeScreenState extends State<HomeScreen> {
     }
   }
 
+  void _openAiChat() {
+    Navigator.of(context).push(
+      FadeSlidePageRoute(
+        page: AiChatScreen(
+          studentClass: studentClass,
+          studentName: studentName,
+        ),
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
+    // Subscribe to both theme and locale so toggling Dark Mode or Language
+    // rebuilds Home and its bottom navigation bar immediately.
+    AppThemeScope.of(context);
+    AppLocale.of(context);
+
     final pages = [
       _HomeDashboardBody(
         studentClass: studentClass,
         studentName: studentName,
         onSelectTab: (idx) => setState(() => navIndex = idx),
         onOpenSettings: _openSettings,
+        onOpenAiChat: _openAiChat,
       ),
-      const ProgressScreen(), // Analytics / My Learning (Screen 9)
-      const StudyMaterialScreen(), // Learn
+      const ProgressScreen(),
+      const StudyMaterialScreen(),
       SettingsScreen(
         studentClass: studentClass,
         studentName: studentName,
@@ -85,100 +108,170 @@ class _HomeScreenState extends State<HomeScreen> {
       ),
     ];
 
-    return Scaffold(
-      backgroundColor: const Color(0xFFFFF9F5),
-      body: SafeArea(
-        child: pages[navIndex],
-      ),
-      bottomNavigationBar: _buildBottomNavigationBar(),
-      floatingActionButton: navIndex == 0
-          ? FloatingActionButton(
-              backgroundColor: const Color(0xFF483F72),
-              elevation: 4,
-              onPressed: () {
-                Navigator.of(context).push(
-                  FadeSlidePageRoute(
-                    page: AiChatScreen(
-                      studentClass: studentClass,
-                      studentName: studentName,
+    return PopScope(
+      canPop: false,
+      onPopInvokedWithResult: (didPop, _) {
+        if (!didPop && navIndex != 0) {
+          setState(() => navIndex = 0);
+        }
+      },
+      child: Scaffold(
+        backgroundColor: AppColors.paper,
+        body: SafeArea(
+          child: pages[navIndex],
+        ),
+        bottomNavigationBar: _buildBottomNavigationBar(),
+        floatingActionButton: navIndex == 0
+            ? AnimatedScalePress(
+                child: Container(
+                  height: 50,
+                  decoration: BoxDecoration(
+                    gradient: AppColors.primaryGradient,
+                    borderRadius: BorderRadius.circular(16),
+                    boxShadow: [
+                      BoxShadow(
+                        color: AppColors.primaryAction.withOpacity(0.32),
+                        blurRadius: 18,
+                        offset: const Offset(0, 6),
+                      ),
+                    ],
+                  ),
+                  child: Material(
+                    color: Colors.transparent,
+                    child: InkWell(
+                      onTap: _openAiChat,
+                      borderRadius: BorderRadius.circular(16),
+                      child: Padding(
+                        padding: const EdgeInsets.symmetric(horizontal: 16),
+                        child: Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            const Icon(
+                              Icons.chat_bubble_rounded,
+                              color: Colors.white,
+                              size: 18,
+                            ),
+                            const SizedBox(width: 8),
+                            Text(
+                              tr(context, 'ask_buddy'),
+                              style: GoogleFonts.poppins(
+                                fontSize: 13.5,
+                                fontWeight: FontWeight.w600,
+                                color: Colors.white,
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
                     ),
                   ),
-                );
-              },
-              child: const Icon(Icons.auto_awesome_rounded, color: Colors.white, size: 24),
-            )
-          : null,
+                ),
+              )
+            : null,
+      ),
     );
   }
 
   Widget _buildBottomNavigationBar() {
     final items = [
-      (icon: Icons.home_rounded, label: 'Home'),
-      (icon: Icons.bar_chart_rounded, label: 'Progress'),
-      (icon: Icons.menu_book_rounded, label: 'Learn'),
-      (icon: Icons.person_outline_rounded, label: 'Profile'),
+      (
+        icon: Icons.home_outlined,
+        activeIcon: Icons.home_rounded,
+        label: tr(context, 'nav_home'),
+      ),
+      (
+        icon: Icons.bar_chart_outlined,
+        activeIcon: Icons.bar_chart_rounded,
+        label: tr(context, 'nav_progress'),
+      ),
+      (
+        icon: Icons.menu_book_outlined,
+        activeIcon: Icons.menu_book_rounded,
+        label: tr(context, 'nav_learn'),
+      ),
+      (
+        icon: Icons.person_outline_rounded,
+        activeIcon: Icons.person_rounded,
+        label: tr(context, 'nav_profile'),
+      ),
     ];
 
     return Container(
-      color: const Color(0xFFFFF9F5),
-      padding: const EdgeInsets.fromLTRB(20, 0, 20, 12),
-      child: Container(
-        height: 66,
-        decoration: BoxDecoration(
-          color: Colors.white,
-          borderRadius: BorderRadius.circular(33),
-          border: Border.all(color: const Color(0xFFF1EAE2), width: 1.2),
-          boxShadow: [
-            BoxShadow(
-              color: const Color(0xFF483F72).withOpacity(0.08),
-              blurRadius: 18,
-              offset: const Offset(0, 4),
-            ),
-          ],
-        ),
-        child: Row(
-          mainAxisAlignment: MainAxisAlignment.spaceEvenly,
-          children: List.generate(items.length, (i) {
-            final item = items[i];
-            final isActive = navIndex == i;
-            return GestureDetector(
+      decoration: BoxDecoration(
+        color: AppColors.paperCard,
+        border: Border(top: BorderSide(color: AppColors.rule, width: 1)),
+      ),
+      padding: const EdgeInsets.fromLTRB(8, 8, 8, 10),
+      child: Row(
+        mainAxisAlignment: MainAxisAlignment.spaceAround,
+        children: List.generate(items.length, (i) {
+          final item = items[i];
+          final isActive = navIndex == i;
+          return Expanded(
+            child: GestureDetector(
               onTap: () => setState(() => navIndex = i),
               behavior: HitTestBehavior.opaque,
-              child: AnimatedContainer(
-                duration: const Duration(milliseconds: 200),
-                padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
-                decoration: BoxDecoration(
-                  color: isActive ? const Color(0xFFEDE7F6) : Colors.transparent,
-                  borderRadius: BorderRadius.circular(20),
-                ),
-                child: Icon(
-                  item.icon,
-                  size: 26,
-                  color: isActive ? const Color(0xFF483F72) : const Color(0xFFA59CB6),
-                ),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  AnimatedContainer(
+                    duration: const Duration(milliseconds: 220),
+                    curve: Curves.easeOutCubic,
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 16,
+                      vertical: 5,
+                    ),
+                    decoration: BoxDecoration(
+                      color: isActive
+                          ? AppColors.lavenderTint
+                          : Colors.transparent,
+                      borderRadius: BorderRadius.circular(16),
+                    ),
+                    child: Icon(
+                      isActive ? item.activeIcon : item.icon,
+                      size: 22,
+                      color: isActive
+                          ? AppColors.primaryAction
+                          : AppColors.textSubtle,
+                    ),
+                  ),
+                  const SizedBox(height: 3),
+                  Text(
+                    item.label,
+                    style: GoogleFonts.poppins(
+                      fontSize: 11,
+                      fontWeight: isActive ? FontWeight.w600 : FontWeight.w500,
+                      color: isActive
+                          ? AppColors.primaryAction
+                          : AppColors.textSubtle,
+                    ),
+                  ),
+                ],
               ),
-            );
-          }),
-        ),
+            ),
+          );
+        }),
       ),
     );
   }
 }
 
 // ══════════════════════════════════════════════════════════════
-// Home Dashboard Body (Screen 4 in Design Spec)
+// Home Dashboard Body
 // ══════════════════════════════════════════════════════════════
 class _HomeDashboardBody extends StatefulWidget {
   final int studentClass;
   final String studentName;
   final ValueChanged<int> onSelectTab;
   final VoidCallback onOpenSettings;
+  final VoidCallback onOpenAiChat;
 
   const _HomeDashboardBody({
     required this.studentClass,
     required this.studentName,
     required this.onSelectTab,
     required this.onOpenSettings,
+    required this.onOpenAiChat,
   });
 
   @override
@@ -186,121 +279,147 @@ class _HomeDashboardBody extends StatefulWidget {
 }
 
 class _HomeDashboardBodyState extends State<_HomeDashboardBody> {
-  @override
-  Widget build(BuildContext context) {
-    final displayName = widget.studentName.isNotEmpty ? widget.studentName : 'Amit';
+  bool _hasUnreadNotifications = true;
 
-    return LavenderWaveBackground(
-      showBottomWave: true,
-      child: ListView(
-        padding: const EdgeInsets.fromLTRB(20, 12, 20, 24),
-        children: [
-          // ── 1. Top Header: Menu, Greeting, Notification Bell, User Avatar ──
-          Row(
-            mainAxisAlignment: MainAxisAlignment.spaceBetween,
-            children: [
-              IconButton(
-                icon: const Icon(Icons.menu_rounded, color: Color(0xFF2D2342), size: 26),
-                onPressed: widget.onOpenSettings,
+  List<Map<String, dynamic>> _subjects() => [
+        {
+          'name': 'Maths',
+          'chapters': '12 chapters',
+          'accuracy': 0.95,
+          'icon': Icons.calculate_rounded,
+          'color': AppColors.primaryAction,
+        },
+        {
+          'name': 'Physics',
+          'chapters': '10 chapters',
+          'accuracy': 0.72,
+          'icon': Icons.science_rounded,
+          'color': AppColors.lavender,
+        },
+        {
+          'name': 'Chemistry',
+          'chapters': '9 chapters',
+          'accuracy': 0.68,
+          'icon': Icons.biotech_rounded,
+          'color': AppColors.lavender,
+        },
+        {
+          'name': 'English',
+          'chapters': '8 chapters',
+          'accuracy': 0.78,
+          'icon': Icons.menu_book_rounded,
+          'color': AppColors.primaryAction,
+        },
+      ];
+
+  void _showNotificationsSheet() {
+    setState(() => _hasUnreadNotifications = false);
+    showModalBottomSheet(
+      context: context,
+      backgroundColor: Colors.transparent,
+      builder: (ctx) => Container(
+        decoration: BoxDecoration(
+          color: AppColors.paperCard,
+          borderRadius: const BorderRadius.vertical(top: Radius.circular(28)),
+          border: Border(top: BorderSide(color: AppColors.rule)),
+        ),
+        padding: const EdgeInsets.fromLTRB(22, 12, 22, 26),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Center(
+              child: Container(
+                width: 42,
+                height: 4.5,
+                decoration: BoxDecoration(
+                  color: AppColors.dotInactive,
+                  borderRadius: BorderRadius.circular(3),
+                ),
               ),
-              Row(
-                children: [
-                  // Notification Bell with unread dot
-                  Stack(
-                    clipBehavior: Clip.none,
-                    children: [
-                      Container(
-                        width: 40,
-                        height: 40,
-                        decoration: BoxDecoration(
-                          color: Colors.white,
-                          shape: BoxShape.circle,
-                          border: Border.all(color: const Color(0xFFECE4D9)),
-                        ),
-                        child: const Icon(
-                          Icons.notifications_none_rounded,
-                          color: Color(0xFF483F72),
-                          size: 22,
-                        ),
-                      ),
-                      Positioned(
-                        top: 2,
-                        right: 2,
-                        child: Container(
-                          width: 9,
-                          height: 9,
-                          decoration: const BoxDecoration(
-                            color: Color(0xFFE07A5F),
-                            shape: BoxShape.circle,
-                          ),
-                        ),
-                      ),
-                    ],
+            ),
+            const SizedBox(height: 16),
+            Row(
+              mainAxisAlignment: MainAxisAlignment.spaceBetween,
+              children: [
+                Text(
+                  tr(context, 'study_reminders'),
+                  style: GoogleFonts.poppins(
+                    fontSize: 18,
+                    fontWeight: FontWeight.w700,
+                    color: AppColors.textDark,
                   ),
-                  const SizedBox(width: 12),
-
-                  // Boy Avatar with purple shirt
-                  GestureDetector(
-                    onTap: widget.onOpenSettings,
-                    child: Container(
-                      width: 42,
-                      height: 42,
-                      decoration: BoxDecoration(
-                        shape: BoxShape.circle,
-                        color: const Color(0xFFEDE7F6),
-                        border: Border.all(color: const Color(0xFF7B62B1), width: 1.5),
-                      ),
-                      child: const Center(
-                        child: Icon(
-                          Icons.person_rounded,
-                          color: Color(0xFF483F72),
-                          size: 26,
-                        ),
-                      ),
+                ),
+                Container(
+                  padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+                  decoration: BoxDecoration(
+                    color: AppColors.lavenderTint,
+                    borderRadius: BorderRadius.circular(12),
+                  ),
+                  child: Text(
+                    tr(context, 'today'),
+                    style: GoogleFonts.poppins(
+                      fontSize: 11,
+                      fontWeight: FontWeight.w600,
+                      color: AppColors.primaryAction,
                     ),
                   ),
-                ],
-              ),
-            ],
-          ),
-
-          const SizedBox(height: 12),
-
-          // ── 2. Greeting Title: Hi Amit! 👋 ──
-          Text(
-            'Hi $displayName! 👋',
-            style: GoogleFonts.poppins(
-              fontSize: 24,
-              fontWeight: FontWeight.w700,
-              color: const Color(0xFF2D2342),
-            ),
-          ),
-          const SizedBox(height: 2),
-          Text(
-            'Ready for today\'s learning?',
-            style: GoogleFonts.inter(
-              fontSize: 14,
-              fontWeight: FontWeight.w400,
-              color: const Color(0xFF7C728E),
-            ),
-          ),
-          const SizedBox(height: 18),
-
-          // ── 3. "Your Progress" Card (72% with horizontal bar & mini chart icon) ──
-          Container(
-            padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 18),
-            decoration: BoxDecoration(
-              color: const Color(0xFFF9E9DE).withOpacity(0.85),
-              borderRadius: BorderRadius.circular(22),
-              border: Border.all(color: const Color(0xFFF0C38E).withOpacity(0.5), width: 1.2),
-              boxShadow: [
-                BoxShadow(
-                  color: const Color(0xFFF0C38E).withOpacity(0.18),
-                  blurRadius: 12,
-                  offset: const Offset(0, 4),
                 ),
               ],
             ),
+            const SizedBox(height: 14),
+            _buildNotificationItem(
+              icon: Icons.local_fire_department_rounded,
+              iconColor: AppColors.primaryAction,
+              bg: AppColors.lavenderTint,
+              title: '12-Day Streak Active',
+              subtitle: 'Finish 1 more task today to keep your streak going.',
+              time: '2h ago',
+            ),
+            const SizedBox(height: 10),
+            _buildNotificationItem(
+              icon: Icons.menu_book_rounded,
+              iconColor: AppColors.lavender,
+              bg: AppColors.lavenderTint,
+              title: 'Chemistry Revision Ready',
+              subtitle: 'Quick flashcards are ready for Electrochemistry.',
+              time: '5h ago',
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _buildNotificationItem({
+    required IconData icon,
+    required Color iconColor,
+    required Color bg,
+    required String title,
+    required String subtitle,
+    required String time,
+  }) {
+    return Container(
+      padding: const EdgeInsets.all(14),
+      decoration: BoxDecoration(
+        color: AppColors.paper,
+        borderRadius: BorderRadius.circular(16),
+        border: Border.all(color: AppColors.rule),
+      ),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Container(
+            width: 38,
+            height: 38,
+            decoration: BoxDecoration(
+              color: bg,
+              borderRadius: BorderRadius.circular(12),
+            ),
+            child: Icon(icon, color: iconColor, size: 20),
+          ),
+          const SizedBox(width: 12),
+          Expanded(
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
@@ -308,294 +427,740 @@ class _HomeDashboardBodyState extends State<_HomeDashboardBody> {
                   mainAxisAlignment: MainAxisAlignment.spaceBetween,
                   children: [
                     Text(
-                      'Your Progress',
+                      title,
                       style: GoogleFonts.poppins(
-                        fontSize: 13,
+                        fontSize: 13.5,
                         fontWeight: FontWeight.w600,
-                        color: const Color(0xFF483F72),
+                        color: AppColors.textDark,
                       ),
                     ),
-                    const Icon(
-                      Icons.bar_chart_rounded,
-                      color: Color(0xFFE07A5F),
-                      size: 22,
+                    Text(
+                      time,
+                      style: GoogleFonts.inter(
+                        fontSize: 11,
+                        color: AppColors.textSubtle,
+                      ),
                     ),
                   ],
                 ),
-                const SizedBox(height: 6),
+                const SizedBox(height: 3),
                 Text(
-                  '72%',
-                  style: GoogleFonts.poppins(
-                    fontSize: 28,
-                    fontWeight: FontWeight.w700,
-                    color: const Color(0xFF2D2342),
-                  ),
-                ),
-                const SizedBox(height: 10),
-                ClipRRect(
-                  borderRadius: BorderRadius.circular(6),
-                  child: Container(
-                    height: 8,
-                    color: Colors.white.withOpacity(0.8),
-                    child: Row(
-                      children: [
-                        Expanded(
-                          flex: 72,
-                          child: Container(
-                            color: const Color(0xFF7B62B1),
-                          ),
-                        ),
-                        const Expanded(
-                          flex: 28,
-                          child: SizedBox(),
-                        ),
-                      ],
-                    ),
+                  subtitle,
+                  style: GoogleFonts.inter(
+                    fontSize: 12.5,
+                    color: AppColors.textMuted,
+                    height: 1.35,
                   ),
                 ),
               ],
             ),
           ),
-          const SizedBox(height: 16),
-
-          // ── 4. Three Stat Tiles: 12 Day Streak, 2450 XP, Level 4 Learner ──
-          Row(
-            children: [
-              _buildStatTile(
-                icon: Icons.local_fire_department_rounded,
-                iconColor: const Color(0xFFE07A5F),
-                value: '12',
-                label: 'Day Streak',
-              ),
-              const SizedBox(width: 10),
-              _buildStatTile(
-                icon: Icons.star_rounded,
-                iconColor: const Color(0xFFF0C38E),
-                value: '2450',
-                label: 'XP Points',
-              ),
-              const SizedBox(width: 10),
-              _buildStatTile(
-                icon: Icons.shield_rounded,
-                iconColor: const Color(0xFF7B62B1),
-                value: 'Level 4',
-                label: 'Learner',
-              ),
-            ],
-          ),
-          const SizedBox(height: 22),
-
-          // ── 5. "Continue Learning" Section ──
-          Text(
-            'Continue Learning',
-            style: GoogleFonts.poppins(
-              fontSize: 17,
-              fontWeight: FontWeight.w700,
-              color: const Color(0xFF2D2342),
-            ),
-          ),
-          const SizedBox(height: 12),
-
-          // Course Card: Vector & 3D Geometry
-          Container(
-            padding: const EdgeInsets.all(14),
-            decoration: BoxDecoration(
-              color: Colors.white,
-              borderRadius: BorderRadius.circular(18),
-              border: Border.all(color: const Color(0xFFF1EAE2), width: 1.2),
-              boxShadow: [
-                BoxShadow(
-                  color: const Color(0xFF483F72).withOpacity(0.05),
-                  blurRadius: 10,
-                  offset: const Offset(0, 3),
-                ),
-              ],
-            ),
-            child: Row(
-              children: [
-                // Purple square with open book icon
-                Container(
-                  width: 48,
-                  height: 48,
-                  decoration: BoxDecoration(
-                    color: const Color(0xFF7B62B1),
-                    borderRadius: BorderRadius.circular(14),
-                  ),
-                  child: const Center(
-                    child: Icon(
-                      Icons.menu_book_rounded,
-                      color: Colors.white,
-                      size: 24,
-                    ),
-                  ),
-                ),
-                const SizedBox(width: 14),
-
-                // Title & Subtitle
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(
-                        'Vector & 3D Geometry',
-                        style: GoogleFonts.poppins(
-                          fontSize: 15,
-                          fontWeight: FontWeight.w700,
-                          color: const Color(0xFF2D2342),
-                        ),
-                      ),
-                      const SizedBox(height: 2),
-                      Text(
-                        'Class ${widget.studentClass} • Maths • Ch 10',
-                        style: GoogleFonts.inter(
-                          fontSize: 12,
-                          fontWeight: FontWeight.w500,
-                          color: const Color(0xFF7C728E),
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-
-                // Purple circular play button
-                GestureDetector(
-                  onTap: () => widget.onSelectTab(2), // go to Learn tab
-                  child: Container(
-                    width: 38,
-                    height: 38,
-                    decoration: const BoxDecoration(
-                      color: Color(0xFF483F72),
-                      shape: BoxShape.circle,
-                    ),
-                    child: const Center(
-                      child: Icon(
-                        Icons.play_arrow_rounded,
-                        color: Colors.white,
-                        size: 22,
-                      ),
-                    ),
-                  ),
-                ),
-              ],
-            ),
-          ),
-          const SizedBox(height: 16),
-
-          // ── Quick Action Cards: Marksheet Scanner & Brain Break Games ──
-          Row(
-            children: [
-              Expanded(
-                child: GestureDetector(
-                  onTap: () {
-                    Navigator.of(context).push(
-                      FadeSlidePageRoute(page: const StudentDetailsScreen()),
-                    );
-                  },
-                  child: Container(
-                    padding: const EdgeInsets.symmetric(vertical: 14, horizontal: 12),
-                    decoration: BoxDecoration(
-                      color: const Color(0xFFEDE7F6),
-                      borderRadius: BorderRadius.circular(16),
-                      border: Border.all(color: const Color(0xFFD6CBE8)),
-                    ),
-                    child: Row(
-                      children: [
-                        const Icon(Icons.document_scanner_rounded, color: Color(0xFF483F72), size: 22),
-                        const SizedBox(width: 8),
-                        Text(
-                          'Upload Marksheet',
-                          style: GoogleFonts.poppins(
-                            fontSize: 12.5,
-                            fontWeight: FontWeight.w600,
-                            color: const Color(0xFF483F72),
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
-                ),
-              ),
-              const SizedBox(width: 10),
-              Expanded(
-                child: GestureDetector(
-                  onTap: () {
-                    Navigator.of(context).push(BrainBreakMenu.route());
-                  },
-                  child: Container(
-                    padding: const EdgeInsets.symmetric(vertical: 14, horizontal: 12),
-                    decoration: BoxDecoration(
-                      color: const Color(0xFFFFF3E0),
-                      borderRadius: BorderRadius.circular(16),
-                      border: Border.all(color: const Color(0xFFFFCC80)),
-                    ),
-                    child: Row(
-                      children: [
-                        const Icon(Icons.sports_esports_rounded, color: Color(0xFFE65100), size: 22),
-                        const SizedBox(width: 8),
-                        Text(
-                          'Brain Break',
-                          style: GoogleFonts.poppins(
-                            fontSize: 12.5,
-                            fontWeight: FontWeight.w600,
-                            color: const Color(0xFFE65100),
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
-                ),
-              ),
-            ],
-          ),
-          const SizedBox(height: 24),
         ],
       ),
     );
   }
 
-  Widget _buildStatTile({
-    required IconData icon,
-    required Color iconColor,
-    required String value,
-    required String label,
-  }) {
+  String _greetingKey() {
+    final hour = DateTime.now().hour;
+    if (hour < 12) return 'greet_morning';
+    if (hour < 17) return 'greet_afternoon';
+    return 'greet_evening';
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    AppThemeScope.of(context);
+    AppLocale.of(context);
+
+    final displayName =
+        widget.studentName.isNotEmpty ? widget.studentName : 'Amit';
+    final subjects = _subjects();
+
+    return Container(
+      color: AppColors.paper,
+      child: ListView(
+        padding: const EdgeInsets.fromLTRB(20, 14, 20, 92),
+        children: [
+          // ── 1. Compact Editorial Header ──
+          FadeSlideIn(
+            index: 0,
+            child: Row(
+              children: [
+                AnimatedScalePress(
+                  child: GestureDetector(
+                    onTap: widget.onOpenSettings,
+                    child: Container(
+                      width: 44,
+                      height: 44,
+                      decoration: BoxDecoration(
+                        shape: BoxShape.circle,
+                        color: AppColors.lavenderTint,
+                        border: Border.all(
+                          color: AppColors.borderHighlight,
+                          width: 1.4,
+                        ),
+                      ),
+                      child: Center(
+                        child: Text(
+                          displayName.substring(0, 1).toUpperCase(),
+                          style: GoogleFonts.poppins(
+                            fontSize: 17,
+                            fontWeight: FontWeight.w700,
+                            color: AppColors.primaryAction,
+                          ),
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
+                const SizedBox(width: 12),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        tr(context, _greetingKey()),
+                        style: GoogleFonts.inter(
+                          fontSize: 12,
+                          fontWeight: FontWeight.w500,
+                          color: AppColors.textMuted,
+                        ),
+                      ),
+                      Text(
+                        '$displayName · ${tr(context, 'class_label')} ${widget.studentClass}',
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: GoogleFonts.poppins(
+                          fontSize: 16.5,
+                          fontWeight: FontWeight.w700,
+                          color: AppColors.textDark,
+                          letterSpacing: -0.2,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+                // Streak Pill (Pure Lavender)
+                Container(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 10,
+                    vertical: 6,
+                  ),
+                  decoration: BoxDecoration(
+                    color: AppColors.lavenderTint,
+                    borderRadius: BorderRadius.circular(14),
+                    border: Border.all(color: AppColors.borderHighlight),
+                  ),
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Icon(
+                        Icons.local_fire_department_rounded,
+                        color: AppColors.primaryAction,
+                        size: 16,
+                      ),
+                      const SizedBox(width: 3),
+                      Text(
+                        '12',
+                        style: GoogleFonts.poppins(
+                          fontSize: 12.5,
+                          fontWeight: FontWeight.w700,
+                          color: AppColors.primaryAction,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+                const SizedBox(width: 8),
+                // Notification Bell
+                AnimatedScalePress(
+                  child: GestureDetector(
+                    onTap: _showNotificationsSheet,
+                    child: Stack(
+                      clipBehavior: Clip.none,
+                      children: [
+                        Container(
+                          width: 40,
+                          height: 40,
+                          decoration: BoxDecoration(
+                            color: AppColors.paperCard,
+                            shape: BoxShape.circle,
+                            border: Border.all(color: AppColors.rule),
+                          ),
+                          child: Icon(
+                            Icons.notifications_none_rounded,
+                            color: AppColors.textDark,
+                            size: 20,
+                          ),
+                        ),
+                        if (_hasUnreadNotifications)
+                          Positioned(
+                            top: 2,
+                            right: 2,
+                            child: Container(
+                              width: 9,
+                              height: 9,
+                              decoration: BoxDecoration(
+                                color: AppColors.primaryAction,
+                                shape: BoxShape.circle,
+                                border: Border.all(
+                                  color: AppColors.paper,
+                                  width: 1.8,
+                                ),
+                              ),
+                            ),
+                          ),
+                      ],
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ),
+
+          const SizedBox(height: 20),
+
+          // ── 2. Today's Focus Card ──
+          FadeSlideIn(
+            index: 1,
+            child: AnimatedScalePress(
+              child: GestureDetector(
+                onTap: () => widget.onSelectTab(1),
+                child: Container(
+                  decoration: BoxDecoration(
+                    gradient: const LinearGradient(
+                      begin: Alignment.topLeft,
+                      end: Alignment.bottomRight,
+                      colors: [
+                        Color(0xFF6551B2),
+                        Color(0xFF4E4085),
+                        Color(0xFF3F366A),
+                      ],
+                    ),
+                    borderRadius: BorderRadius.circular(24),
+                    boxShadow: [
+                      BoxShadow(
+                        color: AppColors.deepLavender.withOpacity(0.28),
+                        blurRadius: 22,
+                        offset: const Offset(0, 10),
+                      ),
+                    ],
+                  ),
+                  child: ClipRRect(
+                    borderRadius: BorderRadius.circular(24),
+                    child: Stack(
+                      children: [
+                        Positioned(
+                          top: -36,
+                          right: -28,
+                          child: Container(
+                            width: 132,
+                            height: 132,
+                            decoration: BoxDecoration(
+                              shape: BoxShape.circle,
+                              color: Colors.white.withOpacity(0.07),
+                            ),
+                          ),
+                        ),
+                        Positioned(
+                          bottom: -44,
+                          left: -24,
+                          child: Container(
+                            width: 118,
+                            height: 118,
+                            decoration: BoxDecoration(
+                              shape: BoxShape.circle,
+                              color: Colors.white.withOpacity(0.05),
+                            ),
+                          ),
+                        ),
+                        Padding(
+                          padding: const EdgeInsets.all(20),
+                          child: Column(
+                    children: [
+                      Row(
+                        children: [
+                          Expanded(
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Text(
+                                  tr(context, 'todays_focus'),
+                                  style: GoogleFonts.inter(
+                                    fontSize: 12.5,
+                                    fontWeight: FontWeight.w500,
+                                    color: Colors.white.withOpacity(0.76),
+                                  ),
+                                ),
+                                const SizedBox(height: 4),
+                                Text(
+                                  tr(context, 'goals_done'),
+                                  style: GoogleFonts.poppins(
+                                    fontSize: 20,
+                                    fontWeight: FontWeight.w700,
+                                    color: Colors.white,
+                                    letterSpacing: -0.3,
+                                  ),
+                                ),
+                                const SizedBox(height: 6),
+                                Text(
+                                  tr(context, 'xp_level'),
+                                  style: GoogleFonts.inter(
+                                    fontSize: 12,
+                                    fontWeight: FontWeight.w500,
+                                    color: AppColors.lavenderSoft,
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                          AnimatedProgressRing(
+                            progress: 0.72,
+                            size: 74,
+                            strokeWidth: 7,
+                            progressColor: AppColors.lavenderSoft,
+                            trackColor: Colors.white.withOpacity(0.18),
+                            child: Text(
+                              '72%',
+                              style: GoogleFonts.poppins(
+                                fontSize: 16.5,
+                                fontWeight: FontWeight.w700,
+                                color: Colors.white,
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
+                      const SizedBox(height: 16),
+                      Divider(
+                        height: 1,
+                        color: Colors.white.withOpacity(0.14),
+                      ),
+                      const SizedBox(height: 13),
+                      Row(
+                        children: [
+                          _buildGoalChip('Vectors', true),
+                          const SizedBox(width: 8),
+                          _buildGoalChip('Gauss Law', true),
+                          const SizedBox(width: 8),
+                          _buildGoalChip('Chemistry', false),
+                        ],
+                      ),
+                    ],
+                  ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+              ),
+            ),
+          ),
+
+          const SizedBox(height: 24),
+
+          // ── 3. Horizontal Subjects Rail ──
+          FadeSlideIn(
+            index: 2,
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Row(
+                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                  children: [
+                    Text(
+                      tr(context, 'subjects'),
+                      style: GoogleFonts.poppins(
+                        fontSize: 17,
+                        fontWeight: FontWeight.w700,
+                        color: AppColors.textDark,
+                      ),
+                    ),
+                    GestureDetector(
+                      onTap: () => widget.onSelectTab(2),
+                      child: Text(
+                        tr(context, 'view_all'),
+                        style: GoogleFonts.poppins(
+                          fontSize: 12.5,
+                          fontWeight: FontWeight.w600,
+                          color: AppColors.primaryAction,
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 12),
+                SizedBox(
+                  height: 136,
+                  child: ListView.separated(
+                    scrollDirection: Axis.horizontal,
+                    itemCount: subjects.length,
+                    separatorBuilder: (_, __) => const SizedBox(width: 12),
+                    itemBuilder: (context, index) {
+                      final s = subjects[index];
+                      final color = s['color'] as Color;
+                      final acc = s['accuracy'] as double;
+                      final pct = (acc * 100).round();
+
+                      return AnimatedScalePress(
+                        child: GestureDetector(
+                          onTap: () => widget.onSelectTab(2),
+                          child: Container(
+                            width: 126,
+                            padding: const EdgeInsets.all(14),
+                            decoration: BoxDecoration(
+                              color: AppColors.paperCard,
+                              borderRadius: BorderRadius.circular(20),
+                              border: Border.all(color: AppColors.rule),
+                              boxShadow: [
+                                BoxShadow(
+                                  color: AppColors.deepLavender.withOpacity(0.05),
+                                  blurRadius: 12,
+                                  offset: const Offset(0, 4),
+                                ),
+                              ],
+                            ),
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                              children: [
+                                Row(
+                                  mainAxisAlignment:
+                                      MainAxisAlignment.spaceBetween,
+                                  children: [
+                                    Container(
+                                      width: 34,
+                                      height: 34,
+                                      decoration: BoxDecoration(
+                                        color: AppColors.lavenderTint,
+                                        borderRadius: BorderRadius.circular(10),
+                                      ),
+                                      child: Icon(
+                                        s['icon'] as IconData,
+                                        color: color,
+                                        size: 18,
+                                      ),
+                                    ),
+                                    AnimatedProgressRing(
+                                      progress: acc,
+                                      size: 36,
+                                      strokeWidth: 4,
+                                      progressColor: color,
+                                      trackColor: AppColors.lavenderTint,
+                                      child: Text(
+                                        '$pct',
+                                        style: GoogleFonts.poppins(
+                                          fontSize: 10,
+                                          fontWeight: FontWeight.w700,
+                                          color: AppColors.textDark,
+                                        ),
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                                Column(
+                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                  children: [
+                                    Text(
+                                      s['name'] as String,
+                                      style: GoogleFonts.poppins(
+                                        fontSize: 14,
+                                        fontWeight: FontWeight.w700,
+                                        color: AppColors.textDark,
+                                      ),
+                                    ),
+                                    Text(
+                                      s['chapters'] as String,
+                                      style: GoogleFonts.inter(
+                                        fontSize: 11,
+                                        color: AppColors.textMuted,
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                              ],
+                            ),
+                          ),
+                        ),
+                      );
+                    },
+                  ),
+                ),
+              ],
+            ),
+          ),
+
+          const SizedBox(height: 24),
+
+          // ── 4. Continue Learning Card ──
+          FadeSlideIn(
+            index: 3,
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  tr(context, 'continue_learning'),
+                  style: GoogleFonts.poppins(
+                    fontSize: 17,
+                    fontWeight: FontWeight.w700,
+                    color: AppColors.textDark,
+                  ),
+                ),
+                const SizedBox(height: 12),
+                AnimatedScalePress(
+                  child: GestureDetector(
+                    onTap: () => widget.onSelectTab(2),
+                    child: Container(
+                      padding: const EdgeInsets.all(16),
+                      decoration: BoxDecoration(
+                        color: AppColors.paperCard,
+                        borderRadius: BorderRadius.circular(20),
+                        border: Border.all(color: AppColors.rule),
+                        boxShadow: [
+                          BoxShadow(
+                            color: AppColors.deepLavender.withOpacity(0.05),
+                            blurRadius: 14,
+                            offset: const Offset(0, 4),
+                          ),
+                        ],
+                      ),
+                      child: Column(
+                        children: [
+                          Row(
+                            children: [
+                              Container(
+                                width: 46,
+                                height: 46,
+                                decoration: BoxDecoration(
+                                  color: AppColors.lavenderTint,
+                                  borderRadius: BorderRadius.circular(14),
+                                ),
+                                child: Center(
+                                  child: Icon(
+                                    Icons.menu_book_rounded,
+                                    color: AppColors.primaryAction,
+                                    size: 22,
+                                  ),
+                                ),
+                              ),
+                              const SizedBox(width: 13),
+                              Expanded(
+                                child: Column(
+                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                  children: [
+                                    Text(
+                                      'Vector & 3D Geometry',
+                                      style: GoogleFonts.poppins(
+                                        fontSize: 15,
+                                        fontWeight: FontWeight.w700,
+                                        color: AppColors.textDark,
+                                      ),
+                                    ),
+                                    const SizedBox(height: 2),
+                                    Text(
+                                      'Maths · Chapter 10 · 64%',
+                                      style: GoogleFonts.inter(
+                                        fontSize: 12,
+                                        color: AppColors.textMuted,
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                              ),
+                              Container(
+                                width: 38,
+                                height: 38,
+                                decoration: BoxDecoration(
+                                  gradient: AppColors.primaryGradient,
+                                  shape: BoxShape.circle,
+                                  boxShadow: [
+                                    BoxShadow(
+                                      color: AppColors.primaryAction.withOpacity(0.28),
+                                      blurRadius: 10,
+                                      offset: const Offset(0, 3),
+                                    ),
+                                  ],
+                                ),
+                                child: const Center(
+                                  child: Icon(
+                                    Icons.play_arrow_rounded,
+                                    color: Colors.white,
+                                    size: 22,
+                                  ),
+                                ),
+                              ),
+                            ],
+                          ),
+                          const SizedBox(height: 14),
+                          ClipRRect(
+                            borderRadius: BorderRadius.circular(5),
+                            child: LinearProgressIndicator(
+                              value: 0.64,
+                              minHeight: 6,
+                              backgroundColor: AppColors.lavenderTint,
+                              valueColor: AlwaysStoppedAnimation(
+                                AppColors.primaryAction,
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ),
+
+          const SizedBox(height: 22),
+
+          // ── 5. Quick Tools Row (Pure Lavender) ──
+          FadeSlideIn(
+            index: 4,
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  tr(context, 'quick_tools'),
+                  style: GoogleFonts.poppins(
+                    fontSize: 17,
+                    fontWeight: FontWeight.w700,
+                    color: AppColors.textDark,
+                  ),
+                ),
+                const SizedBox(height: 12),
+                Row(
+                  children: [
+                    Expanded(
+                      child: _buildQuickToolCard(
+                        icon: Icons.document_scanner_rounded,
+                        iconColor: AppColors.primaryAction,
+                        iconBg: AppColors.lavenderTint,
+                        title: tr(context, 'marksheet_scan'),
+                        subtitle: tr(context, 'score_breakdown'),
+                        onTap: () {
+                          Navigator.of(context).push(
+                            FadeSlidePageRoute(
+                              page: const StudentDetailsScreen(),
+                            ),
+                          );
+                        },
+                      ),
+                    ),
+                    const SizedBox(width: 12),
+                    Expanded(
+                      child: _buildQuickToolCard(
+                        icon: Icons.sports_esports_rounded,
+                        iconColor: AppColors.lavender,
+                        iconBg: AppColors.lavenderTint,
+                        title: tr(context, 'brain_break'),
+                        subtitle: tr(context, 'focus_games'),
+                        onTap: () {
+                          Navigator.of(context).push(BrainBreakMenu.route());
+                        },
+                      ),
+                    ),
+                  ],
+                ),
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildGoalChip(String label, bool done) {
     return Expanded(
       child: Container(
-        padding: const EdgeInsets.symmetric(vertical: 14, horizontal: 6),
+        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 6),
         decoration: BoxDecoration(
-          color: Colors.white,
-          borderRadius: BorderRadius.circular(16),
-          border: Border.all(color: const Color(0xFFF1EAE2), width: 1.2),
-          boxShadow: [
-            BoxShadow(
-              color: const Color(0xFF483F72).withOpacity(0.04),
-              blurRadius: 8,
-              offset: const Offset(0, 2),
+          color: Colors.white.withOpacity(done ? 0.14 : 0.07),
+          borderRadius: BorderRadius.circular(10),
+        ),
+        child: Row(
+          mainAxisAlignment: MainAxisAlignment.center,
+          children: [
+            Icon(
+              done ? Icons.check_circle_rounded : Icons.radio_button_unchecked,
+              size: 13,
+              color: done ? AppColors.lavenderSoft : Colors.white54,
+            ),
+            const SizedBox(width: 4),
+            Flexible(
+              child: Text(
+                label,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: GoogleFonts.inter(
+                  fontSize: 11,
+                  fontWeight: FontWeight.w500,
+                  color: done ? Colors.white : Colors.white70,
+                ),
+              ),
             ),
           ],
         ),
-        child: Column(
-          children: [
-            Icon(icon, color: iconColor, size: 24),
-            const SizedBox(height: 6),
-            Text(
-              value,
-              style: GoogleFonts.poppins(
-                fontSize: 16,
-                fontWeight: FontWeight.w700,
-                color: const Color(0xFF2D2342),
+      ),
+    );
+  }
+
+  Widget _buildQuickToolCard({
+    required IconData icon,
+    required Color iconColor,
+    required Color iconBg,
+    required String title,
+    required String subtitle,
+    required VoidCallback onTap,
+  }) {
+    return AnimatedScalePress(
+      child: GestureDetector(
+        onTap: onTap,
+        child: Container(
+          padding: const EdgeInsets.all(15),
+          decoration: BoxDecoration(
+            color: AppColors.paperCard,
+            borderRadius: BorderRadius.circular(20),
+            border: Border.all(color: AppColors.rule),
+            boxShadow: [
+              BoxShadow(
+                color: AppColors.deepLavender.withOpacity(0.05),
+                blurRadius: 12,
+                offset: const Offset(0, 4),
               ),
-            ),
-            const SizedBox(height: 2),
-            Text(
-              label,
-              style: GoogleFonts.inter(
-                fontSize: 11,
-                fontWeight: FontWeight.w500,
-                color: const Color(0xFF7C728E),
+            ],
+          ),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Container(
+                width: 40,
+                height: 40,
+                decoration: BoxDecoration(
+                  color: iconBg,
+                  borderRadius: BorderRadius.circular(12),
+                ),
+                child: Icon(icon, color: iconColor, size: 20),
               ),
-            ),
-          ],
+              const SizedBox(height: 12),
+              Text(
+                title,
+                style: GoogleFonts.poppins(
+                  fontSize: 13.5,
+                  fontWeight: FontWeight.w700,
+                  color: AppColors.textDark,
+                ),
+              ),
+              const SizedBox(height: 2),
+              Text(
+                subtitle,
+                style: GoogleFonts.inter(
+                  fontSize: 11.5,
+                  color: AppColors.textMuted,
+                ),
+              ),
+            ],
+          ),
         ),
       ),
     );

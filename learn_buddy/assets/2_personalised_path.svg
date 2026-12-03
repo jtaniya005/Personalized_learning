@@ -1,51 +1,67 @@
 <svg viewBox="0 0 480 480" xmlns="http://www.w3.org/2000/svg">
   <defs>
-    <filter id="blur2" x="-50%" y="-50%" width="200%" height="200%">
-      <feGaussianBlur stdDeviation="30"/>
-    </filter>
+    <radialGradient id="softGlow2" cx="50%" cy="50%" r="50%">
+      <stop offset="0%" stop-color="#7B62B1" stop-opacity="0.22"/>
+      <stop offset="60%" stop-color="#F9E9DE" stop-opacity="0.28"/>
+      <stop offset="100%" stop-color="#FFF9F5" stop-opacity="0"/>
+    </radialGradient>
+    <linearGradient id="trophyGrad" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#F5D3A8"/>
+      <stop offset="100%" stop-color="#E07A5F"/>
+    </linearGradient>
+    <linearGradient id="startGrad" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#7B62B1"/>
+      <stop offset="100%" stop-color="#483F72"/>
+    </linearGradient>
   </defs>
 
-  <circle cx="240" cy="240" r="150" fill="#4C9C90" opacity="0.28" filter="url(#blur2)"/>
+  <circle cx="240" cy="240" r="195" fill="url(#softGlow2)"/>
 
   <!-- sparkles -->
-  <circle cx="100" cy="360" r="5" fill="#FF6F59" opacity="0.6"/>
-  <path d="M368,100 l4,11 l11,4 l-11,4 l-4,11 l-4,-11 l-11,-4 l11,-4 Z" fill="#FFA531" opacity="0.7"/>
+  <circle cx="96" cy="364" r="6" fill="#F5A89A" opacity="0.8"/>
+  <circle cx="386" cy="282" r="5" fill="#9E8BC7" opacity="0.7"/>
+  <path d="M366,204 l4,11 l11,4 l-11,4 l-4,11 l-4,-11 l-11,-4 l11,-4 Z" fill="#F0C38E" opacity="0.9"/>
+  <path d="M108,144 l4,10 l10,4 l-10,4 l-4,10 l-4,-10 l-10,-4 l10,-4 Z" fill="#7B62B1" opacity="0.65"/>
 
   <!-- winding dashed path -->
   <path d="M90,360 C150,360 150,300 210,290 C270,280 270,220 200,200 C130,180 150,120 220,110 C280,102 320,120 370,110"
-        fill="none" stroke="#E3D9C4" stroke-width="6" stroke-linecap="round" stroke-dasharray="2 16"/>
+        fill="none" stroke="#D6CBE8" stroke-width="7" stroke-linecap="round" stroke-dasharray="3 16"/>
 
   <!-- start marker -->
   <g transform="translate(90,360)">
-    <circle r="20" fill="#FF6F59"/>
-    <circle r="7" fill="#FBF7EF"/>
+    <circle r="22" fill="url(#startGrad)"/>
+    <circle r="8" fill="#FFF9F5"/>
   </g>
 
   <!-- waypoint 1: math -->
   <g transform="translate(206,286)">
-    <circle r="26" fill="#FFF3DE" stroke="#FFA531" stroke-width="3"/>
-    <text x="0" y="9" font-family="Georgia, serif" font-size="24" font-weight="700" fill="#FFA531" text-anchor="middle">&#8721;</text>
+    <circle r="28" fill="#FFF9F5" stroke="#F0C38E" stroke-width="3.5"/>
+    <circle r="21" fill="#F9E9DE"/>
+    <path d="M-8,-9 H8 L-1,0 L8,9 H-8" fill="none" stroke="#E07A5F" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round"/>
   </g>
 
   <!-- waypoint 2: science -->
   <g transform="translate(198,198)">
-    <circle r="26" fill="#E9F5F2" stroke="#4C9C90" stroke-width="3"/>
-    <path d="M-6,-9 L-6,2 L-13,13 C-15,16 -13,19 -9,19 L9,19 C13,19 15,16 13,13 L6,2 L6,-9"
-          fill="none" stroke="#4C9C90" stroke-width="3" stroke-linejoin="round"/>
-    <path d="M-8,-9 L8,-9" stroke="#4C9C90" stroke-width="3" stroke-linecap="round"/>
+    <circle r="28" fill="#FFF9F5" stroke="#7B62B1" stroke-width="3.5"/>
+    <circle r="21" fill="#EDE7F6"/>
+    <path d="M-6,-9 L-6,2 L-12,12 C-14,15 -12,18 -8,18 L8,18 C12,18 14,15 12,12 L6,2 L6,-9"
+          fill="none" stroke="#483F72" stroke-width="2.8" stroke-linejoin="round"/>
+    <path d="M-8,-9 L8,-9" stroke="#483F72" stroke-width="2.8" stroke-linecap="round"/>
   </g>
 
-  <!-- waypoint 3: english/book -->
+  <!-- waypoint 3: reading -->
   <g transform="translate(222,112)">
-    <circle r="26" fill="#FFEDE9" stroke="#FF6F59" stroke-width="3"/>
-    <path d="M-13,-9 C-6,-13 6,-13 13,-9 L13,10 C6,6 -6,6 -13,10 Z" fill="none" stroke="#FF6F59" stroke-width="3" stroke-linejoin="round"/>
-    <path d="M0,-9 L0,10" stroke="#FF6F59" stroke-width="2.5"/>
+    <circle r="28" fill="#FFF9F5" stroke="#F5A89A" stroke-width="3.5"/>
+    <circle r="21" fill="#F9E9DE"/>
+    <path d="M-12,-8 C-6,-12 6,-12 12,-8 L12,9 C6,5 -6,5 -12,9 Z" fill="none" stroke="#E07A5F" stroke-width="2.8" stroke-linejoin="round"/>
+    <path d="M0,-8 L0,9" stroke="#E07A5F" stroke-width="2.5"/>
   </g>
 
-  <!-- finish: trophy flag -->
-  <g transform="translate(372,108)">
-    <circle r="30" fill="#FFA531"/>
-    <path d="M-8,-14 L-8,16" stroke="#FBF7EF" stroke-width="3" stroke-linecap="round"/>
-    <path d="M-8,-14 L11,-8 L-8,-2 Z" fill="#FBF7EF"/>
+  <!-- finish: goal flag -->
+  <g transform="translate(372,110)">
+    <circle r="34" fill="url(#trophyGrad)"/>
+    <circle r="28" fill="none" stroke="#FFF9F5" stroke-width="2" opacity="0.45"/>
+    <path d="M-9,-15 L-9,17" stroke="#FFF9F5" stroke-width="3.5" stroke-linecap="round"/>
+    <path d="M-9,-15 L14,-8 L-9,-1 Z" fill="#FFF9F5"/>
   </g>
 </svg>

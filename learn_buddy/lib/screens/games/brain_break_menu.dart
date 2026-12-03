@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
+import '../../state/app_settings.dart';
 import '../../theme/app_theme.dart';
-import '../../widgets/notebook_card.dart';
+import '../../widgets/lavender_widgets.dart';
 import '../../widgets/fade_slide_in.dart';
 import 'math_sprint_game.dart';
 import 'memory_match_game.dart';
@@ -41,6 +42,7 @@ class _BrainBreakMenuState extends State<BrainBreakMenu> {
 
   @override
   Widget build(BuildContext context) {
+    AppThemeScope.of(context);
     if (_activeGameIndex == 0) {
       return MathSprintGame(onBackToGames: _onBackToGames);
     } else if (_activeGameIndex == 1) {
@@ -87,7 +89,7 @@ class _BrainBreakMenuState extends State<BrainBreakMenu> {
             
             FadeSlideIn(
               index: 2,
-              child: NotebookCard(
+              child: LavenderCard(
                 onTap: () => setState(() => _activeGameIndex = 0),
                 child: Row(
                   children: [
@@ -95,10 +97,10 @@ class _BrainBreakMenuState extends State<BrainBreakMenu> {
                       width: 48,
                       height: 48,
                       decoration: BoxDecoration(
-                        color: AppColors.marigold.withOpacity(0.2),
-                        borderRadius: BorderRadius.circular(12),
+                        color: AppColors.lavenderTint,
+                        borderRadius: BorderRadius.circular(14),
                       ),
-                      child: const Icon(Icons.calculate_rounded, color: AppColors.marigoldDeep),
+                      child: Icon(Icons.calculate_rounded, color: AppColors.primaryAction),
                     ),
                     const SizedBox(width: 16),
                     Expanded(
@@ -111,7 +113,7 @@ class _BrainBreakMenuState extends State<BrainBreakMenu> {
                         ],
                       ),
                     ),
-                    Icon(Icons.play_arrow_rounded, color: AppColors.inkSoft),
+                    Icon(Icons.play_arrow_rounded, color: AppColors.primaryAction),
                   ],
                 ),
               ),
@@ -120,7 +122,7 @@ class _BrainBreakMenuState extends State<BrainBreakMenu> {
 
             FadeSlideIn(
               index: 3,
-              child: NotebookCard(
+              child: LavenderCard(
                 onTap: () => setState(() => _activeGameIndex = 1),
                 child: Row(
                   children: [
@@ -128,10 +130,10 @@ class _BrainBreakMenuState extends State<BrainBreakMenu> {
                       width: 48,
                       height: 48,
                       decoration: BoxDecoration(
-                        color: AppColors.sage.withOpacity(0.2),
-                        borderRadius: BorderRadius.circular(12),
+                        color: AppColors.lavenderTint,
+                        borderRadius: BorderRadius.circular(14),
                       ),
-                      child: const Icon(Icons.view_module_rounded, color: AppColors.sage),
+                      child: const Icon(Icons.view_module_rounded, color: AppColors.lavender),
                     ),
                     const SizedBox(width: 16),
                     Expanded(
@@ -144,7 +146,7 @@ class _BrainBreakMenuState extends State<BrainBreakMenu> {
                         ],
                       ),
                     ),
-                    Icon(Icons.play_arrow_rounded, color: AppColors.inkSoft),
+                    Icon(Icons.play_arrow_rounded, color: AppColors.primaryAction),
                   ],
                 ),
               ),
@@ -153,7 +155,7 @@ class _BrainBreakMenuState extends State<BrainBreakMenu> {
 
             FadeSlideIn(
               index: 4,
-              child: NotebookCard(
+              child: LavenderCard(
                 onTap: () => setState(() => _activeGameIndex = 2),
                 child: Row(
                   children: [
@@ -161,10 +163,10 @@ class _BrainBreakMenuState extends State<BrainBreakMenu> {
                       width: 48,
                       height: 48,
                       decoration: BoxDecoration(
-                        color: AppColors.skyInk.withOpacity(0.2),
-                        borderRadius: BorderRadius.circular(12),
+                        color: AppColors.lavenderTint,
+                        borderRadius: BorderRadius.circular(14),
                       ),
-                      child: const Icon(Icons.grid_3x3_rounded, color: AppColors.skyInk),
+                      child: Icon(Icons.grid_3x3_rounded, color: AppColors.primaryAction),
                     ),
                     const SizedBox(width: 16),
                     Expanded(
@@ -177,7 +179,7 @@ class _BrainBreakMenuState extends State<BrainBreakMenu> {
                         ],
                       ),
                     ),
-                    Icon(Icons.play_arrow_rounded, color: AppColors.inkSoft),
+                    Icon(Icons.play_arrow_rounded, color: AppColors.primaryAction),
                   ],
                 ),
               ),

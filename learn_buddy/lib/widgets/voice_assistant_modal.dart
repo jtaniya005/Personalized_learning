@@ -4,7 +4,7 @@ import 'package:google_fonts/google_fonts.dart';
 import '../services/auth_service.dart';
 import '../services/voice_assistant_service.dart';
 import '../services/web_audio_helper.dart';
-import 'cyberpunk_decorations.dart';
+import '../theme/app_theme.dart';
 import 'voice_orb.dart';
 
 enum AssistantState { idle, listening, thinking, speaking }
@@ -294,12 +294,12 @@ class _VoiceAssistantModalState extends State<VoiceAssistantModal>
       ),
       padding: const EdgeInsets.fromLTRB(20, 14, 20, 24),
       decoration: BoxDecoration(
-        color: const Color(0xFF0C1022),
+        color: AppColors.paper,
         borderRadius: const BorderRadius.vertical(top: Radius.circular(30)),
-        border: Border.all(color: Colors.white.withOpacity(0.12)),
+        border: Border.all(color: AppColors.rule),
         boxShadow: [
           BoxShadow(
-            color: Colors.black.withOpacity(0.6),
+            color: AppColors.deepLavender.withOpacity(0.14),
             blurRadius: 24,
             offset: const Offset(0, -4),
           ),
@@ -314,7 +314,7 @@ class _VoiceAssistantModalState extends State<VoiceAssistantModal>
               width: 44,
               height: 4,
               decoration: BoxDecoration(
-                color: Colors.white.withOpacity(0.2),
+                color: AppColors.lavenderBorder,
                 borderRadius: BorderRadius.circular(4),
               ),
             ),
@@ -330,11 +330,15 @@ class _VoiceAssistantModalState extends State<VoiceAssistantModal>
                       width: 40,
                       height: 40,
                       decoration: BoxDecoration(
-                        gradient: CyberpunkColors.cyanPurpleGradient,
+                        gradient: const LinearGradient(
+                          colors: [AppColors.deepLavender, AppColors.lavender],
+                          begin: Alignment.topLeft,
+                          end: Alignment.bottomRight,
+                        ),
                         shape: BoxShape.circle,
                         boxShadow: [
                           BoxShadow(
-                            color: CyberpunkColors.neonCyan.withOpacity(0.4),
+                            color: AppColors.lavender.withOpacity(0.32),
                             blurRadius: 10,
                           ),
                         ],
@@ -346,10 +350,10 @@ class _VoiceAssistantModalState extends State<VoiceAssistantModal>
                     const SizedBox(width: 12),
                     Text(
                       'Voice AI Mentor',
-                      style: GoogleFonts.plusJakartaSans(
-                        fontSize: 20,
-                        fontWeight: FontWeight.w800,
-                        color: Colors.white,
+                      style: GoogleFonts.poppins(
+                        fontSize: 19,
+                        fontWeight: FontWeight.w700,
+                        color: AppColors.textDark,
                         letterSpacing: -0.3,
                       ),
                     ),
@@ -360,18 +364,13 @@ class _VoiceAssistantModalState extends State<VoiceAssistantModal>
                     Container(
                       padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
                       decoration: BoxDecoration(
-                        color: _isOnline ? const Color(0xFF064E3B) : const Color(0xFF7F1D1D),
+                        color: _isOnline
+                            ? AppColors.lightGreen.withOpacity(0.14)
+                            : AppColors.softCoral.withOpacity(0.2),
                         borderRadius: BorderRadius.circular(16),
                         border: Border.all(
-                          color: _isOnline ? CyberpunkColors.neonCyan : Colors.redAccent,
+                          color: _isOnline ? AppColors.lightGreen : AppColors.marigoldDeep,
                         ),
-                        boxShadow: [
-                          if (_isOnline)
-                            BoxShadow(
-                              color: CyberpunkColors.neonCyan.withOpacity(0.3),
-                              blurRadius: 6,
-                            ),
-                        ],
                       ),
                       child: Row(
                         children: [
@@ -380,16 +379,16 @@ class _VoiceAssistantModalState extends State<VoiceAssistantModal>
                             height: 7,
                             decoration: BoxDecoration(
                               shape: BoxShape.circle,
-                              color: _isOnline ? CyberpunkColors.neonCyan : Colors.redAccent,
+                              color: _isOnline ? AppColors.lightGreen : AppColors.marigoldDeep,
                             ),
                           ),
                           const SizedBox(width: 5),
                           Text(
                             _isOnline ? 'Online' : 'Offline',
-                            style: GoogleFonts.plusJakartaSans(
+                            style: GoogleFonts.poppins(
                               fontSize: 11,
-                              fontWeight: FontWeight.w700,
-                              color: Colors.white,
+                              fontWeight: FontWeight.w600,
+                              color: _isOnline ? AppColors.lightGreen : AppColors.marigoldDeep,
                             ),
                           ),
                         ],
@@ -402,11 +401,11 @@ class _VoiceAssistantModalState extends State<VoiceAssistantModal>
                         width: 32,
                         height: 32,
                         decoration: BoxDecoration(
-                          color: Colors.white.withOpacity(0.08),
+                          color: AppColors.lavenderTint,
                           shape: BoxShape.circle,
-                          border: Border.all(color: Colors.white.withOpacity(0.15)),
+                          border: Border.all(color: AppColors.rule),
                         ),
-                        child: const Icon(Icons.close_rounded, color: Colors.white70, size: 18),
+                        child: Icon(Icons.close_rounded, color: AppColors.textDark, size: 18),
                       ),
                     ),
                   ],
@@ -416,7 +415,7 @@ class _VoiceAssistantModalState extends State<VoiceAssistantModal>
 
             const SizedBox(height: 24),
 
-            // Central Reactive VoiceOrb Widget (matching Voice_AI)
+            // Central Reactive VoiceOrb Widget
             Padding(
               padding: const EdgeInsets.symmetric(vertical: 8),
               child: VoiceOrb(
@@ -442,16 +441,10 @@ class _VoiceAssistantModalState extends State<VoiceAssistantModal>
                 child: Container(
                   padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 6),
                   decoration: BoxDecoration(
-                    color: (_state == AssistantState.listening
-                            ? CyberpunkColors.neonCyan
-                            : CyberpunkColors.neonPurple)
-                        .withOpacity(0.12),
+                    color: AppColors.lavenderTint,
                     borderRadius: BorderRadius.circular(20),
                     border: Border.all(
-                      color: (_state == AssistantState.listening
-                              ? CyberpunkColors.neonCyan
-                              : CyberpunkColors.neonPurple)
-                          .withOpacity(0.35),
+                      color: AppColors.lavender.withOpacity(0.35),
                     ),
                   ),
                   child: Row(
@@ -464,23 +457,19 @@ class _VoiceAssistantModalState extends State<VoiceAssistantModal>
                                 ? Icons.volume_up_rounded
                                 : Icons.hourglass_top_rounded),
                         size: 15,
-                        color: _state == AssistantState.listening
-                            ? CyberpunkColors.neonCyan
-                            : CyberpunkColors.neonPurple,
+                        color: AppColors.primaryAction,
                       ),
                       const SizedBox(width: 6),
                       Text(
                         _state == AssistantState.speaking
-                            ? 'Midnight Skipper is speaking...'
+                            ? 'AI Buddy is speaking...'
                             : _state == AssistantState.listening
                                 ? 'Listening... (Speak your question)'
                                 : 'Thinking...',
-                        style: GoogleFonts.plusJakartaSans(
+                        style: GoogleFonts.poppins(
                           fontSize: 12.5,
                           fontWeight: FontWeight.w600,
-                          color: _state == AssistantState.listening
-                              ? CyberpunkColors.neonCyan
-                              : CyberpunkColors.neonPurple,
+                          color: AppColors.primaryAction,
                         ),
                       ),
                     ],
@@ -497,12 +486,12 @@ class _VoiceAssistantModalState extends State<VoiceAssistantModal>
                 padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
                 margin: const EdgeInsets.only(bottom: 14),
                 decoration: BoxDecoration(
-                  color: const Color(0xFF141933).withOpacity(0.85),
+                  color: AppColors.paperCard,
                   borderRadius: BorderRadius.circular(20),
-                  border: Border.all(color: Colors.white.withOpacity(0.12)),
+                  border: Border.all(color: AppColors.rule),
                   boxShadow: [
                     BoxShadow(
-                      color: Colors.black.withOpacity(0.3),
+                      color: AppColors.deepLavender.withOpacity(0.06),
                       blurRadius: 10,
                       offset: const Offset(0, 3),
                     ),
@@ -514,13 +503,13 @@ class _VoiceAssistantModalState extends State<VoiceAssistantModal>
                     if (_userSpeech.isNotEmpty) ...[
                       Row(
                         children: [
-                          const Icon(Icons.mic_rounded, size: 14, color: CyberpunkColors.neonCyan),
+                          const Icon(Icons.mic_rounded, size: 14, color: AppColors.deepLavender),
                           const SizedBox(width: 6),
                           Text(
                             'You:',
-                            style: GoogleFonts.plusJakartaSans(
+                            style: GoogleFonts.poppins(
                               fontSize: 11,
-                              color: CyberpunkColors.neonCyan,
+                              color: AppColors.deepLavender,
                               fontWeight: FontWeight.w700,
                             ),
                           ),
@@ -529,10 +518,10 @@ class _VoiceAssistantModalState extends State<VoiceAssistantModal>
                       const SizedBox(height: 2),
                       Text(
                         _userSpeech,
-                        style: GoogleFonts.plusJakartaSans(
+                        style: GoogleFonts.inter(
                           fontSize: 13,
                           fontWeight: FontWeight.w600,
-                          color: Colors.white,
+                          color: AppColors.textDark,
                         ),
                       ),
                       const SizedBox(height: 8),
@@ -540,13 +529,13 @@ class _VoiceAssistantModalState extends State<VoiceAssistantModal>
                     if (_assistantReply.isNotEmpty) ...[
                       Row(
                         children: [
-                          const Icon(Icons.auto_awesome_rounded, size: 14, color: CyberpunkColors.neonPurple),
+                          const Icon(Icons.auto_awesome_rounded, size: 14, color: AppColors.lavender),
                           const SizedBox(width: 6),
                           Text(
-                            'Midnight Skipper:',
-                            style: GoogleFonts.plusJakartaSans(
+                            'AI Buddy:',
+                            style: GoogleFonts.poppins(
                               fontSize: 11,
-                              color: CyberpunkColors.neonPurple,
+                              color: AppColors.lavender,
                               fontWeight: FontWeight.w700,
                             ),
                           ),
@@ -555,9 +544,9 @@ class _VoiceAssistantModalState extends State<VoiceAssistantModal>
                       const SizedBox(height: 2),
                       Text(
                         _assistantReply,
-                        style: GoogleFonts.plusJakartaSans(
+                        style: GoogleFonts.inter(
                           fontSize: 13,
-                          color: Colors.white.withOpacity(0.92),
+                          color: AppColors.textDark,
                           height: 1.4,
                         ),
                         maxLines: 4,
@@ -568,7 +557,7 @@ class _VoiceAssistantModalState extends State<VoiceAssistantModal>
                 ),
               ),
 
-            // ── Attractive Neon Glassmorphic Voice Control Dock ──
+            // ── Lavender Cream Voice Control Dock ──
             Padding(
               padding: const EdgeInsets.symmetric(vertical: 8),
               child: Row(
@@ -585,15 +574,15 @@ class _VoiceAssistantModalState extends State<VoiceAssistantModal>
                       width: 46,
                       height: 46,
                       decoration: BoxDecoration(
-                        color: const Color(0xFF141933).withOpacity(0.85),
+                        color: AppColors.paperCard,
                         shape: BoxShape.circle,
                         border: Border.all(
-                          color: CyberpunkColors.neonCyan.withOpacity(0.4),
+                          color: AppColors.lavenderBorder,
                           width: 1.2,
                         ),
                         boxShadow: [
                           BoxShadow(
-                            color: CyberpunkColors.neonCyan.withOpacity(0.2),
+                            color: AppColors.deepLavender.withOpacity(0.08),
                             blurRadius: 10,
                           ),
                         ],
@@ -601,7 +590,7 @@ class _VoiceAssistantModalState extends State<VoiceAssistantModal>
                       child: const Center(
                         child: Icon(
                           Icons.volume_up_rounded,
-                          color: CyberpunkColors.neonCyan,
+                          color: AppColors.deepLavender,
                           size: 21,
                         ),
                       ),
@@ -610,21 +599,22 @@ class _VoiceAssistantModalState extends State<VoiceAssistantModal>
 
                   const SizedBox(width: 22),
 
-                  // 2. Central Glowing Neon Action Button (Speak / Pause)
+                  // 2. Central Lavender Action Button (Speak / Pause)
                   GestureDetector(
                     onTap: _toggleVoice,
                     child: Container(
                       width: 64,
                       height: 64,
                       decoration: BoxDecoration(
-                        gradient: CyberpunkColors.cyanPurpleGradient,
+                        gradient: const LinearGradient(
+                          colors: [AppColors.deepLavender, AppColors.lavender],
+                          begin: Alignment.topLeft,
+                          end: Alignment.bottomRight,
+                        ),
                         shape: BoxShape.circle,
                         boxShadow: [
                           BoxShadow(
-                            color: (_state == AssistantState.listening
-                                    ? CyberpunkColors.neonCyan
-                                    : CyberpunkColors.neonPurple)
-                                .withOpacity(0.55),
+                            color: AppColors.lavender.withOpacity(0.4),
                             blurRadius: 18,
                             spreadRadius: 2,
                             offset: const Offset(0, 3),
@@ -661,15 +651,15 @@ class _VoiceAssistantModalState extends State<VoiceAssistantModal>
                       width: 46,
                       height: 46,
                       decoration: BoxDecoration(
-                        color: const Color(0xFF141933).withOpacity(0.85),
+                        color: AppColors.paperCard,
                         shape: BoxShape.circle,
                         border: Border.all(
-                          color: CyberpunkColors.neonPurple.withOpacity(0.4),
+                          color: AppColors.lavenderBorder,
                           width: 1.2,
                         ),
                         boxShadow: [
                           BoxShadow(
-                            color: CyberpunkColors.neonPurple.withOpacity(0.2),
+                            color: AppColors.deepLavender.withOpacity(0.08),
                             blurRadius: 10,
                           ),
                         ],
@@ -677,7 +667,7 @@ class _VoiceAssistantModalState extends State<VoiceAssistantModal>
                       child: const Center(
                         child: Icon(
                           Icons.refresh_rounded,
-                          color: CyberpunkColors.neonPurple,
+                          color: AppColors.lavender,
                           size: 21,
                         ),
                       ),

@@ -241,12 +241,10 @@ class _AnimatedMicButtonState extends State<AnimatedMicButton>
         break;
 
       case AssistantState.thinking:
-        buttonGradient = const LinearGradient(
-          colors: [Color(0xFF312E81), Color(0xFF1E1B4B)],
-        );
+        buttonGradient = VoiceAppColors.indigoPurpleGradient;
         shadows = [
           BoxShadow(
-            color: VoiceAppColors.primaryIndigo.withOpacity(0.5),
+            color: VoiceAppColors.primaryIndigo.withOpacity(0.45),
             blurRadius: 20,
             spreadRadius: 2,
           ),
@@ -256,7 +254,7 @@ class _AnimatedMicButtonState extends State<AnimatedMicButton>
           height: 28,
           child: CircularProgressIndicator(
             strokeWidth: 3,
-            valueColor: AlwaysStoppedAnimation<Color>(VoiceAppColors.primaryCyan),
+            valueColor: AlwaysStoppedAnimation<Color>(Colors.white),
           ),
         );
         break;

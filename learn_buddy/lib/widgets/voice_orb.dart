@@ -2,7 +2,8 @@ import 'dart:math' as math;
 import 'package:flutter/material.dart';
 import 'package:google_fonts/google_fonts.dart';
 
-import 'cyberpunk_decorations.dart';
+import '../theme/app_theme.dart';
+import 'lavender_widgets.dart';
 
 enum VoiceOrbState {
   idle,
@@ -68,36 +69,36 @@ class _VoiceOrbState extends State<VoiceOrb> with TickerProviderStateMixin {
   Color _getGlowColor() {
     switch (widget.state) {
       case VoiceOrbState.listening:
-        return const Color(0xFF10B981); // Emerald
+        return AppColors.lightGreen;
       case VoiceOrbState.processing:
-        return const Color(0xFFF59E0B); // Amber
+        return AppColors.creamPeach;
       case VoiceOrbState.speaking:
-        return const Color(0xFFA855F7); // Purple
+        return AppColors.lavender;
       case VoiceOrbState.connecting:
-        return const Color(0xFF38BDF8); // Sky
+        return AppColors.lavenderLight;
       case VoiceOrbState.error:
-        return const Color(0xFFEF4444); // Red
+        return AppColors.marigoldDeep;
       case VoiceOrbState.idle:
       default:
-        return const Color(0xFF6366F1); // Indigo
+        return AppColors.deepLavender;
     }
   }
 
   List<Color> _getRingGradient() {
     switch (widget.state) {
       case VoiceOrbState.listening:
-        return [const Color(0xFF10B981), const Color(0xFF06B6D4)];
+        return [AppColors.lightGreen, AppColors.lavender];
       case VoiceOrbState.processing:
-        return [const Color(0xFFF59E0B), const Color(0xFFEA580C)];
+        return [AppColors.creamPeach, AppColors.softCoral];
       case VoiceOrbState.speaking:
-        return [const Color(0xFFA855F7), const Color(0xFFEC4899)];
+        return [AppColors.deepLavender, AppColors.lavender];
       case VoiceOrbState.connecting:
-        return [const Color(0xFF38BDF8), const Color(0xFF6366F1)];
+        return [AppColors.lavenderLight, AppColors.deepLavender];
       case VoiceOrbState.error:
-        return [const Color(0xFFEF4444), const Color(0xFFDC2626)];
+        return [AppColors.marigoldDeep, AppColors.softCoral];
       case VoiceOrbState.idle:
       default:
-        return [const Color(0xFF00E5FF), const Color(0xFFB537F2)];
+        return [AppColors.deepLavender, AppColors.lavender];
     }
   }
 
@@ -249,23 +250,23 @@ class _VoiceOrbState extends State<VoiceOrb> with TickerProviderStateMixin {
                           'assets/images/avatar.jpg',
                           fit: BoxFit.cover,
                           errorBuilder: (_, __, ___) => Container(
-                            color: const Color(0xFF0F172A),
+                            color: AppColors.lavenderTint,
                             child: const Center(
-                              child: GlowingRobotMascot(size: 68),
+                              child: RobotMascotWidget(size: 86),
                             ),
                           ),
                         ),
 
-                        // Speaking Purple Aura Overlay
+                        // Speaking Lavender Aura Overlay
                         if (widget.state == VoiceOrbState.speaking)
                           Container(
-                            color: const Color(0xFFA855F7).withOpacity(0.25 + widget.audioLevel * 0.35),
+                            color: AppColors.lavender.withOpacity(0.22 + widget.audioLevel * 0.3),
                           ),
 
                         // Connecting / Countdown Spinner Overlay
                         if (widget.state == VoiceOrbState.connecting)
                           Container(
-                            color: Colors.black.withOpacity(0.72),
+                            color: AppColors.deepLavender.withOpacity(0.72),
                             child: Column(
                               mainAxisAlignment: MainAxisAlignment.center,
                               children: [
@@ -281,9 +282,9 @@ class _VoiceOrbState extends State<VoiceOrb> with TickerProviderStateMixin {
                                   const SizedBox(height: 6),
                                   Text(
                                     '${widget.countdown}',
-                                    style: GoogleFonts.plusJakartaSans(
+                                    style: GoogleFonts.poppins(
                                       fontSize: 16,
-                                      fontWeight: FontWeight.w800,
+                                      fontWeight: FontWeight.w700,
                                       color: Colors.white,
                                     ),
                                   ),
@@ -297,18 +298,18 @@ class _VoiceOrbState extends State<VoiceOrb> with TickerProviderStateMixin {
                 ),
               ),
 
-              // ── 5. Bottom Status Badge: [ ● Speaking... / Midnight Skipper ] ──
+              // ── 5. Bottom Status Badge ──
               Positioned(
                 bottom: 2,
                 child: Container(
                   padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
                   decoration: BoxDecoration(
-                    color: const Color(0xFF0B0F19).withOpacity(0.92),
+                    color: AppColors.deepLavender,
                     borderRadius: BorderRadius.circular(16),
-                    border: Border.all(color: Colors.white.withOpacity(0.18)),
+                    border: Border.all(color: Colors.white.withOpacity(0.25)),
                     boxShadow: [
                       BoxShadow(
-                        color: Colors.black.withOpacity(0.5),
+                        color: AppColors.deepLavender.withOpacity(0.28),
                         blurRadius: 8,
                         offset: const Offset(0, 2),
                       ),
@@ -331,9 +332,9 @@ class _VoiceOrbState extends State<VoiceOrb> with TickerProviderStateMixin {
                       const SizedBox(width: 6),
                       Text(
                         _getStatusText(),
-                        style: GoogleFonts.plusJakartaSans(
+                        style: GoogleFonts.poppins(
                           fontSize: 11,
-                          fontWeight: FontWeight.w700,
+                          fontWeight: FontWeight.w600,
                           color: Colors.white,
                           letterSpacing: 0.2,
                         ),

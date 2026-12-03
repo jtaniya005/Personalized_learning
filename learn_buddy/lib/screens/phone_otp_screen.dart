@@ -1,7 +1,7 @@
 import 'package:flutter/material.dart';
 import '../theme/app_theme.dart';
 import '../state/app_settings.dart';
-import '../widgets/notebook_card.dart';
+import '../widgets/lavender_widgets.dart';
 import 'home_screen.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 
@@ -31,7 +31,7 @@ class _PhoneOtpScreenState extends State<PhoneOtpScreen> {
   }
 
   void _goHome() {
-    Navigator.of(context).pushReplacement(
+    Navigator.of(context).pushAndRemoveUntil(
       MaterialPageRoute(
         builder: (_) => const HomeScreen(
           studentClass: 10,
@@ -39,6 +39,7 @@ class _PhoneOtpScreenState extends State<PhoneOtpScreen> {
           avatarIndex: 0,
         ),
       ),
+      (route) => false,
     );
   }
 
@@ -118,108 +119,108 @@ class _PhoneOtpScreenState extends State<PhoneOtpScreen> {
 
   @override
   Widget build(BuildContext context) {
-    return Scaffold(
-      appBar: AppBar(title: const Text('')),
-      body: Padding(
-        padding: const EdgeInsets.symmetric(horizontal: 24),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Text(otpSent ? tr(context, 'enter_code') : tr(context, 'verify_phone'),
-                style: Theme.of(context).textTheme.displayLarge),
-            const SizedBox(height: 8),
-            Text(
-              otpSent
-                  ? 'We sent a 6-digit code to ${phoneController.text.isEmpty ? 'your number' : phoneController.text}.'
-                  : widget.isRegister
-                      ? "We'll text you a code to confirm it's you."
-                      : "We'll text you a code to log you in.",
-              style: Theme.of(context).textTheme.bodyMedium,
-            ),
-            const SizedBox(height: 28),
+    AppThemeScope.of(context);
+    AppLocale.of(context);
 
-            if (!otpSent) ...[
-              NotebookCard(
-                holeCount: 4,
-                child: TextField(
-                  controller: phoneController,
-                  keyboardType: TextInputType.phone,
-                  decoration: const InputDecoration(
-                    hintText: '+91 98765 43210',
-                    prefixIcon: Icon(Icons.phone_android_rounded, size: 20),
+    return Scaffold(
+      backgroundColor: AppColors.paper,
+      appBar: AppBar(title: const Text('')),
+      body: LavenderWaveBackground(
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 24),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(otpSent ? tr(context, 'enter_code') : tr(context, 'verify_phone'),
+                  style: Theme.of(context).textTheme.displayLarge),
+              const SizedBox(height: 8),
+              Text(
+                otpSent
+                    ? 'We sent a 6-digit code to ${phoneController.text.isEmpty ? 'your number' : phoneController.text}.'
+                    : widget.isRegister
+                        ? "We'll text you a code to confirm it's you."
+                        : "We'll text you a code to log you in.",
+                style: Theme.of(context).textTheme.bodyMedium,
+              ),
+              const SizedBox(height: 28),
+
+              if (!otpSent) ...[
+                LavenderCard(
+                  padding: const EdgeInsets.all(14),
+                  child: TextField(
+                    controller: phoneController,
+                    keyboardType: TextInputType.phone,
+                    decoration: const InputDecoration(
+                      hintText: '+91 98765 43210',
+                      prefixIcon: Icon(Icons.phone_android_rounded, size: 20),
+                    ),
                   ),
                 ),
-              ),
-              const SizedBox(height: 20),
-              SizedBox(
-                width: double.infinity,
-                child: ElevatedButton(
-                  onPressed: isLoading ? null : _sendOtp,
-                  child: isLoading
-                      ? const SizedBox(
-                          height: 20,
-                          width: 20,
-                          child: CircularProgressIndicator(strokeWidth: 2),
-                        )
-                      : Text(tr(context, 'send_code')),
-                ),
-              ),
-            ] else ...[
-              Row(
-                mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                children: List.generate(6, (i) {
-                  return SizedBox(
-                    width: 45,
-                    child: TextField(
-                      controller: otpControllers[i],
-                      textAlign: TextAlign.center,
-                      keyboardType: TextInputType.number,
-                      maxLength: 1,
-                      style: Theme.of(context)
-                          .textTheme
-                          .headlineMedium
-                          ?.copyWith(fontSize: 22),
-                      decoration: const InputDecoration(counterText: ''),
-                      onChanged: (val) {
-                        if (val.isNotEmpty && i < 5) {
-                          FocusScope.of(context).nextFocus();
-                        } else if (val.isEmpty && i > 0) {
-                          FocusScope.of(context).previousFocus();
-                        }
-                      },
-                    ),
-                  );
-                }),
-              ),
-              const SizedBox(height: 20),
-              SizedBox(
-                width: double.infinity,
-                child: ElevatedButton(
-                  onPressed: isLoading ? null : _verifyOtp,
-                  child: isLoading
-                      ? const SizedBox(
-                          height: 20,
-                          width: 20,
-                          child: CircularProgressIndicator(strokeWidth: 2),
-                        )
-                      : Text(tr(context, 'verify_continue')),
-                ),
-              ),
-              const SizedBox(height: 12),
-              Center(
-                child: TextButton(
-                  onPressed: () => setState(() {
-                    otpSent = false;
-                    for (var c in otpControllers) {
-                      c.clear();
-                    }
+                const SizedBox(height: 20),
+                isLoading
+                    ? Center(
+                        child: CircularProgressIndicator(
+                          color: AppColors.primaryAction,
+                        ),
+                      )
+                    : LavenderButton(
+                        label: tr(context, 'send_code'),
+                        onTap: _sendOtp,
+                      ),
+              ] else ...[
+                Row(
+                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                  children: List.generate(6, (i) {
+                    return SizedBox(
+                      width: 45,
+                      child: TextField(
+                        controller: otpControllers[i],
+                        textAlign: TextAlign.center,
+                        keyboardType: TextInputType.number,
+                        maxLength: 1,
+                        style: Theme.of(context)
+                            .textTheme
+                            .headlineMedium
+                            ?.copyWith(fontSize: 22),
+                        decoration: const InputDecoration(counterText: ''),
+                        onChanged: (val) {
+                          if (val.isNotEmpty && i < 5) {
+                            FocusScope.of(context).nextFocus();
+                          } else if (val.isEmpty && i > 0) {
+                            FocusScope.of(context).previousFocus();
+                          }
+                        },
+                      ),
+                    );
                   }),
-                  child: Text(tr(context, 'resend'),
-                      style: Theme.of(context).textTheme.bodyMedium),
                 ),
-              ),
+                const SizedBox(height: 20),
+                isLoading
+                    ? Center(
+                        child: CircularProgressIndicator(
+                          color: AppColors.primaryAction,
+                        ),
+                      )
+                    : LavenderButton(
+                        label: tr(context, 'verify_continue'),
+                        onTap: _verifyOtp,
+                      ),
+                const SizedBox(height: 12),
+                Center(
+                  child: TextButton(
+                    onPressed: () => setState(() {
+                      otpSent = false;
+                      for (var c in otpControllers) {
+                        c.clear();
+                      }
+                    }),
+                    child: Text(tr(context, 'resend'),
+                        style: Theme.of(context).textTheme.bodyMedium),
+                  ),
+                ),
+              ],
             ],
-          ],
+          ),
         ),
       ),
     );

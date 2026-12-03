@@ -56,12 +56,18 @@ class _NotebookCardState extends State<NotebookCard> {
             boxShadow: widget.ambientGlow
                 ? [
                     BoxShadow(
-                      color: AppColors.marigold.withOpacity(0.12),
+                      color: AppColors.lavender.withOpacity(0.14),
                       blurRadius: 36,
                       spreadRadius: 2,
                     )
                   ]
-                : null,
+                : [
+                    BoxShadow(
+                      color: AppColors.deepLavender.withOpacity(0.05),
+                      blurRadius: 12,
+                      offset: const Offset(0, 4),
+                    )
+                  ],
           ),
           child: Stack(
             children: [

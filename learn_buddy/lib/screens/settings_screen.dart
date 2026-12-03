@@ -1,7 +1,11 @@
 import 'package:flutter/material.dart';
+import 'package:google_fonts/google_fonts.dart';
+
 import '../theme/app_theme.dart';
 import '../state/app_settings.dart';
-import '../widgets/notebook_card.dart';
+import '../widgets/animated_scale_press.dart';
+import '../widgets/fade_slide_in.dart';
+import '../widgets/lavender_widgets.dart';
 import '../widgets/custom_theme_switch.dart';
 import '../models/mock_data.dart';
 import 'auth_choice_screen.dart';
@@ -36,6 +40,17 @@ class _SettingsScreenState extends State<SettingsScreen> {
     });
   }
 
+  void _showToast(String message) {
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        content: Text(message, style: GoogleFonts.inter(color: Colors.white)),
+        backgroundColor: AppColors.primaryAction,
+        behavior: SnackBarBehavior.floating,
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
+      ),
+    );
+  }
+
   Future<void> _editProfile() async {
     final nameController = TextEditingController(text: studentName);
     int tempAvatar = avatarIndex;
@@ -47,13 +62,16 @@ class _SettingsScreenState extends State<SettingsScreen> {
       backgroundColor: Colors.transparent,
       builder: (sheetContext) => Padding(
         padding: EdgeInsets.only(
-            bottom: MediaQuery.of(sheetContext).viewInsets.bottom),
+          bottom: MediaQuery.of(sheetContext).viewInsets.bottom,
+        ),
         child: StatefulBuilder(
           builder: (sheetContext, setSheetState) => Container(
-            padding: const EdgeInsets.fromLTRB(24, 24, 24, 32),
+            padding: const EdgeInsets.fromLTRB(24, 14, 24, 30),
             decoration: BoxDecoration(
-              color: AppColors.paper,
-              borderRadius: const BorderRadius.vertical(top: Radius.circular(24)),
+              color: AppColors.paperCard,
+              borderRadius:
+                  const BorderRadius.vertical(top: Radius.circular(28)),
+              border: Border(top: BorderSide(color: AppColors.rule)),
             ),
             child: Column(
               mainAxisSize: MainAxisSize.min,
@@ -61,22 +79,35 @@ class _SettingsScreenState extends State<SettingsScreen> {
               children: [
                 Center(
                   child: Container(
-                    width: 40,
-                    height: 4,
+                    width: 42,
+                    height: 4.5,
                     decoration: BoxDecoration(
-                      color: AppColors.rule,
-                      borderRadius: BorderRadius.circular(2),
+                      color: AppColors.dotInactive,
+                      borderRadius: BorderRadius.circular(3),
                     ),
                   ),
                 ),
                 const SizedBox(height: 18),
-                Text(tr(sheetContext, 'edit_profile_title'),
-                    style: Theme.of(sheetContext).textTheme.headlineMedium),
-                const SizedBox(height: 18),
-                Text(tr(sheetContext, 'pick_avatar'), style: Theme.of(sheetContext).textTheme.labelSmall),
-                const SizedBox(height: 12),
+                Text(
+                  tr(sheetContext, 'edit_profile_title'),
+                  style: GoogleFonts.poppins(
+                    fontSize: 20,
+                    fontWeight: FontWeight.w700,
+                    color: AppColors.textDark,
+                  ),
+                ),
+                const SizedBox(height: 16),
+                Text(
+                  tr(sheetContext, 'pick_avatar'),
+                  style: GoogleFonts.poppins(
+                    fontSize: 12,
+                    fontWeight: FontWeight.w600,
+                    color: AppColors.textMuted,
+                  ),
+                ),
+                const SizedBox(height: 10),
                 SizedBox(
-                  height: 60,
+                  height: 58,
                   child: ListView.separated(
                     scrollDirection: Axis.horizontal,
                     itemCount: avatarOptions.length,
@@ -86,14 +117,17 @@ class _SettingsScreenState extends State<SettingsScreen> {
                       final selected = tempAvatar == i;
                       return GestureDetector(
                         onTap: () => setSheetState(() => tempAvatar = i),
-                        child: Container(
+                        child: AnimatedContainer(
+                          duration: const Duration(milliseconds: 180),
                           width: 52,
                           height: 52,
                           decoration: BoxDecoration(
                             gradient: LinearGradient(colors: a.gradient),
                             shape: BoxShape.circle,
                             border: Border.all(
-                              color: selected ? AppColors.ink : Colors.transparent,
+                              color: selected
+                                  ? AppColors.primaryAction
+                                  : Colors.transparent,
                               width: 3,
                             ),
                           ),
@@ -107,9 +141,14 @@ class _SettingsScreenState extends State<SettingsScreen> {
                 const SizedBox(height: 16),
                 TextField(
                   controller: nameController,
+                  style: GoogleFonts.inter(
+                    fontSize: 14.5,
+                    color: AppColors.textDark,
+                  ),
                   decoration: InputDecoration(
                     hintText: tr(sheetContext, 'full_name_hint'),
-                    prefixIcon: const Icon(Icons.person_outline_rounded, size: 20),
+                    prefixIcon:
+                        const Icon(Icons.person_outline_rounded, size: 20),
                   ),
                 ),
                 const SizedBox(height: 16),
@@ -119,47 +158,57 @@ class _SettingsScreenState extends State<SettingsScreen> {
                     return Expanded(
                       child: GestureDetector(
                         onTap: () => setSheetState(() => tempClass = c),
-                        child: Container(
+                        child: AnimatedContainer(
+                          duration: const Duration(milliseconds: 180),
                           margin: EdgeInsets.only(right: c == 10 ? 12 : 0),
                           padding: const EdgeInsets.symmetric(vertical: 12),
                           alignment: Alignment.center,
                           decoration: BoxDecoration(
-                            color: selected ? AppColors.marigold : AppColors.paperCard,
-                            borderRadius: BorderRadius.circular(12),
+                            color: selected
+                                ? AppColors.primaryAction
+                                : AppColors.paper,
+                            borderRadius: BorderRadius.circular(14),
                             border: Border.all(
-                                color: selected ? AppColors.marigold : AppColors.rule),
+                              color: selected
+                                  ? AppColors.primaryAction
+                                  : AppColors.rule,
+                            ),
                           ),
-                          child: Text('Class $c',
-                              style: TextStyle(
-                                  fontWeight: FontWeight.w700,
-                                  color: selected ? AppColors.ink : AppColors.inkSoft)),
+                          child: Text(
+                            'Class $c',
+                            style: GoogleFonts.poppins(
+                              fontWeight: FontWeight.w600,
+                              color: selected
+                                  ? Colors.white
+                                  : AppColors.textMuted,
+                            ),
+                          ),
                         ),
                       ),
                     );
                   }).toList(),
                 ),
-                const SizedBox(height: 20),
-                SizedBox(
-                  width: double.infinity,
-                  child: ElevatedButton(
-                    onPressed: () {
-                      final updatedName = nameController.text.trim().isEmpty
-                          ? studentName
-                          : nameController.text.trim();
-                      setState(() {
-                        studentName = updatedName;
-                        avatarIndex = tempAvatar;
-                        studentClass = tempClass;
-                      });
-                      AuthService.updateDetails(
-                        name: updatedName,
-                        avatarIndex: tempAvatar,
-                        studentClass: tempClass,
-                      );
-                      Navigator.of(sheetContext).pop();
-                    },
-                    child: Text(tr(sheetContext, 'save')),
-                  ),
+                const SizedBox(height: 22),
+                LavenderButton(
+                  label: tr(sheetContext, 'save'),
+                  showArrow: false,
+                  height: 50,
+                  onTap: () {
+                    final updatedName = nameController.text.trim().isEmpty
+                        ? studentName
+                        : nameController.text.trim();
+                    setState(() {
+                      studentName = updatedName;
+                      avatarIndex = tempAvatar;
+                      studentClass = tempClass;
+                    });
+                    AuthService.updateDetails(
+                      name: updatedName,
+                      avatarIndex: tempAvatar,
+                      studentClass: tempClass,
+                    );
+                    Navigator.of(sheetContext).pop();
+                  },
                 ),
               ],
             ),
@@ -173,19 +222,37 @@ class _SettingsScreenState extends State<SettingsScreen> {
     showDialog(
       context: context,
       builder: (dialogContext) => AlertDialog(
-        backgroundColor: AppColors.paper,
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(18)),
-        title: Text(tr(dialogContext, 'logout_confirm_title'),
-            style: Theme.of(dialogContext).textTheme.headlineMedium?.copyWith(fontSize: 20)),
-        content: Text(tr(dialogContext, 'logout_confirm_body'),
-            style: Theme.of(dialogContext).textTheme.bodyMedium),
+        backgroundColor: AppColors.paperCard,
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(22),
+          side: BorderSide(color: AppColors.rule),
+        ),
+        title: Text(
+          tr(dialogContext, 'logout_confirm_title'),
+          style: GoogleFonts.poppins(
+            fontSize: 19,
+            fontWeight: FontWeight.w700,
+            color: AppColors.textDark,
+          ),
+        ),
+        content: Text(
+          tr(dialogContext, 'logout_confirm_body'),
+          style: GoogleFonts.inter(fontSize: 13.5, color: AppColors.textMuted),
+        ),
         actions: [
           TextButton(
             onPressed: () => Navigator.of(dialogContext).pop(),
-            child: Text(tr(dialogContext, 'cancel'),
-                style: TextStyle(color: AppColors.inkSoft)),
+            child: Text(
+              tr(dialogContext, 'cancel'),
+              style: GoogleFonts.poppins(color: AppColors.textMuted),
+            ),
           ),
-          TextButton(
+          ElevatedButton(
+            style: ElevatedButton.styleFrom(
+              backgroundColor: AppColors.errorText,
+              foregroundColor: Colors.white,
+              padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 10),
+            ),
             onPressed: () async {
               Navigator.of(dialogContext).pop();
               await AuthService.logout();
@@ -196,7 +263,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
                 );
               }
             },
-            child: const Text('Log out', style: TextStyle(color: AppColors.coral, fontWeight: FontWeight.w700)),
+            child: const Text('Log out'),
           ),
         ],
       ),
@@ -205,343 +272,612 @@ class _SettingsScreenState extends State<SettingsScreen> {
 
   @override
   Widget build(BuildContext context) {
+    AppThemeScope.of(context);
+    AppLocale.of(context);
+
     final avatar = avatarOptions[avatarIndex % avatarOptions.length];
+    final canPop = Navigator.of(context).canPop();
 
     return Scaffold(
-        appBar: AppBar(
-          title: Text(tr(context, 'settings_title')),
-          leading: IconButton(
-            icon: const Icon(Icons.arrow_back_rounded),
-            onPressed: _returnProfile,
-          ),
-        ),
-        body: ListView(
-          padding: const EdgeInsets.fromLTRB(24, 8, 24, 40),
+      backgroundColor: AppColors.paper,
+      body: ListView(
+          padding: const EdgeInsets.fromLTRB(20, 12, 20, 36),
           children: [
-            // ── Profile ──
-            Text(tr(context, 'profile'), style: Theme.of(context).textTheme.labelSmall),
-            const SizedBox(height: 10),
-            NotebookCard(
-              holeCount: 4,
-              onTap: _editProfile,
+            // ── Top Header ──
+            FadeSlideIn(
+              index: 0,
               child: Row(
                 children: [
-                  Container(
-                    width: 52,
-                    height: 52,
-                    decoration: BoxDecoration(
-                      gradient: LinearGradient(colors: avatar.gradient),
-                      shape: BoxShape.circle,
-                    ),
-                    alignment: Alignment.center,
-                    child: Icon(avatar.icon, color: Colors.white, size: 26),
-                  ),
-                  const SizedBox(width: 14),
-                  Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text(studentName, style: Theme.of(context).textTheme.titleMedium),
-                        Text('${tr(context, 'class_label')} $studentClass',
-                            style: Theme.of(context).textTheme.bodyMedium),
-                      ],
-                    ),
-                  ),
-                  Container(
-                    padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
-                    decoration: BoxDecoration(
-                      color: AppColors.marigold.withOpacity(0.16),
-                      borderRadius: BorderRadius.circular(8),
-                    ),
-                    child: Text(tr(context, 'edit_profile'),
-                        style: const TextStyle(
-                            fontSize: 11.5,
-                            fontWeight: FontWeight.w700,
-                            color: AppColors.marigoldDeep)),
-                  ),
-                ],
-              ),
-            ),
-            const SizedBox(height: 26),
-
-            // ── Appearance ──
-            Text(tr(context, 'appearance'), style: Theme.of(context).textTheme.labelSmall),
-            const SizedBox(height: 10),
-            NotebookCard(
-              holeCount: 4,
-              child: ValueListenableBuilder<bool>(
-                valueListenable: isDarkNotifier,
-                builder: (context, isDark, _) => Row(
-                  children: [
-                    _SettingIcon(
-                        icon: isDark ? Icons.dark_mode_rounded : Icons.light_mode_rounded,
-                        color: AppColors.marigoldDeep,
-                        bg: AppColors.ink.withOpacity(0.08)),
-                    const SizedBox(width: 14),
-                    Expanded(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Text(tr(context, 'dark_mode'), style: Theme.of(context).textTheme.titleMedium),
-                          Text(tr(context, 'dark_mode_sub'), style: Theme.of(context).textTheme.bodyMedium),
-                        ],
+                  if (canPop) ...[
+                    IconButton(
+                      icon: Icon(
+                        Icons.arrow_back_rounded,
+                        color: AppColors.textDark,
                       ),
+                      onPressed: _returnProfile,
                     ),
-                    CustomThemeSwitch(
-                      value: isDark,
-                      onChanged: (v) => isDarkNotifier.value = v,
-                    ),
+                    const SizedBox(width: 2),
                   ],
-                ),
-              ),
-            ),
-            const SizedBox(height: 12),
-            NotebookCard(
-              holeCount: 4,
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Row(
+                  Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      _SettingIcon(
-                          icon: Icons.translate_rounded,
-                          color: AppColors.teal,
-                          bg: AppColors.teal.withOpacity(0.14)),
-                      const SizedBox(width: 14),
-                      Expanded(
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Text(tr(context, 'app_language'), style: Theme.of(context).textTheme.titleMedium),
-                            Text(tr(context, 'app_language_sub'), style: Theme.of(context).textTheme.bodyMedium),
-                          ],
+                      Text(
+                        tr(context, 'settings_title'),
+                        style: GoogleFonts.poppins(
+                          fontSize: 23,
+                          fontWeight: FontWeight.w700,
+                          color: AppColors.textDark,
+                          letterSpacing: -0.3,
+                        ),
+                      ),
+                      Text(
+                        tr(context, 'settings_sub'),
+                        style: GoogleFonts.inter(
+                          fontSize: 12.5,
+                          color: AppColors.textMuted,
                         ),
                       ),
                     ],
                   ),
-                  const SizedBox(height: 16),
-                  ValueListenableBuilder<String>(
-                    valueListenable: languageNotifier,
-                    builder: (context, lang, _) => _SegmentToggle(
-                      options: const [('en', 'English'), ('hi', 'हिंदी')],
-                      value: lang,
-                      onChanged: (v) => languageNotifier.value = v,
-                    ),
-                  ),
                 ],
               ),
             ),
-            const SizedBox(height: 26),
+            const SizedBox(height: 18),
 
-            // ── Notifications ──
-            Text(tr(context, 'notifications'), style: Theme.of(context).textTheme.labelSmall),
-            const SizedBox(height: 10),
-            NotebookCard(
-              holeCount: 4,
-              child: ValueListenableBuilder<bool>(
-                valueListenable: dailyReminderOn,
-                builder: (context, on, _) => Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Row(
+            // ── Clean Editorial Profile Card ──
+            FadeSlideIn(
+              index: 1,
+              child: AnimatedScalePress(
+                child: GestureDetector(
+                  onTap: _editProfile,
+                  child: Container(
+                    padding: const EdgeInsets.all(16),
+                    decoration: BoxDecoration(
+                      color: AppColors.paperCard,
+                      borderRadius: BorderRadius.circular(20),
+                      border: Border.all(color: AppColors.rule, width: 1.2),
+                      boxShadow: [
+                        BoxShadow(
+                          color: AppColors.deepLavender.withOpacity(0.05),
+                          blurRadius: 12,
+                          offset: const Offset(0, 4),
+                        ),
+                      ],
+                    ),
+                    child: Row(
                       children: [
-                        _SettingIcon(
-                            icon: Icons.notifications_active_rounded,
-                            color: AppColors.coral,
-                            bg: AppColors.coral.withOpacity(0.14)),
+                        Container(
+                          width: 54,
+                          height: 54,
+                          decoration: BoxDecoration(
+                            color: AppColors.lavenderTint,
+                            shape: BoxShape.circle,
+                            border: Border.all(
+                              color: AppColors.borderHighlight,
+                              width: 1.4,
+                            ),
+                          ),
+                          alignment: Alignment.center,
+                          child: Icon(
+                            avatar.icon,
+                            color: AppColors.primaryAction,
+                            size: 26,
+                          ),
+                        ),
                         const SizedBox(width: 14),
                         Expanded(
                           child: Column(
                             crossAxisAlignment: CrossAxisAlignment.start,
                             children: [
-                              Text(tr(context, 'daily_reminder'), style: Theme.of(context).textTheme.titleMedium),
-                              Text(tr(context, 'daily_reminder_sub'), style: Theme.of(context).textTheme.bodyMedium),
+                              Text(
+                                studentName,
+                                style: GoogleFonts.poppins(
+                                  fontSize: 17,
+                                  fontWeight: FontWeight.w700,
+                                  color: AppColors.textDark,
+                                ),
+                              ),
+                              const SizedBox(height: 2),
+                              Text(
+                                '${tr(context, 'class_label')} $studentClass • Level 4 Learner',
+                                style: GoogleFonts.inter(
+                                  fontSize: 12.5,
+                                  color: AppColors.textMuted,
+                                ),
+                              ),
                             ],
                           ),
                         ),
-                        CustomThemeSwitch(
-                          value: on,
-                          onChanged: (v) => dailyReminderOn.value = v,
+                        Container(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 12,
+                            vertical: 7,
+                          ),
+                          decoration: BoxDecoration(
+                            color: AppColors.lavenderTint,
+                            borderRadius: BorderRadius.circular(12),
+                          ),
+                          child: Text(
+                            tr(context, 'edit_profile'),
+                            style: GoogleFonts.poppins(
+                              fontSize: 11.5,
+                              fontWeight: FontWeight.w600,
+                              color: AppColors.primaryAction,
+                            ),
+                          ),
                         ),
                       ],
                     ),
-                    if (on) ...[
-                      const SizedBox(height: 12),
-                      const DashedRule(),
-                      const SizedBox(height: 12),
-                      ValueListenableBuilder<String>(
-                        valueListenable: reminderTime,
-                        builder: (context, time, _) => GestureDetector(
-                          onTap: () async {
-                            final picked = await showTimePicker(
-                              context: context,
-                              initialTime: const TimeOfDay(hour: 19, minute: 0),
-                            );
-                            if (picked != null) {
-                              reminderTime.value = picked.format(context);
-                            }
-                          },
-                          child: Row(
-                            children: [
-                              Text(tr(context, 'reminder_time'), style: Theme.of(context).textTheme.bodyLarge),
-                              const Spacer(),
-                              Text(time,
-                                  style: const TextStyle(
-                                      color: AppColors.marigoldDeep, fontWeight: FontWeight.w700)),
-                              const SizedBox(width: 4),
-                              Icon(Icons.chevron_right_rounded, size: 18, color: AppColors.inkSoft),
-                            ],
-                          ),
-                        ),
-                      ),
-                    ],
-                  ],
+                  ),
                 ),
               ),
             ),
-            const SizedBox(height: 12),
-            NotebookCard(
-              holeCount: 4,
-              child: ValueListenableBuilder<bool>(
-                valueListenable: streakAlertOn,
-                builder: (context, on, _) => Row(
+            const SizedBox(height: 24),
+
+            // ── Appearance ──
+            _sectionLabel(tr(context, 'appearance')),
+            const SizedBox(height: 10),
+            FadeSlideIn(
+              index: 2,
+              child: LavenderCard(
+                child: Column(
                   children: [
-                    _SettingIcon(
-                        icon: Icons.local_fire_department_rounded,
-                        color: AppColors.marigoldDeep,
-                        bg: AppColors.marigold.withOpacity(0.16)),
-                    const SizedBox(width: 14),
-                    Expanded(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
+                    ValueListenableBuilder<bool>(
+                      valueListenable: isDarkNotifier,
+                      builder: (context, isDark, _) => Row(
                         children: [
-                          Text(tr(context, 'streak_alert'), style: Theme.of(context).textTheme.titleMedium),
-                          Text(tr(context, 'streak_alert_sub'), style: Theme.of(context).textTheme.bodyMedium),
+                          _SettingIcon(
+                            icon: isDark
+                                ? Icons.dark_mode_rounded
+                                : Icons.light_mode_rounded,
+                            color: AppColors.primaryAction,
+                            bg: AppColors.lavenderTint,
+                          ),
+                          const SizedBox(width: 14),
+                          Expanded(
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Text(
+                                  tr(context, 'dark_mode'),
+                                  style: GoogleFonts.poppins(
+                                    fontSize: 14.5,
+                                    fontWeight: FontWeight.w600,
+                                    color: AppColors.textDark,
+                                  ),
+                                ),
+                                Text(
+                                  tr(context, 'dark_mode_sub'),
+                                  style: GoogleFonts.inter(
+                                    fontSize: 12,
+                                    color: AppColors.textMuted,
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                          CustomThemeSwitch(
+                            value: isDark,
+                            onChanged: (v) => isDarkNotifier.value = v,
+                          ),
                         ],
                       ),
                     ),
-                    CustomThemeSwitch(
-                      value: on,
-                      onChanged: (v) => streakAlertOn.value = v,
+                    Padding(
+                      padding: const EdgeInsets.symmetric(vertical: 14),
+                      child: Divider(height: 1, color: AppColors.divider),
                     ),
-                  ],
-                ),
-              ),
-            ),
-            const SizedBox(height: 26),
-
-            // ── Study preferences ──
-            Text(tr(context, 'study_prefs'), style: Theme.of(context).textTheme.labelSmall),
-            const SizedBox(height: 10),
-            NotebookCard(
-              holeCount: 4,
-              child: ValueListenableBuilder<int>(
-                valueListenable: dailyGoalMinutes,
-                builder: (context, minutes, _) => Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(tr(context, 'daily_goal'), style: Theme.of(context).textTheme.titleMedium),
-                    const SizedBox(height: 14),
                     Row(
                       children: [
-                        _StepButton(
-                          icon: Icons.remove_rounded,
-                          onTap: minutes > 10
-                              ? () => dailyGoalMinutes.value = minutes - 10
-                              : null,
+                        _SettingIcon(
+                          icon: Icons.translate_rounded,
+                          color: AppColors.lavender,
+                          bg: AppColors.lavenderTint,
                         ),
+                        const SizedBox(width: 14),
                         Expanded(
                           child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
                             children: [
-                              Text('$minutes',
-                                  style: Theme.of(context)
-                                      .textTheme
-                                      .displayLarge
-                                      ?.copyWith(fontSize: 28, color: AppColors.marigoldDeep)),
-                              Text(tr(context, 'min_per_day'), style: Theme.of(context).textTheme.labelSmall),
+                              Text(
+                                tr(context, 'app_language'),
+                                style: GoogleFonts.poppins(
+                                  fontSize: 14.5,
+                                  fontWeight: FontWeight.w600,
+                                  color: AppColors.textDark,
+                                ),
+                              ),
+                              Text(
+                                tr(context, 'app_language_sub'),
+                                style: GoogleFonts.inter(
+                                  fontSize: 12,
+                                  color: AppColors.textMuted,
+                                ),
+                              ),
                             ],
                           ),
                         ),
-                        _StepButton(
-                          icon: Icons.add_rounded,
-                          onTap: minutes < 180
-                              ? () => dailyGoalMinutes.value = minutes + 10
-                              : null,
-                        ),
                       ],
+                    ),
+                    const SizedBox(height: 12),
+                    ValueListenableBuilder<String>(
+                      valueListenable: languageNotifier,
+                      builder: (context, lang, _) => _SegmentToggle(
+                        options: const [('en', 'English'), ('hi', 'हिंदी')],
+                        value: lang,
+                        onChanged: (v) => languageNotifier.value = v,
+                      ),
                     ),
                   ],
                 ),
               ),
             ),
-            const SizedBox(height: 12),
-            NotebookCard(
-              holeCount: 4,
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(tr(context, 'buddy_tone'), style: Theme.of(context).textTheme.titleMedium),
-                  const SizedBox(height: 12),
-                  ValueListenableBuilder<String>(
-                    valueListenable: buddyTone,
-                    builder: (context, tone, _) => _SegmentToggle(
-                      options: [
-                        ('friendly', tr(context, 'tone_friendly')),
-                        ('strict', tr(context, 'tone_strict')),
-                        ('motivational', tr(context, 'tone_motivational')),
-                      ],
-                      value: tone,
-                      onChanged: (v) => buddyTone.value = v,
+            const SizedBox(height: 22),
+
+            // ── Notifications ──
+            _sectionLabel(tr(context, 'notifications')),
+            const SizedBox(height: 10),
+            FadeSlideIn(
+              index: 3,
+              child: LavenderCard(
+                child: Column(
+                  children: [
+                    ValueListenableBuilder<bool>(
+                      valueListenable: dailyReminderOn,
+                      builder: (context, on, _) => Column(
+                        children: [
+                          Row(
+                            children: [
+                              _SettingIcon(
+                                icon: Icons.notifications_active_rounded,
+                                color: AppColors.primaryAction,
+                                bg: AppColors.lavenderTint,
+                              ),
+                              const SizedBox(width: 14),
+                              Expanded(
+                                child: Column(
+                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                  children: [
+                                    Text(
+                                      tr(context, 'daily_reminder'),
+                                      style: GoogleFonts.poppins(
+                                        fontSize: 14.5,
+                                        fontWeight: FontWeight.w600,
+                                        color: AppColors.textDark,
+                                      ),
+                                    ),
+                                    Text(
+                                      tr(context, 'daily_reminder_sub'),
+                                      style: GoogleFonts.inter(
+                                        fontSize: 12,
+                                        color: AppColors.textMuted,
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                              ),
+                              CustomThemeSwitch(
+                                value: on,
+                                onChanged: (v) => dailyReminderOn.value = v,
+                              ),
+                            ],
+                          ),
+                          if (on) ...[
+                            Padding(
+                              padding: const EdgeInsets.symmetric(vertical: 12),
+                              child: Divider(height: 1, color: AppColors.divider),
+                            ),
+                            ValueListenableBuilder<String>(
+                              valueListenable: reminderTime,
+                              builder: (context, time, _) => InkWell(
+                                borderRadius: BorderRadius.circular(12),
+                                onTap: () async {
+                                  final picked = await showTimePicker(
+                                    context: context,
+                                    initialTime:
+                                        const TimeOfDay(hour: 19, minute: 0),
+                                  );
+                                  if (picked != null) {
+                                    reminderTime.value = picked.format(context);
+                                  }
+                                },
+                                child: Padding(
+                                  padding:
+                                      const EdgeInsets.symmetric(vertical: 4),
+                                  child: Row(
+                                    children: [
+                                      Icon(
+                                        Icons.schedule_rounded,
+                                        size: 18,
+                                        color: AppColors.textMuted,
+                                      ),
+                                      const SizedBox(width: 10),
+                                      Text(
+                                        tr(context, 'reminder_time'),
+                                        style: GoogleFonts.inter(
+                                          fontSize: 13.5,
+                                          fontWeight: FontWeight.w500,
+                                          color: AppColors.textDark,
+                                        ),
+                                      ),
+                                      const Spacer(),
+                                      Container(
+                                        padding: const EdgeInsets.symmetric(
+                                          horizontal: 11,
+                                          vertical: 5,
+                                        ),
+                                        decoration: BoxDecoration(
+                                          color: AppColors.lavenderTint,
+                                          borderRadius:
+                                              BorderRadius.circular(10),
+                                        ),
+                                        child: Text(
+                                          time,
+                                          style: GoogleFonts.poppins(
+                                            fontSize: 12.5,
+                                            color: AppColors.primaryAction,
+                                            fontWeight: FontWeight.w600,
+                                          ),
+                                        ),
+                                      ),
+                                      const SizedBox(width: 4),
+                                      Icon(
+                                        Icons.chevron_right_rounded,
+                                        size: 18,
+                                        color: AppColors.textMuted,
+                                      ),
+                                    ],
+                                  ),
+                                ),
+                              ),
+                            ),
+                          ],
+                        ],
+                      ),
                     ),
-                  ),
-                ],
+                    Padding(
+                      padding: const EdgeInsets.symmetric(vertical: 14),
+                      child: Divider(height: 1, color: AppColors.divider),
+                    ),
+                    ValueListenableBuilder<bool>(
+                      valueListenable: streakAlertOn,
+                      builder: (context, on, _) => Row(
+                        children: [
+                          _SettingIcon(
+                            icon: Icons.local_fire_department_rounded,
+                            color: AppColors.lavender,
+                            bg: AppColors.lavenderTint,
+                          ),
+                          const SizedBox(width: 14),
+                          Expanded(
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Text(
+                                  tr(context, 'streak_alert'),
+                                  style: GoogleFonts.poppins(
+                                    fontSize: 14.5,
+                                    fontWeight: FontWeight.w600,
+                                    color: AppColors.textDark,
+                                  ),
+                                ),
+                                Text(
+                                  tr(context, 'streak_alert_sub'),
+                                  style: GoogleFonts.inter(
+                                    fontSize: 12,
+                                    color: AppColors.textMuted,
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                          CustomThemeSwitch(
+                            value: on,
+                            onChanged: (v) => streakAlertOn.value = v,
+                          ),
+                        ],
+                      ),
+                    ),
+                  ],
+                ),
               ),
             ),
-            const SizedBox(height: 26),
+            const SizedBox(height: 22),
+
+            // ── Study Preferences ──
+            _sectionLabel(tr(context, 'study_prefs')),
+            const SizedBox(height: 10),
+            FadeSlideIn(
+              index: 4,
+              child: LavenderCard(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    ValueListenableBuilder<int>(
+                      valueListenable: dailyGoalMinutes,
+                      builder: (context, minutes, _) => Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            tr(context, 'daily_goal'),
+                            style: GoogleFonts.poppins(
+                              fontSize: 14.5,
+                              fontWeight: FontWeight.w600,
+                              color: AppColors.textDark,
+                            ),
+                          ),
+                          const SizedBox(height: 14),
+                          Row(
+                            children: [
+                              _StepButton(
+                                icon: Icons.remove_rounded,
+                                onTap: minutes > 10
+                                    ? () =>
+                                        dailyGoalMinutes.value = minutes - 10
+                                    : null,
+                              ),
+                              Expanded(
+                                child: Column(
+                                  children: [
+                                    Text(
+                                      '$minutes',
+                                      style: GoogleFonts.poppins(
+                                        fontSize: 28,
+                                        fontWeight: FontWeight.w700,
+                                        color: AppColors.primaryAction,
+                                      ),
+                                    ),
+                                    Text(
+                                      tr(context, 'min_per_day'),
+                                      style: GoogleFonts.inter(
+                                        fontSize: 11.5,
+                                        color: AppColors.textMuted,
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                              ),
+                              _StepButton(
+                                icon: Icons.add_rounded,
+                                onTap: minutes < 180
+                                    ? () =>
+                                        dailyGoalMinutes.value = minutes + 10
+                                    : null,
+                              ),
+                            ],
+                          ),
+                        ],
+                      ),
+                    ),
+                    Padding(
+                      padding: const EdgeInsets.symmetric(vertical: 16),
+                      child: Divider(height: 1, color: AppColors.divider),
+                    ),
+                    Text(
+                      tr(context, 'buddy_tone'),
+                      style: GoogleFonts.poppins(
+                        fontSize: 14.5,
+                        fontWeight: FontWeight.w600,
+                        color: AppColors.textDark,
+                      ),
+                    ),
+                    const SizedBox(height: 12),
+                    ValueListenableBuilder<String>(
+                      valueListenable: buddyTone,
+                      builder: (context, tone, _) => _SegmentToggle(
+                        options: [
+                          ('friendly', tr(context, 'tone_friendly')),
+                          ('strict', tr(context, 'tone_strict')),
+                          ('motivational', tr(context, 'tone_motivational')),
+                        ],
+                        value: tone,
+                        onChanged: (v) => buddyTone.value = v,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+            const SizedBox(height: 22),
 
             // ── About & Help ──
-            Text(tr(context, 'about_help'), style: Theme.of(context).textTheme.labelSmall),
+            _sectionLabel(tr(context, 'about_help')),
             const SizedBox(height: 10),
-            NotebookCard(
-              holeCount: 5,
-              padding: const EdgeInsets.symmetric(vertical: 4, horizontal: 18),
-              child: Column(
-                children: [
-                  _ListRow(icon: Icons.star_outline_rounded, label: tr(context, 'rate_app'), onTap: () {}),
-                  const DashedRule(),
-                  _ListRow(icon: Icons.chat_bubble_outline_rounded, label: tr(context, 'send_feedback'), onTap: () {}),
-                  const DashedRule(),
-                  _ListRow(icon: Icons.support_agent_rounded, label: tr(context, 'contact_support'), onTap: () {}),
-                  const DashedRule(),
-                  _ListRow(icon: Icons.description_outlined, label: tr(context, 'terms_privacy'), onTap: () {}),
-                  const DashedRule(),
-                  _ListRow(
-                    icon: Icons.info_outline_rounded,
-                    label: tr(context, 'version'),
-                    trailing: '1.0.0',
-                    showChevron: false,
-                  ),
-                ],
+            FadeSlideIn(
+              index: 5,
+              child: LavenderCard(
+                padding:
+                    const EdgeInsets.symmetric(vertical: 4, horizontal: 16),
+                child: Column(
+                  children: [
+                    _ListRow(
+                      icon: Icons.star_outline_rounded,
+                      label: tr(context, 'rate_app'),
+                      onTap: () => _showToast('Thanks for loving Learn Buddy!'),
+                    ),
+                    Divider(height: 1, color: AppColors.divider),
+                    _ListRow(
+                      icon: Icons.chat_bubble_outline_rounded,
+                      label: tr(context, 'send_feedback'),
+                      onTap: () => _showToast('Feedback portal coming soon!'),
+                    ),
+                    Divider(height: 1, color: AppColors.divider),
+                    _ListRow(
+                      icon: Icons.support_agent_rounded,
+                      label: tr(context, 'contact_support'),
+                      onTap: () =>
+                          _showToast('Reach us at support@learnbuddy.ai'),
+                    ),
+                    Divider(height: 1, color: AppColors.divider),
+                    _ListRow(
+                      icon: Icons.description_outlined,
+                      label: tr(context, 'terms_privacy'),
+                      onTap: () => _showToast('Your study data stays private.'),
+                    ),
+                    Divider(height: 1, color: AppColors.divider),
+                    _ListRow(
+                      icon: Icons.info_outline_rounded,
+                      label: tr(context, 'version'),
+                      trailing: '1.0.0',
+                      showChevron: false,
+                    ),
+                  ],
+                ),
               ),
             ),
-            const SizedBox(height: 26),
+            const SizedBox(height: 22),
 
-            SizedBox(
-              width: double.infinity,
-              child: OutlinedButton.icon(
-                onPressed: _confirmLogout,
-                icon: const Icon(Icons.logout_rounded, size: 18, color: AppColors.coral),
-                label: Text(tr(context, 'logout'),
-                    style: const TextStyle(color: AppColors.coral, fontWeight: FontWeight.w700)),
-                style: OutlinedButton.styleFrom(
-                  padding: const EdgeInsets.symmetric(vertical: 14),
-                  side: const BorderSide(color: AppColors.coral),
-                  shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
+            // ── Logout Button ──
+            FadeSlideIn(
+              index: 6,
+              child: AnimatedScalePress(
+                child: SizedBox(
+                  width: double.infinity,
+                  child: OutlinedButton.icon(
+                    onPressed: _confirmLogout,
+                    icon: Icon(
+                      Icons.logout_rounded,
+                      size: 18,
+                      color: AppColors.errorText,
+                    ),
+                    label: Text(
+                      tr(context, 'logout'),
+                      style: GoogleFonts.poppins(
+                        color: AppColors.errorText,
+                        fontWeight: FontWeight.w600,
+                      ),
+                    ),
+                    style: OutlinedButton.styleFrom(
+                      backgroundColor: AppColors.paperCard,
+                      padding: const EdgeInsets.symmetric(vertical: 14),
+                      side: BorderSide(
+                        color: AppColors.errorText.withOpacity(0.32),
+                        width: 1.2,
+                      ),
+                      shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(16),
+                      ),
+                    ),
+                  ),
                 ),
               ),
             ),
           ],
         ),
+    );
+  }
+
+  Widget _sectionLabel(String text) {
+    return Padding(
+      padding: const EdgeInsets.only(left: 4),
+      child: Text(
+        text,
+        style: GoogleFonts.poppins(
+          fontSize: 13,
+          fontWeight: FontWeight.w600,
+          color: AppColors.textMuted,
+        ),
+      ),
     );
   }
 }
@@ -550,14 +886,21 @@ class _SettingIcon extends StatelessWidget {
   final IconData icon;
   final Color color;
   final Color bg;
-  const _SettingIcon({required this.icon, required this.color, required this.bg});
+  const _SettingIcon({
+    required this.icon,
+    required this.color,
+    required this.bg,
+  });
 
   @override
   Widget build(BuildContext context) {
     return Container(
-      width: 40,
-      height: 40,
-      decoration: BoxDecoration(color: bg, borderRadius: BorderRadius.circular(10)),
+      width: 42,
+      height: 42,
+      decoration: BoxDecoration(
+        color: bg,
+        borderRadius: BorderRadius.circular(13),
+      ),
       alignment: Alignment.center,
       child: Icon(icon, color: color, size: 20),
     );
@@ -571,17 +914,27 @@ class _StepButton extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return GestureDetector(
-      onTap: onTap,
-      child: Container(
-        width: 40,
-        height: 40,
-        decoration: BoxDecoration(
-          color: onTap == null ? AppColors.rule.withOpacity(0.4) : AppColors.paper,
-          shape: BoxShape.circle,
-          border: Border.all(color: AppColors.rule),
+    return AnimatedScalePress(
+      child: GestureDetector(
+        onTap: onTap,
+        child: Container(
+          width: 42,
+          height: 42,
+          decoration: BoxDecoration(
+            color: onTap == null
+                ? AppColors.rule.withOpacity(0.4)
+                : AppColors.lavenderTint,
+            shape: BoxShape.circle,
+            border: Border.all(
+              color: onTap == null ? AppColors.rule : AppColors.borderHighlight,
+            ),
+          ),
+          child: Icon(
+            icon,
+            size: 19,
+            color: onTap == null ? AppColors.textSubtle : AppColors.primaryAction,
+          ),
         ),
-        child: Icon(icon, size: 18, color: onTap == null ? AppColors.inkSoft : AppColors.ink),
       ),
     );
   }
@@ -592,15 +945,19 @@ class _SegmentToggle extends StatelessWidget {
   final String value;
   final ValueChanged<String> onChanged;
 
-  const _SegmentToggle({required this.options, required this.value, required this.onChanged});
+  const _SegmentToggle({
+    required this.options,
+    required this.value,
+    required this.onChanged,
+  });
 
   @override
   Widget build(BuildContext context) {
     return Container(
       padding: const EdgeInsets.all(4),
       decoration: BoxDecoration(
-        color: AppColors.paper,
-        borderRadius: BorderRadius.circular(12),
+        color: AppColors.lavenderSurface,
+        borderRadius: BorderRadius.circular(24),
         border: Border.all(color: AppColors.rule),
       ),
       child: Row(
@@ -610,19 +967,29 @@ class _SegmentToggle extends StatelessWidget {
             child: GestureDetector(
               onTap: () => onChanged(opt.$1),
               child: AnimatedContainer(
-                duration: const Duration(milliseconds: 180),
+                duration: const Duration(milliseconds: 200),
+                curve: Curves.easeOutCubic,
                 padding: const EdgeInsets.symmetric(vertical: 10),
                 alignment: Alignment.center,
                 decoration: BoxDecoration(
-                  color: selected ? AppColors.marigold : Colors.transparent,
-                  borderRadius: BorderRadius.circular(9),
+                  color: selected ? AppColors.primaryAction : Colors.transparent,
+                  borderRadius: BorderRadius.circular(20),
+                  boxShadow: selected
+                      ? [
+                          BoxShadow(
+                            color: AppColors.lavender.withOpacity(0.28),
+                            blurRadius: 8,
+                            offset: const Offset(0, 2),
+                          ),
+                        ]
+                      : null,
                 ),
                 child: Text(
                   opt.$2,
-                  style: TextStyle(
-                    fontWeight: FontWeight.w700,
+                  style: GoogleFonts.poppins(
+                    fontWeight: FontWeight.w600,
                     fontSize: 12.5,
-                    color: selected ? AppColors.ink : AppColors.inkSoft,
+                    color: selected ? Colors.white : AppColors.textMuted,
                   ),
                 ),
               ),
@@ -653,18 +1020,39 @@ class _ListRow extends StatelessWidget {
   Widget build(BuildContext context) {
     return InkWell(
       onTap: onTap,
+      borderRadius: BorderRadius.circular(12),
       child: Padding(
         padding: const EdgeInsets.symmetric(vertical: 14),
         child: Row(
           children: [
-            Icon(icon, size: 19, color: AppColors.inkSoft),
+            Icon(icon, size: 19, color: AppColors.primaryAction),
             const SizedBox(width: 14),
-            Expanded(child: Text(label, style: Theme.of(context).textTheme.bodyLarge)),
+            Expanded(
+              child: Text(
+                label,
+                style: GoogleFonts.inter(
+                  fontSize: 14,
+                  fontWeight: FontWeight.w500,
+                  color: AppColors.textDark,
+                ),
+              ),
+            ),
             if (trailing != null)
-              Text(trailing!, style: Theme.of(context).textTheme.bodyMedium),
+              Text(
+                trailing!,
+                style: GoogleFonts.poppins(
+                  fontSize: 12.5,
+                  fontWeight: FontWeight.w600,
+                  color: AppColors.textMuted,
+                ),
+              ),
             if (showChevron) ...[
               const SizedBox(width: 4),
-              Icon(Icons.chevron_right_rounded, size: 18, color: AppColors.inkSoft),
+              Icon(
+                Icons.chevron_right_rounded,
+                size: 18,
+                color: AppColors.textMuted,
+              ),
             ],
           ],
         ),

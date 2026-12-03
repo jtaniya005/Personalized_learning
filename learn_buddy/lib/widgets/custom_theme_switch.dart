@@ -16,28 +16,29 @@ class CustomThemeSwitch extends StatelessWidget {
     return GestureDetector(
       onTap: () => onChanged(!value),
       child: AnimatedContainer(
-        duration: const Duration(milliseconds: 200),
-        width: 48,
+        duration: const Duration(milliseconds: 220),
+        curve: Curves.easeOutCubic,
+        width: 50,
         height: 28,
         padding: const EdgeInsets.all(3),
         decoration: BoxDecoration(
-          color: value ? AppColors.marigold : AppColors.rule,
+          color: value ? AppColors.primaryAction : AppColors.dotInactive,
           borderRadius: BorderRadius.circular(20),
         ),
         child: AnimatedAlign(
-          duration: const Duration(milliseconds: 200),
+          duration: const Duration(milliseconds: 220),
           curve: Curves.easeOutCubic,
           alignment: value ? Alignment.centerRight : Alignment.centerLeft,
           child: Container(
             width: 22,
             height: 22,
             decoration: BoxDecoration(
-              color: AppColors.paper,
+              color: Colors.white,
               shape: BoxShape.circle,
               boxShadow: [
                 BoxShadow(
-                  color: AppColors.ink.withOpacity(0.15),
-                  blurRadius: 4,
+                  color: AppColors.deepLavender.withOpacity(0.22),
+                  blurRadius: 5,
                   offset: const Offset(0, 2),
                 ),
               ],

@@ -3,12 +3,12 @@ import 'package:flutter/material.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:google_fonts/google_fonts.dart';
 
+import '../state/app_settings.dart';
 import '../theme/app_theme.dart';
 import '../widgets/lavender_widgets.dart';
 import '../widgets/page_transitions.dart';
 import '../services/auth_service.dart';
 import 'onboarding_screen.dart';
-import 'auth_choice_screen.dart';
 import 'home_screen.dart';
 
 class SplashScreen extends StatefulWidget {
@@ -18,41 +18,64 @@ class SplashScreen extends StatefulWidget {
   State<SplashScreen> createState() => _SplashScreenState();
 }
 
-class _SplashScreenState extends State<SplashScreen> with SingleTickerProviderStateMixin {
-  late final AnimationController _animController;
-  late final Animation<double> _fadeAnimation;
-  late final Animation<double> _scaleAnimation;
-  bool _checkedAuth = false;
-  Widget? _destinationScreen;
+class _SplashScreenState extends State<SplashScreen>
+    with SingleTickerProviderStateMixin {
+  late final AnimationController _introController;
+  late final Animation<double> _logoScale;
+  late final Animation<double> _logoFade;
+  late final Animation<double> _wordmarkFade;
+  late final Animation<Offset> _wordmarkSlide;
+  late final Animation<double> _taglineFade;
 
   @override
   void initState() {
     super.initState();
-    _animController = AnimationController(
+
+    _introController = AnimationController(
       vsync: this,
-      duration: const Duration(milliseconds: 900),
+      duration: const Duration(milliseconds: 1100),
     );
 
-    _fadeAnimation = CurvedAnimation(
-      parent: _animController,
-      curve: Curves.easeIn,
-    );
-
-    _scaleAnimation = Tween<double>(begin: 0.88, end: 1.0).animate(
+    _logoScale = Tween<double>(begin: 0.78, end: 1.0).animate(
       CurvedAnimation(
-        parent: _animController,
-        curve: Curves.easeOutBack,
+        parent: _introController,
+        curve: const Interval(0.0, 0.68, curve: Curves.easeOutBack),
       ),
     );
 
-    _animController.forward();
-    _checkAuthState();
+    _logoFade = CurvedAnimation(
+      parent: _introController,
+      curve: const Interval(0.0, 0.50, curve: Curves.easeOut),
+    );
+
+    _wordmarkFade = CurvedAnimation(
+      parent: _introController,
+      curve: const Interval(0.36, 0.84, curve: Curves.easeOut),
+    );
+
+    _wordmarkSlide = Tween<Offset>(
+      begin: const Offset(0, 0.22),
+      end: Offset.zero,
+    ).animate(
+      CurvedAnimation(
+        parent: _introController,
+        curve: const Interval(0.36, 0.84, curve: Curves.easeOutCubic),
+      ),
+    );
+
+    _taglineFade = CurvedAnimation(
+      parent: _introController,
+      curve: const Interval(0.58, 1.0, curve: Curves.easeOut),
+    );
+
+    _introController.forward();
+    _autoAdvance();
   }
 
-  Future<void> _checkAuthState() async {
+  Future<void> _autoAdvance() async {
     await Future.wait<dynamic>([
-      AuthService.restoreSession(),
-      Future.delayed(const Duration(milliseconds: 1400)),
+      AuthService.restoreSession().catchError((_) => false),
+      Future.delayed(const Duration(milliseconds: 2200)),
     ]);
 
     if (!mounted) return;
@@ -60,175 +83,171 @@ class _SplashScreenState extends State<SplashScreen> with SingleTickerProviderSt
     final cachedUser = AuthService.currentUser;
     final firebaseUser = FirebaseAuth.instance.currentUser;
 
+    Widget nextScreen;
     if (cachedUser != null) {
       final studentClass = (cachedUser['student_class'] as num?)?.toInt() ?? 10;
       final studentName = (cachedUser['name'] ?? 'Amit').toString();
       final avatarIndex = (cachedUser['avatar_index'] as num?)?.toInt() ?? 0;
-      _destinationScreen = HomeScreen(
+      nextScreen = HomeScreen(
         studentClass: studentClass,
         studentName: studentName,
         avatarIndex: avatarIndex,
       );
-      Navigator.of(context).pushReplacement(
-        FadeSlidePageRoute(page: _destinationScreen!),
-      );
-      return;
     } else if (firebaseUser != null) {
-      _destinationScreen = HomeScreen(
+      nextScreen = HomeScreen(
         studentClass: 10,
         studentName: firebaseUser.displayName ?? 'Amit',
         avatarIndex: 0,
       );
-      Navigator.of(context).pushReplacement(
-        FadeSlidePageRoute(page: _destinationScreen!),
-      );
-      return;
+    } else {
+      nextScreen = const OnboardingScreen();
     }
 
-    setState(() {
-      _checkedAuth = true;
-    });
-  }
-
-  void _goToNext() {
-    Navigator.of(context).push(
-      FadeSlidePageRoute(page: const OnboardingScreen()),
+    Navigator.of(context).pushAndRemoveUntil(
+      FadeSlidePageRoute(page: nextScreen),
+      (route) => false,
     );
   }
 
   @override
   void dispose() {
-    _animController.dispose();
+    _introController.dispose();
     super.dispose();
   }
 
   @override
   Widget build(BuildContext context) {
+    AppThemeScope.of(context);
+
     return Scaffold(
-      backgroundColor: const Color(0xFFFFF9F5),
-      body: LavenderWaveBackground(
-        child: FadeTransition(
-          opacity: _fadeAnimation,
-          child: Column(
-            children: [
-              const SizedBox(height: 18),
-
-              // ── Top Book Logo ──
-              ScaleTransition(
-                scale: _scaleAnimation,
-                child: const BookLogoWidget(size: 64),
+      backgroundColor: AppColors.paper,
+      body: Stack(
+        children: [
+          // Soft ambient lavender radial glow behind emblem
+          Positioned.fill(
+            child: DecoratedBox(
+              decoration: BoxDecoration(
+                gradient: RadialGradient(
+                  center: const Alignment(0, -0.06),
+                  radius: 0.88,
+                  colors: [
+                    AppColors.lavenderTint.withOpacity(0.85),
+                    AppColors.lavenderSurface.withOpacity(0.40),
+                    AppColors.paper,
+                  ],
+                  stops: const [0.0, 0.50, 1.0],
+                ),
               ),
-              const SizedBox(height: 16),
+            ),
+          ),
 
-              // ── Brand Title: Learn (Deep Lavender) Buddy (Cream Peach / Coral) ──
-              RichText(
-                textAlign: TextAlign.center,
-                text: TextSpan(
-                  children: [
-                    TextSpan(
-                      text: 'Learn ',
-                      style: GoogleFonts.poppins(
-                        fontSize: 32,
-                        fontWeight: FontWeight.w700,
-                        color: const Color(0xFF483F72),
-                        letterSpacing: -0.5,
-                      ),
-                    ),
-                    TextSpan(
-                      text: 'Buddy',
-                      style: GoogleFonts.poppins(
-                        fontSize: 32,
-                        fontWeight: FontWeight.w700,
-                        color: const Color(0xFFE07A5F),
-                        letterSpacing: -0.5,
-                      ),
-                    ),
+          // Delicate top-right & bottom-left ambient lavender orbs
+          Positioned(
+            top: -80,
+            right: -60,
+            child: Container(
+              width: 220,
+              height: 220,
+              decoration: BoxDecoration(
+                shape: BoxShape.circle,
+                gradient: RadialGradient(
+                  colors: [
+                    AppColors.lavender.withOpacity(0.14),
+                    AppColors.lavender.withOpacity(0.0),
                   ],
                 ),
               ),
-              const SizedBox(height: 8),
+            ),
+          ),
+          Positioned(
+            bottom: -90,
+            left: -70,
+            child: Container(
+              width: 240,
+              height: 240,
+              decoration: BoxDecoration(
+                shape: BoxShape.circle,
+                gradient: RadialGradient(
+                  colors: [
+                    AppColors.lavenderLight.withOpacity(0.14),
+                    AppColors.lavenderLight.withOpacity(0.0),
+                  ],
+                ),
+              ),
+            ),
+          ),
 
-              // ── Subtitle ──
-              Padding(
-                padding: const EdgeInsets.symmetric(horizontal: 40),
-                child: Text(
-                  'Your AI-Powered\nPersonalized Learning\nCompanion',
-                  textAlign: TextAlign.center,
-                  style: GoogleFonts.inter(
-                    fontSize: 14,
-                    fontWeight: FontWeight.w500,
-                    color: const Color(0xFF7C728E),
-                    height: 1.35,
+          // Centered Bespoke Emblem + Clean Wordmark + Subtle Tagline (no loader)
+          Center(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                FadeTransition(
+                  opacity: _logoFade,
+                  child: ScaleTransition(
+                    scale: _logoScale,
+                    child: Container(
+                      padding: const EdgeInsets.all(14),
+                      decoration: BoxDecoration(
+                        shape: BoxShape.circle,
+                        color: AppColors.lavenderTint.withOpacity(0.45),
+                        border: Border.all(
+                          color: AppColors.borderHighlight.withOpacity(0.55),
+                          width: 1.2,
+                        ),
+                      ),
+                      child: const BookLogoWidget(size: 108),
+                    ),
                   ),
                 ),
-              ),
-
-              const Spacer(),
-
-              // ── 3D Robot Mascot Illustration ──
-              const RobotMascotWidget(size: 190),
-
-              const Spacer(),
-
-              // ── Bottom Dot Indicators + Round Purple Forward Button ──
-              Padding(
-                padding: const EdgeInsets.symmetric(horizontal: 28, vertical: 24),
-                child: Row(
-                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                  children: [
-                    // Dot indicators (Screen 1 has first dot active)
-                    Row(
-                      children: [
-                        _buildDot(isActive: true),
-                        const SizedBox(width: 6),
-                        _buildDot(isActive: false),
-                        const SizedBox(width: 6),
-                        _buildDot(isActive: false),
-                      ],
-                    ),
-
-                    // Round Deep Lavender Forward Button
-                    GestureDetector(
-                      onTap: _goToNext,
-                      child: Container(
-                        width: 54,
-                        height: 54,
-                        decoration: BoxDecoration(
-                          shape: BoxShape.circle,
-                          color: const Color(0xFF483F72),
-                          boxShadow: [
-                            BoxShadow(
-                              color: const Color(0xFF483F72).withOpacity(0.35),
-                              blurRadius: 12,
-                              offset: const Offset(0, 4),
+                const SizedBox(height: 24),
+                FadeTransition(
+                  opacity: _wordmarkFade,
+                  child: SlideTransition(
+                    position: _wordmarkSlide,
+                    child: RichText(
+                      text: TextSpan(
+                        children: [
+                          TextSpan(
+                            text: 'Learn',
+                            style: GoogleFonts.poppins(
+                              fontSize: 33,
+                              fontWeight: FontWeight.w700,
+                              color: AppColors.primaryAction,
+                              letterSpacing: -0.9,
                             ),
-                          ],
-                        ),
-                        child: const Icon(
-                          Icons.arrow_forward_rounded,
-                          color: Colors.white,
-                          size: 24,
-                        ),
+                          ),
+                          TextSpan(
+                            text: 'Buddy',
+                            style: GoogleFonts.poppins(
+                              fontSize: 33,
+                              fontWeight: FontWeight.w700,
+                              color: AppColors.lavender,
+                              letterSpacing: -0.9,
+                            ),
+                          ),
+                        ],
                       ),
                     ),
-                  ],
+                  ),
                 ),
-              ),
-            ],
+                const SizedBox(height: 8),
+                FadeTransition(
+                  opacity: _taglineFade,
+                  child: Text(
+                    'Your AI Study Companion',
+                    style: GoogleFonts.inter(
+                      fontSize: 13.5,
+                      fontWeight: FontWeight.w500,
+                      color: AppColors.textMuted,
+                      letterSpacing: 0.2,
+                    ),
+                  ),
+                ),
+              ],
+            ),
           ),
-        ),
-      ),
-    );
-  }
-
-  Widget _buildDot({required bool isActive}) {
-    return AnimatedContainer(
-      duration: const Duration(milliseconds: 200),
-      width: isActive ? 22 : 8,
-      height: 8,
-      decoration: BoxDecoration(
-        color: isActive ? const Color(0xFF483F72) : const Color(0xFFD6CEE5),
-        borderRadius: BorderRadius.circular(4),
+        ],
       ),
     );
   }

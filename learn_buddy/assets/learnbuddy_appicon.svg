@@ -1,27 +1,46 @@
-<svg viewBox="0 0 1024 1024" xmlns="http://www.w3.org/2000/svg">
+<svg viewBox="0 0 256 256" xmlns="http://www.w3.org/2000/svg">
   <defs>
-    <linearGradient id="badgeGradient" x1="0%" y1="0%" x2="100%" y2="100%">
-      <stop offset="0%" stop-color="#FF6F59"/>
-      <stop offset="100%" stop-color="#FFA531"/>
+    <linearGradient id="lbBg" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#6B54C6"/>
+      <stop offset="52%" stop-color="#5844A8"/>
+      <stop offset="100%" stop-color="#483F72"/>
+    </linearGradient>
+    <radialGradient id="lbGlow" cx="35%" cy="22%" r="70%">
+      <stop offset="0%" stop-color="#FFFFFF" stop-opacity="0.16"/>
+      <stop offset="100%" stop-color="#FFFFFF" stop-opacity="0"/>
+    </radialGradient>
+    <linearGradient id="lbPageLeft" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#F7F3FF"/>
+      <stop offset="100%" stop-color="#D8CCF8"/>
+    </linearGradient>
+    <linearGradient id="lbPageRight" x1="100%" y1="0%" x2="0%" y2="100%">
+      <stop offset="0%" stop-color="#F2ECFF"/>
+      <stop offset="100%" stop-color="#CFC0F5"/>
+    </linearGradient>
+    <linearGradient id="lbCover" x1="0%" y1="0%" x2="0%" y2="100%">
+      <stop offset="0%" stop-color="#DFD4FA" stop-opacity="0.92"/>
+      <stop offset="100%" stop-color="#B9A6EB" stop-opacity="0.95"/>
     </linearGradient>
   </defs>
 
-  <!-- App-icon background: warm notebook paper -->
-  <rect x="0" y="0" width="1024" height="1024" fill="#FBF7EF"/>
+  <!-- Sculpted squircle badge -->
+  <rect x="8" y="8" width="240" height="240" rx="62" fill="url(#lbBg)"/>
+  <rect x="8" y="8" width="240" height="240" rx="62" fill="url(#lbGlow)"/>
+  <rect x="11" y="11" width="234" height="234" rx="59" fill="none" stroke="#FFFFFF" stroke-opacity="0.16" stroke-width="2.5"/>
 
-  <!-- Soft marigold glow behind the badge -->
-  <rect x="132" y="223" width="760" height="760" rx="213" fill="#FFA531" opacity="0.35" />
+  <!-- Left outer book cover bracket -->
+  <path d="M46,97 C46,91.5 50.5,87 56,87 C59.5,87 62,89.5 62,93 L62,163 C62,171 68.5,176.5 76.5,176.5 C90,176.5 104.5,180.5 117,188.5 C100,185 81,185 62,190.5 C53,193 46,187 46,178 Z"
+        fill="url(#lbCover)"/>
 
-  <!-- Main badge — coral to marigold gradient, rounded square -->
-  <rect x="132" y="132" width="760" height="760" rx="213" fill="url(#badgeGradient)"/>
+  <!-- Right outer book cover bracket (exact mirror) -->
+  <path d="M210,97 C210,91.5 205.5,87 200,87 C196.5,87 194,89.5 194,93 L194,163 C194,171 187.5,176.5 179.5,176.5 C166,176.5 151.5,180.5 139,188.5 C156,185 175,185 194,190.5 C203,193 210,187 210,178 Z"
+        fill="url(#lbCover)"/>
 
-  <!-- Open book icon, white, centered in badge -->
-  <path d="M506,362 C444,345 364,370 315,512 C364,590 444,640 506,662 Z" fill="#FFFFFF"/>
-  <path d="M518,362 C580,345 660,370 709,512 C660,590 580,640 518,662 Z" fill="#FFFFFF"/>
+  <!-- Left inner open page -->
+  <path d="M71,71 C71,65.5 76,61.5 81.5,62.5 C99,65.5 113.5,73 123,84.5 L123,179.5 C112,169 96,164 78.5,163 C74.2,162.8 71,159.3 71,155 Z"
+        fill="url(#lbPageLeft)"/>
 
-  <!-- Spark badge — the "buddy" accent -->
-  <circle cx="812" cy="212" r="160" fill="#20262B" stroke="#FBF7EF" stroke-width="29"/>
-  <g transform="translate(766.1,167) scale(0.9)">
-    <path d="M58,6 L20,58 L46,58 L38,94 L82,42 L54,42 Z" fill="#FFA531"/>
-  </g>
+  <!-- Right inner open page (exact mirror) -->
+  <path d="M185,71 C185,65.5 180,61.5 174.5,62.5 C157,65.5 142.5,73 133,84.5 L133,179.5 C144,169 160,164 177.5,163 C181.8,162.8 185,159.3 185,155 Z"
+        fill="url(#lbPageRight)"/>
 </svg>

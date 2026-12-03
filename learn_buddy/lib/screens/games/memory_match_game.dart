@@ -283,14 +283,14 @@ class _CardBack extends StatelessWidget {
   Widget build(BuildContext context) {
     return Container(
       decoration: BoxDecoration(
-        color: AppColors.marigold.withOpacity(0.2),
-        borderRadius: BorderRadius.circular(12),
-        border: Border.all(color: AppColors.marigoldDeep.withOpacity(0.3)),
+        color: AppColors.lavenderTint,
+        borderRadius: BorderRadius.circular(14),
+        border: Border.all(color: AppColors.borderHighlight),
       ),
       alignment: Alignment.center,
-      child: const Icon(
+      child: Icon(
         Icons.help_outline_rounded,
-        color: AppColors.marigoldDeep,
+        color: AppColors.primaryAction,
       ),
     );
   }

@@ -3,8 +3,16 @@ import os
 os.environ["KMP_DUPLICATE_LIB_OK"] = "TRUE"
 os.environ["CUDA_VISIBLE_DEVICES"] = ""
 
-from pinecone import Pinecone
-from sentence_transformers import SentenceTransformer
+try:
+    from pinecone import Pinecone
+except ImportError:
+    Pinecone = None
+
+try:
+    from sentence_transformers import SentenceTransformer
+except ImportError:
+    SentenceTransformer = None
+
 from app.core.config import settings
 
 class RAGService:
@@ -26,18 +34,24 @@ class RAGService:
         self.index = None
         self.model = None
 
-        try:
-            print("RAGService: Connecting to Pinecone...")
-            self.pc = Pinecone(api_key=self.api_key)
-            self.index = self.pc.Index(self.index_name)
-        except Exception as e:
-            print(f"[warn] RAGService Pinecone init skipped/failed: {e}")
+        if Pinecone is not None:
+            try:
+                print("RAGService: Connecting to Pinecone...")
+                self.pc = Pinecone(api_key=self.api_key)
+                self.index = self.pc.Index(self.index_name)
+            except Exception as e:
+                print(f"[warn] RAGService Pinecone init skipped/failed: {e}")
+        else:
+            print("[warn] RAGService: pinecone package not installed, skipping.")
 
-        try:
-            print("RAGService: Loading local SentenceTransformer model (all-mpnet-base-v2)...")
-            self.model = SentenceTransformer('all-mpnet-base-v2')
-        except Exception as e:
-            print(f"[warn] RAGService SentenceTransformer loading skipped/failed: {e}")
+        if SentenceTransformer is not None:
+            try:
+                print("RAGService: Loading local SentenceTransformer model (all-mpnet-base-v2)...")
+                self.model = SentenceTransformer('all-mpnet-base-v2')
+            except Exception as e:
+                print(f"[warn] RAGService SentenceTransformer loading skipped/failed: {e}")
+        else:
+            print("[warn] RAGService: sentence_transformers not installed, RAG search disabled.")
 
         self._initialized = True
         print("RAGService: Ready!")

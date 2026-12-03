@@ -5,6 +5,8 @@ import 'package:file_picker/file_picker.dart';
 import 'package:image_picker/image_picker.dart';
 import 'package:dotted_border/dotted_border.dart';
 
+import '../state/app_settings.dart';
+import '../theme/app_theme.dart';
 import '../widgets/lavender_widgets.dart';
 import '../widgets/page_transitions.dart';
 import '../services/auth_service.dart';
@@ -147,20 +149,24 @@ class _StudentDetailsScreenState extends State<StudentDetailsScreen> {
   }
 
   void _finishToHome() {
-    Navigator.of(context).pushReplacement(
+    Navigator.of(context).pushAndRemoveUntil(
       FadeSlidePageRoute(
         page: HomeScreen(
           studentClass: selectedClass,
           studentName: nameController.text.trim().isNotEmpty ? nameController.text.trim() : 'Amit',
         ),
       ),
+      (route) => false,
     );
   }
 
   @override
   Widget build(BuildContext context) {
+    AppThemeScope.of(context);
+    AppLocale.of(context);
+
     return Scaffold(
-      backgroundColor: const Color(0xFFFFF9F5),
+      backgroundColor: AppColors.paper,
       body: LavenderWaveBackground(
         child: Column(
           children: [
@@ -171,7 +177,7 @@ class _StudentDetailsScreenState extends State<StudentDetailsScreen> {
                 mainAxisAlignment: MainAxisAlignment.spaceBetween,
                 children: [
                   IconButton(
-                    icon: const Icon(Icons.arrow_back_rounded, color: Color(0xFF2D2342)),
+                    icon: Icon(Icons.arrow_back_rounded, color: AppColors.textDark),
                     onPressed: () {
                       if (currentStep == OnboardingStep.planReveal) {
                         setState(() => currentStep = OnboardingStep.marksheetReview);
@@ -244,7 +250,7 @@ class _StudentDetailsScreenState extends State<StudentDetailsScreen> {
           style: GoogleFonts.poppins(
             fontSize: 22,
             fontWeight: FontWeight.w700,
-            color: const Color(0xFF2D2342),
+            color: AppColors.textDark,
           ),
         ),
         const SizedBox(height: 8),
@@ -258,7 +264,7 @@ class _StudentDetailsScreenState extends State<StudentDetailsScreen> {
             style: GoogleFonts.inter(
               fontSize: 13.5,
               fontWeight: FontWeight.w400,
-              color: const Color(0xFF7C728E),
+              color: AppColors.textMuted,
               height: 1.4,
             ),
           ),
@@ -270,7 +276,7 @@ class _StudentDetailsScreenState extends State<StudentDetailsScreen> {
           onTap: () => _pickFile(false, true), // choose file / pdf
           child: DottedBorder(
             options: RoundedRectDottedBorderOptions(
-              color: const Color(0xFF7B62B1).withOpacity(0.6),
+              color: AppColors.lavender.withOpacity(0.6),
               strokeWidth: 1.8,
               dashPattern: const [8, 5],
               radius: const Radius.circular(20),
@@ -279,7 +285,7 @@ class _StudentDetailsScreenState extends State<StudentDetailsScreen> {
               width: double.infinity,
               padding: const EdgeInsets.symmetric(vertical: 42, horizontal: 20),
               decoration: BoxDecoration(
-                color: const Color(0xFFF9E9DE).withOpacity(0.4),
+                color: AppColors.lavenderSurface.withOpacity(0.7),
                 borderRadius: BorderRadius.circular(20),
               ),
               child: Column(
@@ -289,13 +295,13 @@ class _StudentDetailsScreenState extends State<StudentDetailsScreen> {
                     width: 58,
                     height: 58,
                     decoration: BoxDecoration(
-                      color: const Color(0xFF7B62B1).withOpacity(0.15),
+                      color: AppColors.lavender.withOpacity(0.15),
                       shape: BoxShape.circle,
                     ),
-                    child: const Center(
+                    child: Center(
                       child: Icon(
                         Icons.file_upload_outlined,
-                        color: Color(0xFF483F72),
+                        color: AppColors.primaryAction,
                         size: 32,
                       ),
                     ),
@@ -307,7 +313,7 @@ class _StudentDetailsScreenState extends State<StudentDetailsScreen> {
                     style: GoogleFonts.poppins(
                       fontSize: 16,
                       fontWeight: FontWeight.w700,
-                      color: const Color(0xFF483F72),
+                      color: AppColors.primaryAction,
                     ),
                   ),
                   const SizedBox(height: 4),
@@ -316,7 +322,7 @@ class _StudentDetailsScreenState extends State<StudentDetailsScreen> {
                     style: GoogleFonts.inter(
                       fontSize: 12.5,
                       fontWeight: FontWeight.w500,
-                      color: const Color(0xFF7C728E),
+                      color: AppColors.textMuted,
                     ),
                   ),
                 ],
@@ -353,7 +359,7 @@ class _StudentDetailsScreenState extends State<StudentDetailsScreen> {
         Row(
           mainAxisAlignment: MainAxisAlignment.center,
           children: [
-            const Icon(Icons.lock_outline_rounded, size: 16, color: Color(0xFF7C728E)),
+            Icon(Icons.lock_outline_rounded, size: 16, color: AppColors.textMuted),
             const SizedBox(width: 6),
             Flexible(
               child: Text(
@@ -361,7 +367,7 @@ class _StudentDetailsScreenState extends State<StudentDetailsScreen> {
                 textAlign: TextAlign.center,
                 style: GoogleFonts.inter(
                   fontSize: 12,
-                  color: const Color(0xFF7C728E),
+                  color: AppColors.textMuted,
                   height: 1.35,
                 ),
               ),
@@ -381,7 +387,7 @@ class _StudentDetailsScreenState extends State<StudentDetailsScreen> {
             style: GoogleFonts.poppins(
               fontSize: 13,
               fontWeight: FontWeight.w600,
-              color: const Color(0xFF483F72),
+              color: AppColors.primaryAction,
             ),
           ),
         ),
@@ -398,23 +404,23 @@ class _StudentDetailsScreenState extends State<StudentDetailsScreen> {
       height: 48,
       child: OutlinedButton(
         style: OutlinedButton.styleFrom(
-          backgroundColor: Colors.white,
-          side: const BorderSide(color: Color(0xFF7B62B1), width: 1.2),
-          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(24)),
+          backgroundColor: AppColors.paperCard,
+          side: BorderSide(color: AppColors.borderHighlight, width: 1.2),
+          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
           padding: const EdgeInsets.symmetric(horizontal: 14),
         ),
         onPressed: onTap,
         child: Row(
           mainAxisAlignment: MainAxisAlignment.center,
           children: [
-            Icon(icon, size: 18, color: const Color(0xFF483F72)),
+            Icon(icon, size: 18, color: AppColors.primaryAction),
             const SizedBox(width: 8),
             Text(
               label,
               style: GoogleFonts.poppins(
                 fontSize: 13.5,
                 fontWeight: FontWeight.w600,
-                color: const Color(0xFF483F72),
+                color: AppColors.primaryAction,
               ),
             ),
           ],
@@ -439,7 +445,7 @@ class _StudentDetailsScreenState extends State<StudentDetailsScreen> {
           style: GoogleFonts.poppins(
             fontSize: 22,
             fontWeight: FontWeight.w700,
-            color: const Color(0xFF2D2342),
+            color: AppColors.textDark,
           ),
         ),
         const SizedBox(height: 4),
@@ -450,7 +456,7 @@ class _StudentDetailsScreenState extends State<StudentDetailsScreen> {
           style: GoogleFonts.inter(
             fontSize: 13.5,
             fontWeight: FontWeight.w400,
-            color: const Color(0xFF7C728E),
+            color: AppColors.textMuted,
           ),
         ),
         const SizedBox(height: 22),
@@ -458,12 +464,12 @@ class _StudentDetailsScreenState extends State<StudentDetailsScreen> {
         // ── Results Table ──
         Container(
           decoration: BoxDecoration(
-            color: Colors.white,
+            color: AppColors.paperCard,
             borderRadius: BorderRadius.circular(18),
-            border: Border.all(color: const Color(0xFFF1EAE2), width: 1.2),
+            border: Border.all(color: AppColors.rule, width: 1.2),
             boxShadow: [
               BoxShadow(
-                color: const Color(0xFF483F72).withOpacity(0.04),
+                color: AppColors.deepLavender.withOpacity(0.04),
                 blurRadius: 10,
                 offset: const Offset(0, 3),
               ),
@@ -483,7 +489,7 @@ class _StudentDetailsScreenState extends State<StudentDetailsScreen> {
                         style: GoogleFonts.poppins(
                           fontSize: 12,
                           fontWeight: FontWeight.w600,
-                          color: const Color(0xFF7C728E),
+                          color: AppColors.textMuted,
                         ),
                       ),
                     ),
@@ -495,7 +501,7 @@ class _StudentDetailsScreenState extends State<StudentDetailsScreen> {
                         style: GoogleFonts.poppins(
                           fontSize: 12,
                           fontWeight: FontWeight.w600,
-                          color: const Color(0xFF7C728E),
+                          color: AppColors.textMuted,
                         ),
                       ),
                     ),
@@ -507,14 +513,14 @@ class _StudentDetailsScreenState extends State<StudentDetailsScreen> {
                         style: GoogleFonts.poppins(
                           fontSize: 12,
                           fontWeight: FontWeight.w600,
-                          color: const Color(0xFF7C728E),
+                          color: AppColors.textMuted,
                         ),
                       ),
                     ),
                   ],
                 ),
               ),
-              const Divider(height: 1, color: Color(0xFFF1EAE2)),
+              Divider(height: 1, color: AppColors.rule),
 
               // Subject Rows
               ...extractedMarks.map((m) {
@@ -527,14 +533,14 @@ class _StudentDetailsScreenState extends State<StudentDetailsScreen> {
                         flex: 4,
                         child: Row(
                           children: [
-                            Icon(m['icon'] as IconData, size: 18, color: const Color(0xFF7B62B1)),
+                            Icon(m['icon'] as IconData, size: 18, color: AppColors.lavender),
                             const SizedBox(width: 8),
                             Text(
                               m['subject'] as String,
                               style: GoogleFonts.poppins(
                                 fontSize: 13.5,
                                 fontWeight: FontWeight.w600,
-                                color: const Color(0xFF2D2342),
+                                color: AppColors.textDark,
                               ),
                             ),
                           ],
@@ -549,7 +555,7 @@ class _StudentDetailsScreenState extends State<StudentDetailsScreen> {
                           style: GoogleFonts.inter(
                             fontSize: 13,
                             fontWeight: FontWeight.w500,
-                            color: const Color(0xFF2D2342),
+                            color: AppColors.textDark,
                           ),
                         ),
                       ),
@@ -562,7 +568,7 @@ class _StudentDetailsScreenState extends State<StudentDetailsScreen> {
                           style: GoogleFonts.inter(
                             fontSize: 13,
                             fontWeight: FontWeight.w600,
-                            color: const Color(0xFF483F72),
+                            color: AppColors.primaryAction,
                           ),
                         ),
                       ),
@@ -579,9 +585,16 @@ class _StudentDetailsScreenState extends State<StudentDetailsScreen> {
         Container(
           padding: const EdgeInsets.all(16),
           decoration: BoxDecoration(
-            color: const Color(0xFFFFF9F5),
-            borderRadius: BorderRadius.circular(16),
-            border: Border.all(color: const Color(0xFFF0C38E), width: 1.2),
+            color: AppColors.paperCard,
+            borderRadius: BorderRadius.circular(18),
+            border: Border.all(color: AppColors.rule, width: 1.2),
+            boxShadow: [
+              BoxShadow(
+                color: AppColors.deepLavender.withOpacity(0.04),
+                blurRadius: 10,
+                offset: const Offset(0, 3),
+              ),
+            ],
           ),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
@@ -595,7 +608,7 @@ class _StudentDetailsScreenState extends State<StudentDetailsScreen> {
                     style: GoogleFonts.poppins(
                       fontSize: 13.5,
                       fontWeight: FontWeight.w700,
-                      color: const Color(0xFF2D2342),
+                      color: AppColors.textDark,
                     ),
                   ),
                 ],
@@ -607,19 +620,19 @@ class _StudentDetailsScreenState extends State<StudentDetailsScreen> {
                   Container(
                     padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
                     decoration: BoxDecoration(
-                      color: const Color(0xFFE8F5E9),
+                      color: AppColors.successBg,
                       borderRadius: BorderRadius.circular(20),
                     ),
                     child: Row(
                       children: [
-                        const Icon(Icons.check_circle_rounded, color: Color(0xFF2E7D32), size: 14),
+                        Icon(Icons.check_circle_rounded, color: AppColors.successText, size: 14),
                         const SizedBox(width: 6),
                         Text(
                           'Strengths: Maths',
                           style: GoogleFonts.poppins(
                             fontSize: 11.5,
                             fontWeight: FontWeight.w600,
-                            color: const Color(0xFF2E7D32),
+                            color: AppColors.successText,
                           ),
                         ),
                       ],
@@ -631,19 +644,19 @@ class _StudentDetailsScreenState extends State<StudentDetailsScreen> {
                   Container(
                     padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
                     decoration: BoxDecoration(
-                      color: const Color(0xFFFFEBEE),
+                      color: AppColors.errorBg,
                       borderRadius: BorderRadius.circular(20),
                     ),
                     child: Row(
                       children: [
-                        const Icon(Icons.track_changes_rounded, color: Color(0xFFC62828), size: 14),
+                        Icon(Icons.track_changes_rounded, color: AppColors.errorText, size: 14),
                         const SizedBox(width: 6),
                         Text(
                           'Focus: Chemistry',
                           style: GoogleFonts.poppins(
                             fontSize: 11.5,
                             fontWeight: FontWeight.w600,
-                            color: const Color(0xFFC62828),
+                            color: AppColors.errorText,
                           ),
                         ),
                       ],
@@ -682,12 +695,12 @@ class _StudentDetailsScreenState extends State<StudentDetailsScreen> {
             Container(
               padding: const EdgeInsets.all(8),
               decoration: BoxDecoration(
-                color: const Color(0xFFEDE7F6),
+                color: AppColors.lavenderTint,
                 borderRadius: BorderRadius.circular(12),
               ),
-              child: const Icon(
+              child: Icon(
                 Icons.track_changes_rounded,
-                color: Color(0xFF483F72),
+                color: AppColors.primaryAction,
                 size: 22,
               ),
             ),
@@ -698,7 +711,7 @@ class _StudentDetailsScreenState extends State<StudentDetailsScreen> {
                 style: GoogleFonts.poppins(
                   fontSize: 19,
                   fontWeight: FontWeight.w700,
-                  color: const Color(0xFF2D2342),
+                  color: AppColors.textDark,
                   height: 1.25,
                 ),
               ),
@@ -712,7 +725,7 @@ class _StudentDetailsScreenState extends State<StudentDetailsScreen> {
           style: GoogleFonts.inter(
             fontSize: 13,
             fontWeight: FontWeight.w400,
-            color: const Color(0xFF7C728E),
+            color: AppColors.textMuted,
             height: 1.4,
           ),
         ),
@@ -785,15 +798,15 @@ class _StudentDetailsScreenState extends State<StudentDetailsScreen> {
                 height: 16,
                 decoration: BoxDecoration(
                   shape: BoxShape.circle,
-                  color: const Color(0xFF483F72),
-                  border: Border.all(color: const Color(0xFFEDE7F6), width: 3),
+                  color: AppColors.primaryAction,
+                  border: Border.all(color: AppColors.lavenderTint, width: 3),
                 ),
               ),
               if (!isLast)
                 Expanded(
                   child: Container(
                     width: 2.5,
-                    color: const Color(0xFFD6CBE8),
+                    color: AppColors.borderHighlight,
                   ),
                 ),
             ],
@@ -814,7 +827,7 @@ class _StudentDetailsScreenState extends State<StudentDetailsScreen> {
                         style: GoogleFonts.poppins(
                           fontSize: 14.5,
                           fontWeight: FontWeight.w700,
-                          color: const Color(0xFF2D2342),
+                          color: AppColors.textDark,
                         ),
                       ),
                       const SizedBox(width: 6),
@@ -823,7 +836,7 @@ class _StudentDetailsScreenState extends State<StudentDetailsScreen> {
                         style: GoogleFonts.inter(
                           fontSize: 12,
                           fontWeight: FontWeight.w500,
-                          color: const Color(0xFF7C728E),
+                          color: AppColors.textMuted,
                         ),
                       ),
                     ],
@@ -834,12 +847,12 @@ class _StudentDetailsScreenState extends State<StudentDetailsScreen> {
                     width: double.infinity,
                     padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
                     decoration: BoxDecoration(
-                      color: Colors.white,
+                      color: AppColors.paperCard,
                       borderRadius: BorderRadius.circular(14),
-                      border: Border.all(color: const Color(0xFFF1EAE2), width: 1),
+                      border: Border.all(color: AppColors.rule, width: 1),
                       boxShadow: [
                         BoxShadow(
-                          color: const Color(0xFF483F72).withOpacity(0.03),
+                          color: AppColors.deepLavender.withOpacity(0.03),
                           blurRadius: 8,
                           offset: const Offset(0, 2),
                         ),
@@ -856,7 +869,7 @@ class _StudentDetailsScreenState extends State<StudentDetailsScreen> {
                                 width: 5,
                                 height: 5,
                                 decoration: const BoxDecoration(
-                                  color: Color(0xFF7B62B1),
+                                  color: AppColors.lavender,
                                   shape: BoxShape.circle,
                                 ),
                               ),
@@ -866,7 +879,7 @@ class _StudentDetailsScreenState extends State<StudentDetailsScreen> {
                                 style: GoogleFonts.inter(
                                   fontSize: 13,
                                   fontWeight: FontWeight.w500,
-                                  color: const Color(0xFF2D2342),
+                                  color: AppColors.textDark,
                                 ),
                               ),
                             ],

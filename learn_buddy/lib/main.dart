@@ -27,8 +27,7 @@ class LearnBuddyApp extends StatelessWidget {
   Widget build(BuildContext context) {
     // Rebuilding MaterialApp with a fresh theme on dark-mode toggle is
     // the standard Flutter pattern — it does NOT reset the Navigator,
-    // and it correctly cascades to every screen already on the stack
-    // because they all read Theme.of(context) for text styling.
+    // and it correctly cascades to every screen already on the stack.
     return AnimatedBuilder(
       animation: isDarkNotifier,
       builder: (context, _) {
@@ -37,13 +36,69 @@ class LearnBuddyApp extends StatelessWidget {
           debugShowCheckedModeBanner: false,
           theme: AppTheme.theme,
           home: const SplashScreen(),
-          // AppLocale sits above the Navigator so it survives every
-          // push/pop — toggling language updates all live screens
-          // instantly, the same way Theme does for dark mode.
-          builder: (context, child) => AppLocale(
-            notifier: languageNotifier,
-            child: child!,
-          ),
+          // AppLocale sits above the Navigator so it survives every push/pop.
+          // On wide desktop/web browsers (> 540px), frame the app cleanly at
+          // mobile proportions so buttons and cards never stretch edge-to-edge.
+          builder: (context, child) {
+            final app = AppThemeScope(
+              notifier: isDarkNotifier,
+              child: AppLocale(
+                notifier: languageNotifier,
+                child: child!,
+              ),
+            );
+            return LayoutBuilder(
+              builder: (context, constraints) {
+                if (constraints.maxWidth <= 540) return app;
+                final isDark = isDarkNotifier.value;
+                final frameHeight =
+                    (constraints.maxHeight - 32).clamp(640.0, 880.0);
+                final baseMedia = MediaQuery.of(context);
+                return Container(
+                  decoration: BoxDecoration(
+                    gradient: LinearGradient(
+                      begin: Alignment.topLeft,
+                      end: Alignment.bottomRight,
+                      colors: isDark
+                          ? const [Color(0xFF0C0915), Color(0xFF1A142D)]
+                          : const [Color(0xFFF3ECF9), Color(0xFFFAECE1)],
+                    ),
+                  ),
+                  child: Center(
+                    child: Container(
+                      width: 430,
+                      height: frameHeight,
+                      decoration: BoxDecoration(
+                        borderRadius: BorderRadius.circular(32),
+                        border: Border.all(
+                          color: AppColors.borderHighlight.withOpacity(0.65),
+                          width: 1.5,
+                        ),
+                        boxShadow: [
+                          BoxShadow(
+                            color: AppColors.deepLavender.withOpacity(
+                              isDark ? 0.45 : 0.16,
+                            ),
+                            blurRadius: 38,
+                            offset: const Offset(0, 14),
+                          ),
+                        ],
+                      ),
+                      child: ClipRRect(
+                        borderRadius: BorderRadius.circular(30),
+                        child: MediaQuery(
+                          data: baseMedia.copyWith(
+                            size: Size(430, frameHeight),
+                          ),
+                          child: app,
+                        ),
+                      ),
+                    ),
+                  ),
+                );
+              },
+            );
+          },
         );
       },
     );

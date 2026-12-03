@@ -58,15 +58,15 @@ class AvatarOption {
 
 /// Picked at registration, shown across Home and Settings — icon-based,
 /// not emoji, so they render identically across every device/OS.
-final List<AvatarOption> avatarOptions = [
-  AvatarOption(Icons.rocket_launch_rounded, [AppColors.marigold, AppColors.coral]),
-  AvatarOption(Icons.emoji_events_rounded, [AppColors.coral, AppColors.marigoldDeep]),
-  AvatarOption(Icons.auto_awesome_rounded, [AppColors.ink, AppColors.skyInk]),
-  AvatarOption(Icons.psychology_rounded, [AppColors.teal, AppColors.skyInk]),
-  AvatarOption(Icons.bolt_rounded, [AppColors.marigold, AppColors.teal]),
-  AvatarOption(Icons.explore_rounded, [AppColors.coral, AppColors.grape]),
-  AvatarOption(Icons.favorite_rounded, [AppColors.sage, AppColors.teal]),
-  AvatarOption(Icons.school_rounded, [AppColors.grape, AppColors.coral]),
+const List<AvatarOption> avatarOptions = [
+  AvatarOption(Icons.rocket_launch_rounded, [AppColors.deepLavender, AppColors.lavender]),
+  AvatarOption(Icons.emoji_events_rounded, [AppColors.lavender, AppColors.lavenderLight]),
+  AvatarOption(Icons.auto_awesome_rounded, [AppColors.deepLavender, AppColors.teal]),
+  AvatarOption(Icons.psychology_rounded, [AppColors.teal, AppColors.lavender]),
+  AvatarOption(Icons.bolt_rounded, [AppColors.lavender, AppColors.deepLavender]),
+  AvatarOption(Icons.explore_rounded, [AppColors.grape, AppColors.lavenderLight]),
+  AvatarOption(Icons.favorite_rounded, [AppColors.deepLavender, AppColors.lavender]),
+  AvatarOption(Icons.school_rounded, [AppColors.teal, AppColors.lavenderLight]),
 ];
 
 /// Mock weekly study activity — swap for real per-student data.

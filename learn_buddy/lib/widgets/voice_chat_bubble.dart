@@ -218,20 +218,20 @@ class VoiceChatBubble extends StatelessWidget {
                               vertical: 2,
                             ),
                             decoration: BoxDecoration(
-                              color: VoiceAppColors.primaryIndigo.withOpacity(0.2),
+                              color: VoiceAppColors.primaryAction.withOpacity(0.14),
                               borderRadius: BorderRadius.circular(10),
                               border: Border.all(
-                                color: VoiceAppColors.primaryIndigo.withOpacity(0.4),
+                                color: VoiceAppColors.primaryAction.withOpacity(0.32),
                               ),
                             ),
                             child: Text(
                               message.ttsProvider == 'orpheus'
                                   ? 'Orpheus Server Voice'
                                   : 'AI Assistant',
-                              style: const TextStyle(
+                              style: TextStyle(
                                 fontSize: 10,
                                 fontWeight: FontWeight.w600,
-                                color: VoiceAppColors.accentNeon,
+                                color: VoiceAppColors.primaryAction,
                               ),
                             ),
                           ),
@@ -274,7 +274,7 @@ class VoiceChatBubble extends StatelessWidget {
                       const SizedBox(height: 6),
                       SelectableText(
                         message.text,
-                        style: const TextStyle(
+                        style: TextStyle(
                           color: VoiceAppColors.textPrimary,
                           fontSize: 14.5,
                           height: 1.45,

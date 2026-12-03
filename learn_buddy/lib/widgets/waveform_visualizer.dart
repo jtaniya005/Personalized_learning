@@ -83,7 +83,9 @@ class _WaveformVisualizerState extends State<WaveformVisualizer>
                   width: 3.5,
                   height: barHeight,
                   decoration: BoxDecoration(
-                    gradient: widget.gradient ?? VoiceAppColors.purpleCyanGradient,
+                    gradient: widget.color == null
+                        ? (widget.gradient ?? VoiceAppColors.purpleCyanGradient)
+                        : null,
                     color: widget.color,
                     borderRadius: BorderRadius.circular(4),
                     boxShadow: widget.isPlaying

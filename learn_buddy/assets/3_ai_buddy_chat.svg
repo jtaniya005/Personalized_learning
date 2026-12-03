@@ -1,40 +1,60 @@
 <svg viewBox="0 0 480 480" xmlns="http://www.w3.org/2000/svg">
   <defs>
-    <filter id="blur3" x="-50%" y="-50%" width="200%" height="200%">
-      <feGaussianBlur stdDeviation="30"/>
-    </filter>
-    <linearGradient id="buddyFace" x1="0" y1="0" x2="1" y2="1">
-      <stop offset="0%" stop-color="#FF8A72"/>
-      <stop offset="100%" stop-color="#FFA531"/>
+    <radialGradient id="softGlow3" cx="50%" cy="50%" r="50%">
+      <stop offset="0%" stop-color="#7B62B1" stop-opacity="0.24"/>
+      <stop offset="60%" stop-color="#F5A89A" stop-opacity="0.14"/>
+      <stop offset="100%" stop-color="#FFF9F5" stop-opacity="0"/>
+    </radialGradient>
+    <linearGradient id="buddyGrad" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#7B62B1"/>
+      <stop offset="100%" stop-color="#483F72"/>
+    </linearGradient>
+    <linearGradient id="replyGrad" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#483F72"/>
+      <stop offset="100%" stop-color="#7B62B1"/>
+    </linearGradient>
+    <linearGradient id="peachBadge" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#F5D3A8"/>
+      <stop offset="100%" stop-color="#F0C38E"/>
     </linearGradient>
   </defs>
 
-  <circle cx="240" cy="240" r="150" fill="#FF6F59" opacity="0.28" filter="url(#blur3)"/>
+  <circle cx="240" cy="240" r="195" fill="url(#softGlow3)"/>
 
   <!-- sparkles -->
-  <circle cx="380" cy="330" r="5" fill="#4C9C90" opacity="0.7"/>
-  <path d="M96,340 l4,11 l11,4 l-11,4 l-4,11 l-4,-11 l-11,-4 l11,-4 Z" fill="#FFA531" opacity="0.7"/>
+  <circle cx="384" cy="148" r="6" fill="#F0C38E" opacity="0.9"/>
+  <circle cx="98" cy="348" r="5" fill="#F5A89A" opacity="0.8"/>
+  <path d="M372,226 l4,11 l11,4 l-11,4 l-4,11 l-4,-11 l-11,-4 l11,-4 Z" fill="#7B62B1" opacity="0.75"/>
+  <path d="M108,118 l3.5,9 l9,3.5 l-9,3.5 l-3.5,9 l-3.5,-9 l-9,-3.5 l9,-3.5 Z" fill="#E07A5F" opacity="0.75"/>
 
-  <!-- buddy speech bubble (left) -->
+  <!-- AI Buddy speech bubble (left) -->
   <g>
-    <path d="M70,150 h180 a24,24 0 0 1 24,24 v90 a24,24 0 0 1 -24,24 h-120 l-30,30 v-30 h-30 a24,24 0 0 1 -24,-24 v-90 a24,24 0 0 1 24,-24 Z"
-          fill="#FFF3DE" stroke="#FFA531" stroke-width="3"/>
-    <!-- buddy face inside -->
-    <circle cx="160" cy="222" r="34" fill="url(#buddyFace)"/>
-    <circle cx="148" cy="216" r="5" fill="#20262B"/>
-    <circle cx="172" cy="216" r="5" fill="#20262B"/>
-    <path d="M146,232 C152,240 168,240 174,232" stroke="#20262B" stroke-width="4" fill="none" stroke-linecap="round"/>
-    <!-- little antenna spark to signal "AI" -->
-    <circle cx="160" cy="180" r="5" fill="#FBF7EF" stroke="#FFA531" stroke-width="2"/>
-    <path d="M160,185 L160,192" stroke="#FFA531" stroke-width="3"/>
+    <path d="M74,136 h196 a26,26 0 0 1 26,26 v96 a26,26 0 0 1 -26,26 h-132 l-32,32 v-32 h-32 a26,26 0 0 1 -26,-26 v-96 a26,26 0 0 1 26,-26 Z"
+          fill="#FFF9F5" stroke="#D6CBE8" stroke-width="3.5"/>
+    <!-- buddy avatar circle -->
+    <circle cx="144" cy="212" r="38" fill="url(#buddyGrad)"/>
+    <!-- cute headphones -->
+    <rect x="98" y="198" width="12" height="28" rx="6" fill="url(#peachBadge)"/>
+    <rect x="178" y="198" width="12" height="28" rx="6" fill="url(#peachBadge)"/>
+    <!-- glowing smiling face -->
+    <circle cx="132" cy="208" r="4.5" fill="#F0C38E"/>
+    <circle cx="156" cy="208" r="4.5" fill="#F0C38E"/>
+    <path d="M132,222 C138,229 150,229 156,222" stroke="#FFF9F5" stroke-width="3.5" fill="none" stroke-linecap="round"/>
+    <!-- little AI antenna -->
+    <circle cx="144" cy="164" r="6" fill="#F0C38E"/>
+    <path d="M144,170 L144,176" stroke="#7B62B1" stroke-width="3"/>
+    <!-- message lines next to avatar -->
+    <path d="M202,194 h62" stroke="#483F72" stroke-width="6.5" stroke-linecap="round" opacity="0.75"/>
+    <path d="M202,214 h48" stroke="#9E8BC7" stroke-width="6" stroke-linecap="round" opacity="0.7"/>
+    <path d="M202,234 h36" stroke="#F0C38E" stroke-width="6" stroke-linecap="round"/>
   </g>
 
-  <!-- student's reply bubble (right, lower) -->
+  <!-- student reply bubble (right, lower) -->
   <g>
-    <path d="M230,280 h160 a20,20 0 0 1 20,20 v70 a20,20 0 0 1 -20,20 h-110 l-26,26 v-26 h-24 a20,20 0 0 1 -20,-20 v-70 a20,20 0 0 1 20,-20 Z"
-          fill="#FF6F59"/>
-    <path d="M262,318 h96" stroke="#FBF7EF" stroke-width="6" stroke-linecap="round" opacity="0.9"/>
-    <path d="M262,338 h64" stroke="#FBF7EF" stroke-width="6" stroke-linecap="round" opacity="0.9"/>
-    <path d="M262,358 h80" stroke="#FBF7EF" stroke-width="6" stroke-linecap="round" opacity="0.9"/>
+    <path d="M222,286 h168 a22,22 0 0 1 22,22 v68 a22,22 0 0 1 -22,22 h-114 l-28,28 v-28 h-26 a22,22 0 0 1 -22,-22 v-68 a22,22 0 0 1 22,-22 Z"
+          fill="url(#replyGrad)"/>
+    <path d="M254,324 h106" stroke="#FFF9F5" stroke-width="6.5" stroke-linecap="round" opacity="0.95"/>
+    <path d="M254,346 h74" stroke="#F0C38E" stroke-width="6.5" stroke-linecap="round"/>
+    <path d="M254,368 h88" stroke="#EDE7F6" stroke-width="6" stroke-linecap="round" opacity="0.8"/>
   </g>
 </svg>

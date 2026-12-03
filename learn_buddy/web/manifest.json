@@ -1,11 +1,11 @@
 {
-    "name": "learn_buddy_app",
-    "short_name": "learn_buddy_app",
+    "name": "LearnBuddy",
+    "short_name": "LearnBuddy",
     "start_url": ".",
     "display": "standalone",
-    "background_color": "#0175C2",
-    "theme_color": "#0175C2",
-    "description": "A new Flutter project.",
+    "background_color": "#FFF9F5",
+    "theme_color": "#5844A8",
+    "description": "LearnBuddy — Your personalized AI learning companion for Class 10 & 12 students.",
     "orientation": "portrait-primary",
     "prefer_related_applications": false,
     "icons": [

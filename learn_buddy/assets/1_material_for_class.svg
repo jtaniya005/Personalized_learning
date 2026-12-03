@@ -1,59 +1,64 @@
 <svg viewBox="0 0 480 480" xmlns="http://www.w3.org/2000/svg">
   <defs>
-    <filter id="blur1" x="-50%" y="-50%" width="200%" height="200%">
-      <feGaussianBlur stdDeviation="30"/>
-    </filter>
-    <linearGradient id="bookRed" x1="0" y1="0" x2="1" y2="1">
-      <stop offset="0%" stop-color="#FF8A72"/>
-      <stop offset="100%" stop-color="#FF6F59"/>
+    <radialGradient id="softGlow1" cx="50%" cy="50%" r="50%">
+      <stop offset="0%" stop-color="#7B62B1" stop-opacity="0.22"/>
+      <stop offset="60%" stop-color="#F0C38E" stop-opacity="0.12"/>
+      <stop offset="100%" stop-color="#FFF9F5" stop-opacity="0"/>
+    </radialGradient>
+    <linearGradient id="bookDeep" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#5B4D8C"/>
+      <stop offset="100%" stop-color="#483F72"/>
     </linearGradient>
-    <linearGradient id="bookGold" x1="0" y1="0" x2="1" y2="1">
-      <stop offset="0%" stop-color="#FFBC5C"/>
-      <stop offset="100%" stop-color="#FFA531"/>
+    <linearGradient id="bookLavender" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#9E8BC7"/>
+      <stop offset="100%" stop-color="#7B62B1"/>
     </linearGradient>
-    <linearGradient id="bookTeal" x1="0" y1="0" x2="1" y2="1">
-      <stop offset="0%" stop-color="#5FB3A6"/>
-      <stop offset="100%" stop-color="#3F8C82"/>
+    <linearGradient id="bookPeach" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#F5D3A8"/>
+      <stop offset="100%" stop-color="#F0C38E"/>
     </linearGradient>
   </defs>
 
-  <!-- soft glow -->
-  <circle cx="240" cy="230" r="150" fill="#FFA531" opacity="0.22" filter="url(#blur1)"/>
+  <circle cx="240" cy="235" r="195" fill="url(#softGlow1)"/>
 
   <!-- floating sparkles -->
-  <circle cx="108" cy="120" r="6" fill="#FFA531" opacity="0.6"/>
-  <circle cx="372" cy="150" r="4" fill="#FF6F59" opacity="0.6"/>
-  <path d="M362,300 l5,13 l13,5 l-13,5 l-5,13 l-5,-13 l-13,-5 l13,-5 Z" fill="#4C9C90" opacity="0.7"/>
+  <circle cx="104" cy="126" r="7" fill="#F0C38E" opacity="0.85"/>
+  <circle cx="378" cy="148" r="5" fill="#F5A89A" opacity="0.8"/>
+  <path d="M366,298 l5,13 l13,5 l-13,5 l-5,13 l-5,-13 l-13,-5 l13,-5 Z" fill="#7B62B1" opacity="0.75"/>
+  <path d="M112,216 l3.5,9 l9,3.5 l-9,3.5 l-3.5,9 l-3.5,-9 l-9,-3.5 l9,-3.5 Z" fill="#E07A5F" opacity="0.7"/>
 
-  <!-- desk / surface shadow -->
-  <ellipse cx="240" cy="372" rx="150" ry="18" fill="#20262B" opacity="0.08"/>
+  <!-- desk shadow -->
+  <ellipse cx="240" cy="376" rx="154" ry="18" fill="#483F72" opacity="0.10"/>
 
-  <!-- small potted plant -->
-  <g transform="translate(340,270)">
-    <path d="M0,60 C-4,40 -18,34 -14,14 C-6,26 6,26 14,14 C18,34 4,40 0,60 Z" fill="#4C9C90"/>
-    <rect x="-22" y="58" width="44" height="34" rx="10" fill="#FF6F59"/>
+  <!-- decorative plant accent -->
+  <g transform="translate(346,272)">
+    <path d="M0,60 C-4,40 -18,34 -14,14 C-6,26 6,26 14,14 C18,34 4,40 0,60 Z" fill="#7B62B1"/>
+    <rect x="-22" y="58" width="44" height="34" rx="11" fill="#F5A89A"/>
+    <rect x="-24" y="54" width="48" height="8" rx="4" fill="#E07A5F"/>
   </g>
 
-  <!-- book stack, fanned -->
+  <!-- fanned book stack -->
   <g>
-    <!-- bottom book: teal -->
-    <rect x="120" y="300" width="220" height="34" rx="10" fill="url(#bookTeal)" transform="rotate(-2 240 317)"/>
-    <!-- middle book: marigold -->
-    <rect x="112" y="262" width="220" height="34" rx="10" fill="url(#bookGold)" transform="rotate(3 240 279)"/>
-    <!-- top book: coral -->
-    <rect x="122" y="224" width="210" height="34" rx="10" fill="url(#bookRed)" transform="rotate(-3 227 241)"/>
+    <rect x="118" y="300" width="224" height="36" rx="11" fill="url(#bookDeep)" transform="rotate(-2 230 318)"/>
+    <rect x="132" y="314" width="140" height="5" rx="2.5" fill="#EDE7F6" opacity="0.35" transform="rotate(-2 230 318)"/>
 
-    <!-- open book on top -->
-    <g transform="translate(140,150)">
-      <path d="M60,20 C40,8 10,4 0,10 L0,90 C10,84 40,88 60,100 Z" fill="#FBF7EF" stroke="#E3D9C4" stroke-width="2"/>
-      <path d="M60,20 C80,8 110,4 120,10 L120,90 C110,84 80,88 60,100 Z" fill="#FBF7EF" stroke="#E3D9C4" stroke-width="2"/>
-      <path d="M60,20 L60,100" stroke="#E3D9C4" stroke-width="2"/>
-      <path d="M14,32 C28,28 44,30 54,36" stroke="#C9BFA6" stroke-width="3" fill="none" stroke-linecap="round"/>
-      <path d="M14,48 C28,44 44,46 54,52" stroke="#C9BFA6" stroke-width="3" fill="none" stroke-linecap="round"/>
-      <path d="M14,64 C26,61 38,62 48,66" stroke="#C9BFA6" stroke-width="3" fill="none" stroke-linecap="round"/>
-      <path d="M66,36 C76,30 92,28 106,32" stroke="#C9BFA6" stroke-width="3" fill="none" stroke-linecap="round"/>
-      <path d="M66,52 C76,46 92,44 106,48" stroke="#C9BFA6" stroke-width="3" fill="none" stroke-linecap="round"/>
-      <path d="M66,66 C74,62 86,61 100,64" stroke="#C9BFA6" stroke-width="3" fill="none" stroke-linecap="round"/>
+    <rect x="110" y="262" width="224" height="36" rx="11" fill="url(#bookPeach)" transform="rotate(3 222 280)"/>
+    <rect x="128" y="276" width="120" height="5" rx="2.5" fill="#483F72" opacity="0.22" transform="rotate(3 222 280)"/>
+
+    <rect x="120" y="224" width="214" height="36" rx="11" fill="url(#bookLavender)" transform="rotate(-3 227 242)"/>
+    <rect x="138" y="238" width="110" height="5" rx="2.5" fill="#FFFFFF" opacity="0.35" transform="rotate(-3 227 242)"/>
+
+    <!-- open study notebook on top -->
+    <g transform="translate(152,138)">
+      <path d="M72,22 C48,8 14,4 0,12 L0,100 C14,92 48,96 72,110 Z" fill="#FFF9F5" stroke="#D6CBE8" stroke-width="3"/>
+      <path d="M72,22 C96,8 130,4 144,12 L144,100 C130,92 96,96 72,110 Z" fill="#FFF9F5" stroke="#D6CBE8" stroke-width="3"/>
+      <path d="M72,22 L72,110" stroke="#9E8BC7" stroke-width="2.5"/>
+      <path d="M16,38 C32,33 50,35 62,42" stroke="#7B62B1" stroke-width="3.5" fill="none" stroke-linecap="round" opacity="0.55"/>
+      <path d="M16,56 C32,51 50,53 62,60" stroke="#9E8BC7" stroke-width="3.5" fill="none" stroke-linecap="round" opacity="0.5"/>
+      <path d="M16,74 C30,70 44,72 56,77" stroke="#F0C38E" stroke-width="3.5" fill="none" stroke-linecap="round"/>
+      <path d="M82,42 C94,35 112,33 128,38" stroke="#7B62B1" stroke-width="3.5" fill="none" stroke-linecap="round" opacity="0.55"/>
+      <path d="M82,60 C94,53 112,51 128,56" stroke="#9E8BC7" stroke-width="3.5" fill="none" stroke-linecap="round" opacity="0.5"/>
+      <path d="M82,77 C94,72 110,70 124,74" stroke="#E07A5F" stroke-width="3.5" fill="none" stroke-linecap="round" opacity="0.8"/>
     </g>
   </g>
 </svg>

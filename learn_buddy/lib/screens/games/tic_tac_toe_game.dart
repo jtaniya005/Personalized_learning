@@ -237,7 +237,7 @@ class _TicTacToeGameState extends State<TicTacToeGame> {
                             border: Border.all(
                               color: _board[index] == 0
                                   ? AppColors.rule
-                                  : (_board[index] == 1 ? AppColors.marigoldDeep : AppColors.grape),
+                                  : (_board[index] == 1 ? AppColors.primaryAction : AppColors.lavender),
                               width: _board[index] == 0 ? 1 : 2,
                             ),
                           ),
@@ -257,20 +257,16 @@ class _TicTacToeGameState extends State<TicTacToeGame> {
                                         ),
                                       ),
                                       child: _board[index] == 1
-                                          ? const Icon(Icons.close_rounded, size: 64, color: AppColors.marigoldDeep)
+                                          ? Icon(Icons.close_rounded, size: 64, color: AppColors.primaryAction)
                                           : Container(
                                               width: 48,
                                               height: 48,
-                                              decoration: const BoxDecoration(
-                                                gradient: LinearGradient(
-                                                  begin: Alignment.topLeft,
-                                                  end: Alignment.bottomRight,
-                                                  colors: [AppColors.marigold, AppColors.coral],
-                                                ),
+                                              decoration: BoxDecoration(
+                                                gradient: AppColors.primaryGradient,
                                                 shape: BoxShape.circle,
                                               ),
                                               alignment: Alignment.center,
-                                              child: Icon(Icons.face_retouching_natural_rounded, color: AppColors.paper, size: 26),
+                                              child: const Icon(Icons.face_retouching_natural_rounded, color: Colors.white, size: 26),
                                             ),
                                     ),
                             ),
