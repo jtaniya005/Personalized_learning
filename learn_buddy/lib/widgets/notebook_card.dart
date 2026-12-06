@@ -115,7 +115,8 @@ class DashedRule extends StatelessWidget {
   Widget build(BuildContext context) {
     return LayoutBuilder(
       builder: (context, constraints) {
-        final dashCount = (constraints.maxWidth / 8).floor();
+        final maxW = constraints.maxWidth.isFinite ? constraints.maxWidth : 200.0;
+        final dashCount = (maxW / 8).floor().clamp(1, 200);
         return Flex(
           direction: Axis.horizontal,
           children: List.generate(

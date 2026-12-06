@@ -78,7 +78,7 @@ class _StudentDetailsScreenState extends State<StudentDetailsScreen> {
       if (isPdf) {
         final result = await FilePicker.pickFiles(
           type: FileType.custom,
-          allowedExtensions: ['pdf'],
+          allowedExtensions: ['pdf', 'jpg', 'jpeg', 'png'],
           withData: true,
         );
         if (result != null && result.files.single.bytes != null) {
@@ -97,7 +97,7 @@ class _StudentDetailsScreenState extends State<StudentDetailsScreen> {
       }
 
       if (fileBytes == null || fileName == null) {
-        setState(() => isUploading = false);
+        if (mounted) setState(() => isUploading = false);
         return;
       }
 
@@ -119,7 +119,7 @@ class _StudentDetailsScreenState extends State<StudentDetailsScreen> {
                 'icon': _getSubjectIcon(sub),
                 'obtained': obt,
                 'total': tot,
-                'percent': ((obt / tot) * 100).round(),
+                'percent': tot > 0 ? ((obt / tot) * 100).round() : 0,
               };
             }).toList();
           }
@@ -128,11 +128,13 @@ class _StudentDetailsScreenState extends State<StudentDetailsScreen> {
         // Fallback to sample extracted marks from design mockup
       }
 
+      if (!mounted) return;
       setState(() {
         isUploading = false;
         currentStep = OnboardingStep.marksheetReview;
       });
     } catch (e) {
+      if (!mounted) return;
       setState(() {
         isUploading = false;
         currentStep = OnboardingStep.marksheetReview;
@@ -165,6 +167,10 @@ class _StudentDetailsScreenState extends State<StudentDetailsScreen> {
     AppThemeScope.of(context);
     AppLocale.of(context);
 
+    final canPop = Navigator.of(context).canPop();
+    final showBackButton =
+        currentStep != OnboardingStep.marksheetUpload || canPop;
+
     return Scaffold(
       backgroundColor: AppColors.paper,
       body: LavenderWaveBackground(
@@ -176,18 +182,21 @@ class _StudentDetailsScreenState extends State<StudentDetailsScreen> {
               child: Row(
                 mainAxisAlignment: MainAxisAlignment.spaceBetween,
                 children: [
-                  IconButton(
-                    icon: Icon(Icons.arrow_back_rounded, color: AppColors.textDark),
-                    onPressed: () {
-                      if (currentStep == OnboardingStep.planReveal) {
-                        setState(() => currentStep = OnboardingStep.marksheetReview);
-                      } else if (currentStep == OnboardingStep.marksheetReview) {
-                        setState(() => currentStep = OnboardingStep.marksheetUpload);
-                      } else {
-                        Navigator.of(context).pop();
-                      }
-                    },
-                  ),
+                  if (showBackButton)
+                    IconButton(
+                      icon: Icon(Icons.arrow_back_rounded, color: AppColors.textDark),
+                      onPressed: () {
+                        if (currentStep == OnboardingStep.planReveal) {
+                          setState(() => currentStep = OnboardingStep.marksheetReview);
+                        } else if (currentStep == OnboardingStep.marksheetReview) {
+                          setState(() => currentStep = OnboardingStep.marksheetUpload);
+                        } else if (Navigator.of(context).canPop()) {
+                          Navigator.of(context).pop();
+                        }
+                      },
+                    )
+                  else
+                    const SizedBox(width: 48),
                   StepProgressIndicator(
                     currentStep: _getStepNumber(),
                     totalSteps: 4,
@@ -245,7 +254,7 @@ class _StudentDetailsScreenState extends State<StudentDetailsScreen> {
 
         // ── Title ──
         Text(
-          'Upload Your Marksheet',
+          tr(context, 'upload_marksheet_title'),
           textAlign: TextAlign.center,
           style: GoogleFonts.poppins(
             fontSize: 22,
@@ -259,7 +268,7 @@ class _StudentDetailsScreenState extends State<StudentDetailsScreen> {
         Padding(
           padding: const EdgeInsets.symmetric(horizontal: 20),
           child: Text(
-            'Scan or upload your Class 10/12 marksheet to get a personalized learning plan.',
+            tr(context, 'upload_marksheet_sub'),
             textAlign: TextAlign.center,
             style: GoogleFonts.inter(
               fontSize: 13.5,
@@ -273,7 +282,7 @@ class _StudentDetailsScreenState extends State<StudentDetailsScreen> {
 
         // ── Dashed Upload Container ──
         GestureDetector(
-          onTap: () => _pickFile(false, true), // choose file / pdf
+          onTap: isUploading ? null : () => _pickFile(false, true), // choose file / pdf
           child: DottedBorder(
             options: RoundedRectDottedBorderOptions(
               color: AppColors.lavender.withOpacity(0.6),
@@ -288,45 +297,67 @@ class _StudentDetailsScreenState extends State<StudentDetailsScreen> {
                 color: AppColors.lavenderSurface.withOpacity(0.7),
                 borderRadius: BorderRadius.circular(20),
               ),
-              child: Column(
-                children: [
-                  // Upload Icon with purple circle
-                  Container(
-                    width: 58,
-                    height: 58,
-                    decoration: BoxDecoration(
-                      color: AppColors.lavender.withOpacity(0.15),
-                      shape: BoxShape.circle,
-                    ),
-                    child: Center(
-                      child: Icon(
-                        Icons.file_upload_outlined,
-                        color: AppColors.primaryAction,
-                        size: 32,
-                      ),
-                    ),
-                  ),
-                  const SizedBox(height: 16),
+              child: isUploading
+                  ? Column(
+                      children: [
+                        SizedBox(
+                          width: 40,
+                          height: 40,
+                          child: CircularProgressIndicator(
+                            strokeWidth: 3,
+                            color: AppColors.primaryAction,
+                          ),
+                        ),
+                        const SizedBox(height: 16),
+                        Text(
+                          tr(context, 'extracting_marksheet'),
+                          style: GoogleFonts.poppins(
+                            fontSize: 15,
+                            fontWeight: FontWeight.w600,
+                            color: AppColors.primaryAction,
+                          ),
+                        ),
+                      ],
+                    )
+                  : Column(
+                      children: [
+                        // Upload Icon with purple circle
+                        Container(
+                          width: 58,
+                          height: 58,
+                          decoration: BoxDecoration(
+                            color: AppColors.lavender.withOpacity(0.15),
+                            shape: BoxShape.circle,
+                          ),
+                          child: Center(
+                            child: Icon(
+                              Icons.file_upload_outlined,
+                              color: AppColors.primaryAction,
+                              size: 32,
+                            ),
+                          ),
+                        ),
+                        const SizedBox(height: 16),
 
-                  Text(
-                    'Upload Marksheet',
-                    style: GoogleFonts.poppins(
-                      fontSize: 16,
-                      fontWeight: FontWeight.w700,
-                      color: AppColors.primaryAction,
+                        Text(
+                          tr(context, 'upload_marksheet_btn'),
+                          style: GoogleFonts.poppins(
+                            fontSize: 16,
+                            fontWeight: FontWeight.w700,
+                            color: AppColors.primaryAction,
+                          ),
+                        ),
+                        const SizedBox(height: 4),
+                        Text(
+                          '(PDF / JPG / PNG)',
+                          style: GoogleFonts.inter(
+                            fontSize: 12.5,
+                            fontWeight: FontWeight.w500,
+                            color: AppColors.textMuted,
+                          ),
+                        ),
+                      ],
                     ),
-                  ),
-                  const SizedBox(height: 4),
-                  Text(
-                    '(PDF / JPG / PNG)',
-                    style: GoogleFonts.inter(
-                      fontSize: 12.5,
-                      fontWeight: FontWeight.w500,
-                      color: AppColors.textMuted,
-                    ),
-                  ),
-                ],
-              ),
             ),
           ),
         ),
@@ -338,16 +369,16 @@ class _StudentDetailsScreenState extends State<StudentDetailsScreen> {
             Expanded(
               child: _buildSecondaryActionButton(
                 icon: Icons.camera_alt_outlined,
-                label: 'Take Photo',
-                onTap: () => _pickFile(true, false),
+                label: tr(context, 'take_photo'),
+                onTap: isUploading ? () {} : () => _pickFile(true, false),
               ),
             ),
             const SizedBox(width: 14),
             Expanded(
               child: _buildSecondaryActionButton(
                 icon: Icons.folder_open_rounded,
-                label: 'Choose File',
-                onTap: () => _pickFile(false, true),
+                label: tr(context, 'choose_file'),
+                onTap: isUploading ? () {} : () => _pickFile(false, true),
               ),
             ),
           ],
@@ -363,7 +394,7 @@ class _StudentDetailsScreenState extends State<StudentDetailsScreen> {
             const SizedBox(width: 6),
             Flexible(
               child: Text(
-                'Your data is secure and only used to\ncreate your learning plan.',
+                tr(context, 'data_secure_note'),
                 textAlign: TextAlign.center,
                 style: GoogleFonts.inter(
                   fontSize: 12,
@@ -383,7 +414,7 @@ class _StudentDetailsScreenState extends State<StudentDetailsScreen> {
             setState(() => currentStep = OnboardingStep.marksheetReview);
           },
           child: Text(
-            'Continue with Sample Data →',
+            tr(context, 'continue_sample'),
             style: GoogleFonts.poppins(
               fontSize: 13,
               fontWeight: FontWeight.w600,
@@ -440,7 +471,7 @@ class _StudentDetailsScreenState extends State<StudentDetailsScreen> {
 
         // ── Title ──
         Text(
-          'Extracted Results',
+          tr(context, 'extracted_results'),
           textAlign: TextAlign.center,
           style: GoogleFonts.poppins(
             fontSize: 22,
@@ -451,7 +482,7 @@ class _StudentDetailsScreenState extends State<StudentDetailsScreen> {
         const SizedBox(height: 4),
 
         Text(
-          'Marksheet processed successfully!',
+          tr(context, 'marksheet_processed'),
           textAlign: TextAlign.center,
           style: GoogleFonts.inter(
             fontSize: 13.5,
@@ -485,7 +516,7 @@ class _StudentDetailsScreenState extends State<StudentDetailsScreen> {
                     Expanded(
                       flex: 4,
                       child: Text(
-                        'Subject',
+                        tr(context, 'subject_col'),
                         style: GoogleFonts.poppins(
                           fontSize: 12,
                           fontWeight: FontWeight.w600,
@@ -496,7 +527,7 @@ class _StudentDetailsScreenState extends State<StudentDetailsScreen> {
                     Expanded(
                       flex: 4,
                       child: Text(
-                        'Marks Obtained',
+                        tr(context, 'marks_obtained_col'),
                         textAlign: TextAlign.center,
                         style: GoogleFonts.poppins(
                           fontSize: 12,
@@ -535,12 +566,16 @@ class _StudentDetailsScreenState extends State<StudentDetailsScreen> {
                           children: [
                             Icon(m['icon'] as IconData, size: 18, color: AppColors.lavender),
                             const SizedBox(width: 8),
-                            Text(
-                              m['subject'] as String,
-                              style: GoogleFonts.poppins(
-                                fontSize: 13.5,
-                                fontWeight: FontWeight.w600,
-                                color: AppColors.textDark,
+                            Expanded(
+                              child: Text(
+                                m['subject'] as String,
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: GoogleFonts.poppins(
+                                  fontSize: 13.5,
+                                  fontWeight: FontWeight.w600,
+                                  color: AppColors.textDark,
+                                ),
                               ),
                             ),
                           ],
@@ -604,7 +639,7 @@ class _StudentDetailsScreenState extends State<StudentDetailsScreen> {
                   const Text('✨', style: TextStyle(fontSize: 16)),
                   const SizedBox(width: 6),
                   Text(
-                    'Academic Insight (AI)',
+                    tr(context, 'academic_insight'),
                     style: GoogleFonts.poppins(
                       fontSize: 13.5,
                       fontWeight: FontWeight.w700,
@@ -614,7 +649,9 @@ class _StudentDetailsScreenState extends State<StudentDetailsScreen> {
                 ],
               ),
               const SizedBox(height: 12),
-              Row(
+              Wrap(
+                spacing: 10,
+                runSpacing: 8,
                 children: [
                   // Strengths: Maths
                   Container(
@@ -624,6 +661,7 @@ class _StudentDetailsScreenState extends State<StudentDetailsScreen> {
                       borderRadius: BorderRadius.circular(20),
                     ),
                     child: Row(
+                      mainAxisSize: MainAxisSize.min,
                       children: [
                         Icon(Icons.check_circle_rounded, color: AppColors.successText, size: 14),
                         const SizedBox(width: 6),
@@ -638,7 +676,6 @@ class _StudentDetailsScreenState extends State<StudentDetailsScreen> {
                       ],
                     ),
                   ),
-                  const SizedBox(width: 10),
 
                   // Focus: Chemistry
                   Container(
@@ -648,6 +685,7 @@ class _StudentDetailsScreenState extends State<StudentDetailsScreen> {
                       borderRadius: BorderRadius.circular(20),
                     ),
                     child: Row(
+                      mainAxisSize: MainAxisSize.min,
                       children: [
                         Icon(Icons.track_changes_rounded, color: AppColors.errorText, size: 14),
                         const SizedBox(width: 6),
@@ -671,7 +709,7 @@ class _StudentDetailsScreenState extends State<StudentDetailsScreen> {
 
         // ── Action Button: Generate Study Plan → ──
         LavenderButton(
-          label: 'Generate Study Plan',
+          label: tr(context, 'generate_study_plan'),
           onTap: () {
             setState(() => currentStep = OnboardingStep.planReveal);
           },
@@ -707,7 +745,7 @@ class _StudentDetailsScreenState extends State<StudentDetailsScreen> {
             const SizedBox(width: 12),
             Expanded(
               child: Text(
-                'Your Personalized\nStudy Roadmap',
+                tr(context, 'roadmap_title'),
                 style: GoogleFonts.poppins(
                   fontSize: 19,
                   fontWeight: FontWeight.w700,
@@ -721,7 +759,7 @@ class _StudentDetailsScreenState extends State<StudentDetailsScreen> {
         const SizedBox(height: 8),
 
         Text(
-          'AI-created plan based on your performance, goals and available time.',
+          tr(context, 'roadmap_sub'),
           style: GoogleFonts.inter(
             fontSize: 13,
             fontWeight: FontWeight.w400,
@@ -772,7 +810,7 @@ class _StudentDetailsScreenState extends State<StudentDetailsScreen> {
 
         // ── Start Learning Action Button ──
         LavenderButton(
-          label: 'Start Learning',
+          label: tr(context, 'start_learning'),
           onTap: _finishToHome,
         ),
       ],
@@ -822,12 +860,16 @@ class _StudentDetailsScreenState extends State<StudentDetailsScreen> {
                 children: [
                   Row(
                     children: [
-                      Text(
-                        phaseNumber,
-                        style: GoogleFonts.poppins(
-                          fontSize: 14.5,
-                          fontWeight: FontWeight.w700,
-                          color: AppColors.textDark,
+                      Flexible(
+                        child: Text(
+                          phaseNumber,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: GoogleFonts.poppins(
+                            fontSize: 14.5,
+                            fontWeight: FontWeight.w700,
+                            color: AppColors.textDark,
+                          ),
                         ),
                       ),
                       const SizedBox(width: 6),
@@ -874,12 +916,14 @@ class _StudentDetailsScreenState extends State<StudentDetailsScreen> {
                                 ),
                               ),
                               const SizedBox(width: 8),
-                              Text(
-                                t,
-                                style: GoogleFonts.inter(
-                                  fontSize: 13,
-                                  fontWeight: FontWeight.w500,
-                                  color: AppColors.textDark,
+                              Expanded(
+                                child: Text(
+                                  t,
+                                  style: GoogleFonts.inter(
+                                    fontSize: 13,
+                                    fontWeight: FontWeight.w500,
+                                    color: AppColors.textDark,
+                                  ),
                                 ),
                               ),
                             ],

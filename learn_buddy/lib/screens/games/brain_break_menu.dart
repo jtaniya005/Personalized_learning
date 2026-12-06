@@ -43,12 +43,20 @@ class _BrainBreakMenuState extends State<BrainBreakMenu> {
   @override
   Widget build(BuildContext context) {
     AppThemeScope.of(context);
-    if (_activeGameIndex == 0) {
-      return MathSprintGame(onBackToGames: _onBackToGames);
-    } else if (_activeGameIndex == 1) {
-      return MemoryMatchGame(onBackToGames: _onBackToGames);
-    } else if (_activeGameIndex == 2) {
-      return TicTacToeGame(onBackToGames: _onBackToGames);
+    AppLocale.of(context);
+    if (_activeGameIndex != null) {
+      final Widget gameWidget = _activeGameIndex == 0
+          ? MathSprintGame(onBackToGames: _onBackToGames)
+          : _activeGameIndex == 1
+              ? MemoryMatchGame(onBackToGames: _onBackToGames)
+              : TicTacToeGame(onBackToGames: _onBackToGames);
+      return PopScope(
+        canPop: false,
+        onPopInvokedWithResult: (didPop, _) {
+          if (!didPop) _onBackToGames();
+        },
+        child: gameWidget,
+      );
     }
 
     return Scaffold(
@@ -58,7 +66,7 @@ class _BrainBreakMenuState extends State<BrainBreakMenu> {
           icon: const Icon(Icons.close_rounded),
           onPressed: () => Navigator.of(context).pop(),
         ),
-        title: const Text('Brain Break'),
+        title: Text(tr(context, 'brain_break')),
         centerTitle: true,
       ),
       body: SafeArea(
@@ -71,7 +79,7 @@ class _BrainBreakMenuState extends State<BrainBreakMenu> {
             FadeSlideIn(
               index: 0,
               child: Text(
-                'Time for a quick break! 🎮',
+                tr(context, 'brain_break_heading'),
                 style: Theme.of(context).textTheme.headlineMedium,
                 textAlign: TextAlign.center,
               ),
@@ -80,7 +88,7 @@ class _BrainBreakMenuState extends State<BrainBreakMenu> {
             FadeSlideIn(
               index: 1,
               child: Text(
-                'Pick a mini-game to refresh your mind before jumping back into your studies.',
+                tr(context, 'brain_break_sub'),
                 style: Theme.of(context).textTheme.bodyMedium,
                 textAlign: TextAlign.center,
               ),
@@ -107,9 +115,9 @@ class _BrainBreakMenuState extends State<BrainBreakMenu> {
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
-                          Text('Quick Math Sprint', style: Theme.of(context).textTheme.titleMedium),
+                          Text(tr(context, 'game_math_title'), style: Theme.of(context).textTheme.titleMedium),
                           const SizedBox(height: 4),
-                          Text('30 seconds. How many can you solve?', style: Theme.of(context).textTheme.bodyMedium),
+                          Text(tr(context, 'game_math_sub'), style: Theme.of(context).textTheme.bodyMedium),
                         ],
                       ),
                     ),
@@ -140,9 +148,9 @@ class _BrainBreakMenuState extends State<BrainBreakMenu> {
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
-                          Text('Memory Match', style: Theme.of(context).textTheme.titleMedium),
+                          Text(tr(context, 'game_memory_title'), style: Theme.of(context).textTheme.titleMedium),
                           const SizedBox(height: 4),
-                          Text('Match the subjects to test your memory.', style: Theme.of(context).textTheme.bodyMedium),
+                          Text(tr(context, 'game_memory_sub'), style: Theme.of(context).textTheme.bodyMedium),
                         ],
                       ),
                     ),
@@ -173,9 +181,9 @@ class _BrainBreakMenuState extends State<BrainBreakMenu> {
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
-                          Text('Tic-Tac-Toe vs Buddy', style: Theme.of(context).textTheme.titleMedium),
+                          Text(tr(context, 'game_ttt_title'), style: Theme.of(context).textTheme.titleMedium),
                           const SizedBox(height: 4),
-                          Text('A classic game against your study buddy.', style: Theme.of(context).textTheme.bodyMedium),
+                          Text(tr(context, 'game_ttt_sub'), style: Theme.of(context).textTheme.bodyMedium),
                         ],
                       ),
                     ),

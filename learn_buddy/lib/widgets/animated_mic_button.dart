@@ -235,6 +235,7 @@ class _AnimatedMicButtonState extends State<AnimatedMicButton>
         ];
         iconWidget = const Icon(
           Icons.stop_rounded,
+          key: ValueKey('mic_stop'),
           color: Colors.white,
           size: 38,
         );
@@ -250,6 +251,7 @@ class _AnimatedMicButtonState extends State<AnimatedMicButton>
           ),
         ];
         iconWidget = const SizedBox(
+          key: ValueKey('mic_thinking'),
           width: 28,
           height: 28,
           child: CircularProgressIndicator(
@@ -270,13 +272,13 @@ class _AnimatedMicButtonState extends State<AnimatedMicButton>
         ];
         iconWidget = const Icon(
           Icons.volume_up_rounded,
+          key: ValueKey('mic_speaking'),
           color: Colors.white,
           size: 34,
         );
         break;
 
       case AssistantState.idle:
-      default:
         buttonGradient = VoiceAppColors.indigoPurpleGradient;
         shadows = [
           BoxShadow(
@@ -292,6 +294,7 @@ class _AnimatedMicButtonState extends State<AnimatedMicButton>
         ];
         iconWidget = const Icon(
           Icons.mic_rounded,
+          key: ValueKey('mic_idle'),
           color: Colors.white,
           size: 36,
         );

@@ -24,11 +24,11 @@ class AiChatScreen extends StatefulWidget {
   State<AiChatScreen> createState() => _AiChatScreenState();
 }
 
-class _AiChatScreenState extends State<AiChatScreen>
-    with SingleTickerProviderStateMixin {
+class _AiChatScreenState extends State<AiChatScreen> {
   final TextEditingController _controller = TextEditingController();
   final ScrollController _scrollController = ScrollController();
   final VoiceAssistantService _voiceService = VoiceAssistantService();
+  StreamSubscription<bool>? _speakingSub;
 
   bool _isTyping = false;
   bool _isRecording = false;
@@ -101,7 +101,7 @@ class _AiChatScreenState extends State<AiChatScreen>
 
   Future<void> _initVoice() async {
     await _voiceService.init();
-    _voiceService.speakingStream.listen((speaking) {
+    _speakingSub = _voiceService.speakingStream.listen((speaking) {
       if (mounted) {
         setState(() {
           _isSpeaking = speaking;
@@ -112,6 +112,7 @@ class _AiChatScreenState extends State<AiChatScreen>
 
   @override
   void dispose() {
+    _speakingSub?.cancel();
     _voiceService.dispose();
     _controller.dispose();
     _scrollController.dispose();
@@ -171,22 +172,35 @@ class _AiChatScreenState extends State<AiChatScreen>
 
   void _toggleVoiceRecording() async {
     if (_isRecording) {
-      setState(() => _isRecording = false);
-      final resp = await _voiceService.stopRecordingAndSend();
-      if (resp != null && mounted) {
-        if (resp.question.isNotEmpty) {
-          _messages.add(ChatMessage(resp.question, true, isVoice: true));
-        }
-        _messages.add(
-          ChatMessage(
-            resp.reply,
-            false,
-            audioBase64: resp.audioBase64,
-            ttsProvider: resp.ttsProvider,
-          ),
-        );
-        setState(() {});
+      setState(() {
+        _isRecording = false;
+        _isTyping = true;
+      });
+      _scrollToBottom();
+      try {
+        final resp = await _voiceService.stopRecordingAndSend();
+        if (!mounted) return;
+        setState(() {
+          _isTyping = false;
+          if (resp != null) {
+            if (resp.question.isNotEmpty) {
+              _messages.add(ChatMessage(resp.question, true, isVoice: true));
+            }
+            _messages.add(
+              ChatMessage(
+                resp.reply,
+                false,
+                audioBase64: resp.audioBase64,
+                ttsProvider: resp.ttsProvider,
+              ),
+            );
+          }
+        });
         _scrollToBottom();
+      } catch (_) {
+        if (mounted) {
+          setState(() => _isTyping = false);
+        }
       }
     } else {
       final started = await _voiceService.startRecording();
@@ -248,7 +262,7 @@ class _AiChatScreenState extends State<AiChatScreen>
                         child: Center(
                           child: Icon(
                             Icons.school_rounded,
-                            color: AppColors.primaryAction,
+                            color: AppColors.primaryText,
                             size: 20,
                           ),
                         ),
@@ -287,6 +301,8 @@ class _AiChatScreenState extends State<AiChatScreen>
                         ),
                         Text(
                           '${tr(context, 'class_label')} ${widget.studentClass} · ${tr(context, 'tutor_online')}',
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
                           style: GoogleFonts.inter(
                             fontSize: 11.5,
                             fontWeight: FontWeight.w500,
@@ -308,12 +324,12 @@ class _AiChatScreenState extends State<AiChatScreen>
                         ),
                         decoration: BoxDecoration(
                           color: _isRecording
-                              ? AppColors.errorText
+                              ? AppColors.errorAction
                               : AppColors.lavenderTint,
                           borderRadius: BorderRadius.circular(18),
                           border: Border.all(
                             color: _isRecording
-                                ? AppColors.errorText
+                                ? AppColors.errorAction
                                 : AppColors.borderHighlight,
                           ),
                         ),
@@ -326,7 +342,7 @@ class _AiChatScreenState extends State<AiChatScreen>
                                   : Icons.graphic_eq_rounded,
                               color: _isRecording
                                   ? Colors.white
-                                  : AppColors.primaryAction,
+                                  : AppColors.primaryText,
                               size: 16,
                             ),
                             const SizedBox(width: 5),
@@ -339,7 +355,7 @@ class _AiChatScreenState extends State<AiChatScreen>
                                 fontWeight: FontWeight.w600,
                                 color: _isRecording
                                     ? Colors.white
-                                    : AppColors.primaryAction,
+                                    : AppColors.primaryText,
                               ),
                             ),
                           ],
@@ -385,7 +401,7 @@ class _AiChatScreenState extends State<AiChatScreen>
                         physics: const NeverScrollableScrollPhysics(),
                         mainAxisSpacing: 10,
                         crossAxisSpacing: 10,
-                        childAspectRatio: 1.42,
+                        childAspectRatio: 1.36,
                         children: _quickPrompts().map((p) {
                           final color = p['color'] as Color;
                           return AnimatedScalePress(
@@ -494,7 +510,7 @@ class _AiChatScreenState extends State<AiChatScreen>
                             mainAxisSize: MainAxisSize.min,
                             children: [
                               Text(
-                                'AI Buddy is thinking...',
+                                tr(context, 'buddy_thinking'),
                                 style: GoogleFonts.inter(
                                   fontSize: 12.5,
                                   color: AppColors.textMuted,
@@ -571,7 +587,7 @@ class _AiChatScreenState extends State<AiChatScreen>
                                 vertical: 5,
                               ),
                               decoration: BoxDecoration(
-                                color: AppColors.errorText,
+                                color: AppColors.errorAction,
                                 borderRadius: BorderRadius.circular(12),
                               ),
                               child: Text(
@@ -666,7 +682,7 @@ class _AiChatScreenState extends State<AiChatScreen>
                               height: 34,
                               decoration: BoxDecoration(
                                 color: _isRecording
-                                    ? AppColors.errorText
+                                    ? AppColors.errorAction
                                     : AppColors.lavenderTint,
                                 shape: BoxShape.circle,
                               ),
@@ -676,7 +692,7 @@ class _AiChatScreenState extends State<AiChatScreen>
                                     : Icons.mic_rounded,
                                 color: _isRecording
                                     ? Colors.white
-                                    : AppColors.primaryAction,
+                                    : AppColors.primaryText,
                                 size: 18,
                               ),
                             ),

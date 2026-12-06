@@ -112,10 +112,13 @@ class _StudyMaterialScreenState extends State<StudyMaterialScreen> {
           borderRadius: const BorderRadius.vertical(top: Radius.circular(28)),
           border: Border(top: BorderSide(color: AppColors.rule)),
         ),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
+        child: SafeArea(
+          top: false,
+          child: SingleChildScrollView(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
             Center(
               child: Container(
                 width: 42,
@@ -202,7 +205,9 @@ class _StudyMaterialScreenState extends State<StudyMaterialScreen> {
                 ),
               ),
             ),
-          ],
+              ],
+            ),
+          ),
         ),
       ),
     );
@@ -213,69 +218,83 @@ class _StudyMaterialScreenState extends State<StudyMaterialScreen> {
       context: context,
       backgroundColor: Colors.transparent,
       isScrollControlled: true,
-      builder: (ctx) => Container(
-        padding: const EdgeInsets.fromLTRB(22, 12, 22, 26),
-        decoration: BoxDecoration(
-          color: AppColors.paperCard,
-          borderRadius: const BorderRadius.vertical(top: Radius.circular(28)),
-          border: Border(top: BorderSide(color: AppColors.rule)),
+      builder: (ctx) => ConstrainedBox(
+        constraints: BoxConstraints(
+          maxHeight: MediaQuery.of(ctx).size.height * 0.82,
         ),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Center(
-              child: Container(
-                width: 42,
-                height: 4.5,
-                decoration: BoxDecoration(
-                  color: AppColors.dotInactive,
-                  borderRadius: BorderRadius.circular(3),
-                ),
-              ),
-            ),
-            const SizedBox(height: 14),
-            Row(
-              mainAxisAlignment: MainAxisAlignment.spaceBetween,
-              children: [
-                Text(
-                  'Career Pathways',
-                  style: GoogleFonts.poppins(
-                    fontSize: 18,
-                    fontWeight: FontWeight.w700,
-                    color: AppColors.textDark,
-                  ),
-                ),
-                IconButton(
-                  icon: Icon(Icons.close_rounded, color: AppColors.textMuted),
-                  onPressed: () => Navigator.pop(ctx),
-                ),
-              ],
-            ),
-            Text(
-              'Personalized based on your academic strengths & subject accuracy:',
-              style: GoogleFonts.inter(fontSize: 13, color: AppColors.textMuted),
-            ),
-            const SizedBox(height: 16),
-            if (_careerRecs.isNotEmpty)
-              ..._careerRecs.take(3).map(
-                    (c) => _buildCareerTile(
-                      (c['title'] ?? c.toString()).toString(),
-                      (c['description'] ?? 'Matched to your current learning profile.')
-                          .toString(),
+        child: Container(
+          padding: const EdgeInsets.fromLTRB(22, 12, 22, 26),
+          decoration: BoxDecoration(
+            color: AppColors.paperCard,
+            borderRadius: const BorderRadius.vertical(top: Radius.circular(28)),
+            border: Border(top: BorderSide(color: AppColors.rule)),
+          ),
+          child: SafeArea(
+            top: false,
+            child: SingleChildScrollView(
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Center(
+                    child: Container(
+                      width: 42,
+                      height: 4.5,
+                      decoration: BoxDecoration(
+                        color: AppColors.dotInactive,
+                        borderRadius: BorderRadius.circular(3),
+                      ),
                     ),
-                  )
-            else ...[
-              _buildCareerTile(
-                'Engineering & Computer Science (B.Tech / AI)',
-                'Top match for Mathematics strength (95%). Recommended: JEE prep & problem solving.',
+                  ),
+                  const SizedBox(height: 14),
+                  Row(
+                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                    children: [
+                      Expanded(
+                        child: Text(
+                          tr(context, 'career_pathways'),
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: GoogleFonts.poppins(
+                            fontSize: 18,
+                            fontWeight: FontWeight.w700,
+                            color: AppColors.textDark,
+                          ),
+                        ),
+                      ),
+                      IconButton(
+                        icon: Icon(Icons.close_rounded, color: AppColors.textMuted),
+                        onPressed: () => Navigator.pop(ctx),
+                      ),
+                    ],
+                  ),
+                  Text(
+                    'Personalized based on your academic strengths & subject accuracy:',
+                    style: GoogleFonts.inter(fontSize: 13, color: AppColors.textMuted),
+                  ),
+                  const SizedBox(height: 16),
+                  if (_careerRecs.isNotEmpty)
+                    ..._careerRecs.take(3).map(
+                          (c) => _buildCareerTile(
+                            (c['title'] ?? c.toString()).toString(),
+                            (c['description'] ?? 'Matched to your current learning profile.')
+                                .toString(),
+                          ),
+                        )
+                  else ...[
+                    _buildCareerTile(
+                      'Engineering & Computer Science (B.Tech / AI)',
+                      'Top match for Mathematics strength (95%). Recommended: JEE prep & problem solving.',
+                    ),
+                    _buildCareerTile(
+                      'Data Science & Statistics (B.Sc / BS)',
+                      'High analytical aptitude match. Pathways: Data Analytics, Actuarial Science, ML.',
+                    ),
+                  ],
+                ],
               ),
-              _buildCareerTile(
-                'Data Science & Statistics (B.Sc / BS)',
-                'High analytical aptitude match. Pathways: Data Analytics, Actuarial Science, ML.',
-              ),
-            ],
-          ],
+            ),
+          ),
         ),
       ),
     );
@@ -335,41 +354,50 @@ class _StudyMaterialScreenState extends State<StudyMaterialScreen> {
               child: Row(
                 mainAxisAlignment: MainAxisAlignment.spaceBetween,
                 children: [
-                  Row(
-                    children: [
-                      if (canPop) ...[
-                        IconButton(
-                          icon: Icon(
-                            Icons.arrow_back_rounded,
-                            color: AppColors.textDark,
-                          ),
-                          onPressed: () => Navigator.of(context).pop(),
-                        ),
-                        const SizedBox(width: 2),
-                      ],
-                      Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Text(
-                            tr(context, 'study_tasks_title'),
-                            style: GoogleFonts.poppins(
-                              fontSize: 23,
-                              fontWeight: FontWeight.w700,
+                  Expanded(
+                    child: Row(
+                      children: [
+                        if (canPop) ...[
+                          IconButton(
+                            icon: Icon(
+                              Icons.arrow_back_rounded,
                               color: AppColors.textDark,
-                              letterSpacing: -0.3,
                             ),
+                            onPressed: () => Navigator.of(context).pop(),
                           ),
-                          Text(
-                            tr(context, 'study_tasks_sub'),
-                            style: GoogleFonts.inter(
-                              fontSize: 12.5,
-                              color: AppColors.textMuted,
-                            ),
-                          ),
+                          const SizedBox(width: 2),
                         ],
-                      ),
-                    ],
+                        Expanded(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text(
+                                tr(context, 'study_tasks_title'),
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: GoogleFonts.poppins(
+                                  fontSize: 23,
+                                  fontWeight: FontWeight.w700,
+                                  color: AppColors.textDark,
+                                  letterSpacing: -0.3,
+                                ),
+                              ),
+                              Text(
+                                tr(context, 'study_tasks_sub'),
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: GoogleFonts.inter(
+                                  fontSize: 12.5,
+                                  color: AppColors.textMuted,
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                      ],
+                    ),
                   ),
+                  const SizedBox(width: 8),
                   AnimatedScalePress(
                     child: GestureDetector(
                       onTap: _showCareerModal,
@@ -387,7 +415,7 @@ class _StudyMaterialScreenState extends State<StudyMaterialScreen> {
                           children: [
                             Icon(
                               Icons.explore_outlined,
-                              color: AppColors.primaryAction,
+                              color: AppColors.primaryText,
                               size: 16,
                             ),
                             const SizedBox(width: 5),
@@ -396,7 +424,7 @@ class _StudyMaterialScreenState extends State<StudyMaterialScreen> {
                               style: GoogleFonts.poppins(
                                 fontSize: 12,
                                 fontWeight: FontWeight.w600,
-                                color: AppColors.primaryAction,
+                                color: AppColors.primaryText,
                               ),
                             ),
                           ],
@@ -483,6 +511,7 @@ class _StudyMaterialScreenState extends State<StudyMaterialScreen> {
               index: 2,
               child: SingleChildScrollView(
                 scrollDirection: Axis.horizontal,
+                clipBehavior: Clip.none,
                 child: Row(
                   children: _filters.asMap().entries.map((entry) {
                     final isSelected = _selectedFilter == entry.key;

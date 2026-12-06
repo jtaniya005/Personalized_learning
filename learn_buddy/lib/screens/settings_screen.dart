@@ -15,12 +15,17 @@ class SettingsScreen extends StatefulWidget {
   final int studentClass;
   final String studentName;
   final int avatarIndex;
+  final bool isEmbedded;
+  final void Function(String name, int avatarIndex, int studentClass)?
+      onProfileUpdated;
 
   const SettingsScreen({
     super.key,
     required this.studentClass,
     required this.studentName,
     required this.avatarIndex,
+    this.isEmbedded = false,
+    this.onProfileUpdated,
   });
 
   @override
@@ -31,6 +36,20 @@ class _SettingsScreenState extends State<SettingsScreen> {
   late int studentClass = widget.studentClass;
   late String studentName = widget.studentName;
   late int avatarIndex = widget.avatarIndex;
+
+  @override
+  void didUpdateWidget(covariant SettingsScreen oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.studentClass != widget.studentClass) {
+      studentClass = widget.studentClass;
+    }
+    if (oldWidget.studentName != widget.studentName) {
+      studentName = widget.studentName;
+    }
+    if (oldWidget.avatarIndex != widget.avatarIndex) {
+      avatarIndex = widget.avatarIndex;
+    }
+  }
 
   void _returnProfile() {
     Navigator.of(context).pop({
@@ -73,10 +92,13 @@ class _SettingsScreenState extends State<SettingsScreen> {
                   const BorderRadius.vertical(top: Radius.circular(28)),
               border: Border(top: BorderSide(color: AppColors.rule)),
             ),
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
+            child: SafeArea(
+              top: false,
+              child: SingleChildScrollView(
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
                 Center(
                   child: Container(
                     width: 42,
@@ -202,6 +224,8 @@ class _SettingsScreenState extends State<SettingsScreen> {
                       avatarIndex = tempAvatar;
                       studentClass = tempClass;
                     });
+                    widget.onProfileUpdated
+                        ?.call(updatedName, tempAvatar, tempClass);
                     AuthService.updateDetails(
                       name: updatedName,
                       avatarIndex: tempAvatar,
@@ -210,12 +234,15 @@ class _SettingsScreenState extends State<SettingsScreen> {
                     Navigator.of(sheetContext).pop();
                   },
                 ),
-              ],
+                  ],
+                ),
+              ),
             ),
           ),
         ),
       ),
     );
+    nameController.dispose();
   }
 
   void _confirmLogout() {
@@ -249,7 +276,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
           ),
           ElevatedButton(
             style: ElevatedButton.styleFrom(
-              backgroundColor: AppColors.errorText,
+              backgroundColor: AppColors.errorAction,
               foregroundColor: Colors.white,
               padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 10),
             ),
@@ -263,7 +290,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
                 );
               }
             },
-            child: const Text('Log out'),
+            child: Text(tr(dialogContext, 'logout')),
           ),
         ],
       ),
@@ -276,11 +303,14 @@ class _SettingsScreenState extends State<SettingsScreen> {
     AppLocale.of(context);
 
     final avatar = avatarOptions[avatarIndex % avatarOptions.length];
-    final canPop = Navigator.of(context).canPop();
+    final canPop = !widget.isEmbedded && Navigator.of(context).canPop();
 
     return Scaffold(
       backgroundColor: AppColors.paper,
-      body: ListView(
+      body: SafeArea(
+        top: !widget.isEmbedded,
+        bottom: !widget.isEmbedded,
+        child: ListView(
           padding: const EdgeInsets.fromLTRB(20, 12, 20, 36),
           children: [
             // ── Top Header ──
@@ -298,26 +328,32 @@ class _SettingsScreenState extends State<SettingsScreen> {
                     ),
                     const SizedBox(width: 2),
                   ],
-                  Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(
-                        tr(context, 'settings_title'),
-                        style: GoogleFonts.poppins(
-                          fontSize: 23,
-                          fontWeight: FontWeight.w700,
-                          color: AppColors.textDark,
-                          letterSpacing: -0.3,
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          tr(context, 'settings_title'),
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: GoogleFonts.poppins(
+                            fontSize: 23,
+                            fontWeight: FontWeight.w700,
+                            color: AppColors.textDark,
+                            letterSpacing: -0.3,
+                          ),
                         ),
-                      ),
-                      Text(
-                        tr(context, 'settings_sub'),
-                        style: GoogleFonts.inter(
-                          fontSize: 12.5,
-                          color: AppColors.textMuted,
+                        Text(
+                          tr(context, 'settings_sub'),
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: GoogleFonts.inter(
+                            fontSize: 12.5,
+                            color: AppColors.textMuted,
+                          ),
                         ),
-                      ),
-                    ],
+                      ],
+                    ),
                   ),
                 ],
               ),
@@ -360,7 +396,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
                           alignment: Alignment.center,
                           child: Icon(
                             avatar.icon,
-                            color: AppColors.primaryAction,
+                            color: AppColors.primaryText,
                             size: 26,
                           ),
                         ),
@@ -402,7 +438,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
                             style: GoogleFonts.poppins(
                               fontSize: 11.5,
                               fontWeight: FontWeight.w600,
-                              color: AppColors.primaryAction,
+                              color: AppColors.primaryText,
                             ),
                           ),
                         ),
@@ -430,7 +466,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
                             icon: isDark
                                 ? Icons.dark_mode_rounded
                                 : Icons.light_mode_rounded,
-                            color: AppColors.primaryAction,
+                            color: AppColors.primaryText,
                             bg: AppColors.lavenderTint,
                           ),
                           const SizedBox(width: 14),
@@ -471,7 +507,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
                       children: [
                         _SettingIcon(
                           icon: Icons.translate_rounded,
-                          color: AppColors.lavender,
+                          color: AppColors.primaryText,
                           bg: AppColors.lavenderTint,
                         ),
                         const SizedBox(width: 14),
@@ -530,7 +566,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
                             children: [
                               _SettingIcon(
                                 icon: Icons.notifications_active_rounded,
-                                color: AppColors.primaryAction,
+                                color: AppColors.primaryText,
                                 bg: AppColors.lavenderTint,
                               ),
                               const SizedBox(width: 14),
@@ -577,7 +613,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
                                     initialTime:
                                         const TimeOfDay(hour: 19, minute: 0),
                                   );
-                                  if (picked != null) {
+                                  if (picked != null && context.mounted) {
                                     reminderTime.value = picked.format(context);
                                   }
                                 },
@@ -615,7 +651,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
                                           time,
                                           style: GoogleFonts.poppins(
                                             fontSize: 12.5,
-                                            color: AppColors.primaryAction,
+                                            color: AppColors.primaryText,
                                             fontWeight: FontWeight.w600,
                                           ),
                                         ),
@@ -645,7 +681,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
                         children: [
                           _SettingIcon(
                             icon: Icons.local_fire_department_rounded,
-                            color: AppColors.lavender,
+                            color: AppColors.primaryText,
                             bg: AppColors.lavenderTint,
                           ),
                           const SizedBox(width: 14),
@@ -724,7 +760,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
                                       style: GoogleFonts.poppins(
                                         fontSize: 28,
                                         fontWeight: FontWeight.w700,
-                                        color: AppColors.primaryAction,
+                                        color: AppColors.primaryText,
                                       ),
                                     ),
                                     Text(
@@ -864,6 +900,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
             ),
           ],
         ),
+      ),
     );
   }
 
@@ -969,7 +1006,7 @@ class _SegmentToggle extends StatelessWidget {
               child: AnimatedContainer(
                 duration: const Duration(milliseconds: 200),
                 curve: Curves.easeOutCubic,
-                padding: const EdgeInsets.symmetric(vertical: 10),
+                padding: const EdgeInsets.symmetric(vertical: 10, horizontal: 6),
                 alignment: Alignment.center,
                 decoration: BoxDecoration(
                   color: selected ? AppColors.primaryAction : Colors.transparent,
@@ -986,6 +1023,8 @@ class _SegmentToggle extends StatelessWidget {
                 ),
                 child: Text(
                   opt.$2,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
                   style: GoogleFonts.poppins(
                     fontWeight: FontWeight.w600,
                     fontSize: 12.5,

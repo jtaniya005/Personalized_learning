@@ -29,7 +29,7 @@ bool playWebAudioBase64(String base64Data, void Function() onEnded) {
     if (v != null) {
       final res = v.callMethod(
         'playBase64Mp3',
-        [base64Data, js.allowInterop(onEnded)],
+        [base64Data, onEnded],
       );
       return res == true;
     }
@@ -45,7 +45,7 @@ bool speakWebAudioText(String text, String lang, void Function() onEnded) {
     if (v != null) {
       final res = v.callMethod(
         'speakText',
-        [text, lang, js.allowInterop(onEnded)],
+        [text, lang, onEnded],
       );
       return res == true;
     }
@@ -73,23 +73,23 @@ void startLiveVoiceSession({
         'language': language,
         'voice': voice,
         'name': name,
-        'onStateChange': js.allowInterop((state) {
+        'onStateChange': (dynamic state) {
           onStateChange(state.toString());
-        }),
-        'onTranscript': js.allowInterop((text) {
+        },
+        'onTranscript': (dynamic text) {
           onTranscript(text.toString());
-        }),
-        'onAudioLevel': js.allowInterop((lvl) {
+        },
+        'onAudioLevel': (dynamic lvl) {
           if (lvl is num) {
             onAudioLevel(lvl.toDouble());
           }
-        }),
-        'onError': js.allowInterop((err) {
+        },
+        'onError': (dynamic err) {
           onError(err.toString());
-        }),
-        'onDetailsUpdated': js.allowInterop((det) {
+        },
+        'onDetailsUpdated': (dynamic det) {
           onDetailsUpdated(det.toString());
-        }),
+        },
       });
 
       session.callMethod('start', [options]);

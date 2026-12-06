@@ -95,6 +95,8 @@ class _RegisterScreenState extends State<RegisterScreen> {
   @override
   Widget build(BuildContext context) {
     AppThemeScope.of(context);
+    AppLocale.of(context);
+    final canPop = Navigator.of(context).canPop();
     return Scaffold(
       backgroundColor: AppColors.paper,
       body: LavenderWaveBackground(
@@ -104,35 +106,38 @@ class _RegisterScreenState extends State<RegisterScreen> {
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               // ── Top Bar: Back Button ──
-              Container(
-                width: 42,
-                height: 42,
-                decoration: BoxDecoration(
-                  color: AppColors.paperCard,
-                  shape: BoxShape.circle,
-                  border: Border.all(color: AppColors.borderWarm),
-                ),
-                child: IconButton(
-                  icon: Icon(
-                    Icons.arrow_back_ios_new_rounded,
-                    size: 17,
-                    color: AppColors.textDark,
+              if (canPop)
+                Container(
+                  width: 42,
+                  height: 42,
+                  decoration: BoxDecoration(
+                    color: AppColors.paperCard,
+                    shape: BoxShape.circle,
+                    border: Border.all(color: AppColors.borderWarm),
                   ),
-                  onPressed: () => Navigator.of(context).pop(),
+                  child: IconButton(
+                    icon: Icon(
+                      Icons.arrow_back_ios_new_rounded,
+                      size: 17,
+                      color: AppColors.textDark,
+                    ),
+                    onPressed: () => Navigator.of(context).pop(),
+                  ),
                 ),
-              ),
               const SizedBox(height: 24),
 
               // ── Title Row ──
               Row(
                 children: [
-                  Text(
-                    'Create Account',
-                    style: GoogleFonts.poppins(
-                      fontSize: 28,
-                      fontWeight: FontWeight.w700,
-                      color: AppColors.textDark,
-                      letterSpacing: -0.4,
+                  Flexible(
+                    child: Text(
+                      tr(context, 'register_title'),
+                      style: GoogleFonts.poppins(
+                        fontSize: 28,
+                        fontWeight: FontWeight.w700,
+                        color: AppColors.textDark,
+                        letterSpacing: -0.4,
+                      ),
                     ),
                   ),
                   const SizedBox(width: 8),
@@ -143,7 +148,7 @@ class _RegisterScreenState extends State<RegisterScreen> {
 
               // ── Subtitle ──
               Text(
-                'Start your personalized\nlearning experience',
+                tr(context, 'register_sub'),
                 style: GoogleFonts.inter(
                   fontSize: 14.5,
                   fontWeight: FontWeight.w400,
@@ -156,7 +161,7 @@ class _RegisterScreenState extends State<RegisterScreen> {
               // ── 1. Full Name ──
               _buildInputField(
                 controller: nameController,
-                hint: 'Full Name',
+                hint: tr(context, 'full_name_hint'),
                 icon: Icons.person_outline_rounded,
                 iconColor: AppColors.primaryAction,
                 textInputAction: TextInputAction.next,
@@ -166,7 +171,7 @@ class _RegisterScreenState extends State<RegisterScreen> {
               // ── 2. Email Address ──
               _buildInputField(
                 controller: emailController,
-                hint: 'Email Address',
+                hint: tr(context, 'email_hint'),
                 icon: Icons.mail_outline_rounded,
                 iconColor: AppColors.primaryAction,
                 keyboardType: TextInputType.emailAddress,
@@ -177,7 +182,7 @@ class _RegisterScreenState extends State<RegisterScreen> {
               // ── 3. Password ──
               _buildInputField(
                 controller: passwordController,
-                hint: 'Password',
+                hint: tr(context, 'password_hint'),
                 icon: Icons.lock_outline_rounded,
                 iconColor: AppColors.lavender,
                 isPassword: true,
@@ -190,7 +195,7 @@ class _RegisterScreenState extends State<RegisterScreen> {
               // ── 4. Confirm Password ──
               _buildInputField(
                 controller: confirmPasswordController,
-                hint: 'Confirm Password',
+                hint: tr(context, 'confirm_password_hint'),
                 icon: Icons.lock_outline_rounded,
                 iconColor: AppColors.lavender,
                 isPassword: true,
@@ -207,7 +212,7 @@ class _RegisterScreenState extends State<RegisterScreen> {
                       child: CircularProgressIndicator(color: AppColors.primaryAction),
                     )
                   : LavenderButton(
-                      label: 'Create Account',
+                      label: tr(context, 'auth_new'),
                       onTap: _handleRegister,
                     ),
               const SizedBox(height: 26),
@@ -226,9 +231,9 @@ class _RegisterScreenState extends State<RegisterScreen> {
                         color: AppColors.textMuted,
                       ),
                       children: [
-                        const TextSpan(text: 'Already have an account? '),
+                        TextSpan(text: tr(context, 'already_have_account')),
                         TextSpan(
-                          text: 'Log In',
+                          text: tr(context, 'login_link'),
                           style: GoogleFonts.poppins(
                             fontWeight: FontWeight.w600,
                             color: AppColors.primaryAction,
