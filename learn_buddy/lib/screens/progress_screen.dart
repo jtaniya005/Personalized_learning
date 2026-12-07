@@ -25,7 +25,10 @@ class _ProgressScreenState extends State<ProgressScreen> {
 
     return Scaffold(
       backgroundColor: AppColors.paper,
-      body: ListView(
+      body: SafeArea(
+        top: canPop,
+        bottom: canPop,
+        child: ListView(
         padding: const EdgeInsets.fromLTRB(20, 12, 20, 28),
         children: [
           // ── Top Header ──
@@ -219,7 +222,7 @@ class _ProgressScreenState extends State<ProgressScreen> {
                     Expanded(
                       child: _buildMiniStatCard(
                         icon: Icons.assignment_turned_in_rounded,
-                        iconColor: AppColors.primaryAction,
+                        iconColor: AppColors.primaryText,
                         iconBg: AppColors.lavenderTint,
                         label: tr(context, 'tests_taken'),
                         value: '24',
@@ -325,7 +328,7 @@ class _ProgressScreenState extends State<ProgressScreen> {
                           child: Center(
                             child: Icon(
                               Icons.emoji_events_rounded,
-                              color: AppColors.primaryAction,
+                              color: AppColors.primaryText,
                               size: 22,
                             ),
                           ),
@@ -343,7 +346,7 @@ class _ProgressScreenState extends State<ProgressScreen> {
                 'Mathematics',
                 '95% ${tr(context, 'accuracy')}',
                 0.95,
-                AppColors.primaryAction,
+                AppColors.primaryText,
                 Icons.calculate_rounded,
               ),
             ),
@@ -353,7 +356,7 @@ class _ProgressScreenState extends State<ProgressScreen> {
                 'Physics',
                 '72% ${tr(context, 'accuracy')}',
                 0.72,
-                AppColors.lavender,
+                AppColors.primaryText,
                 Icons.science_rounded,
               ),
             ),
@@ -363,7 +366,7 @@ class _ProgressScreenState extends State<ProgressScreen> {
                 'Chemistry',
                 '68% ${tr(context, 'accuracy')}',
                 0.68,
-                AppColors.lavender,
+                AppColors.primaryText,
                 Icons.biotech_rounded,
               ),
             ),
@@ -373,7 +376,7 @@ class _ProgressScreenState extends State<ProgressScreen> {
                 'English',
                 '78% ${tr(context, 'accuracy')}',
                 0.78,
-                AppColors.primaryAction,
+                AppColors.primaryText,
                 Icons.menu_book_rounded,
               ),
             ),
@@ -404,6 +407,7 @@ class _ProgressScreenState extends State<ProgressScreen> {
             ),
           ],
         ],
+      ),
       ),
     );
   }
@@ -527,7 +531,7 @@ class _ProgressScreenState extends State<ProgressScreen> {
                 fontSize: 11,
                 fontWeight: isPeak ? FontWeight.w700 : FontWeight.w500,
                 color: isPeak
-                    ? AppColors.primaryAction
+                    ? AppColors.primaryText
                     : AppColors.textMuted,
               ),
             ),
@@ -594,7 +598,7 @@ class _ProgressScreenState extends State<ProgressScreen> {
                   subtitle,
                   style: GoogleFonts.poppins(
                     fontSize: 11.5,
-                    color: AppColors.primaryAction,
+                    color: AppColors.primaryText,
                     fontWeight: FontWeight.w700,
                   ),
                 ),
@@ -647,7 +651,7 @@ class _ProgressScreenState extends State<ProgressScreen> {
               isCompleted
                   ? Icons.task_alt_rounded
                   : Icons.event_available_rounded,
-              color: isCompleted ? AppColors.successText : AppColors.primaryAction,
+              color: isCompleted ? AppColors.successText : AppColors.primaryText,
               size: 20,
             ),
           ),
@@ -688,7 +692,7 @@ class _ProgressScreenState extends State<ProgressScreen> {
                 fontSize: 11,
                 fontWeight: FontWeight.w600,
                 color:
-                    isCompleted ? AppColors.successText : AppColors.primaryAction,
+                    isCompleted ? AppColors.successText : AppColors.primaryText,
               ),
             ),
           ),

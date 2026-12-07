@@ -1,7 +1,6 @@
 import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
-import 'dart:typed_data';
 import 'package:audioplayers/audioplayers.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter_tts/flutter_tts.dart';
@@ -111,7 +110,7 @@ class AudioPlaybackService {
           await _audioPlayer.play(DeviceFileSource(tempFile.path));
         }
 
-        return _playbackCompleter!.future;
+        return await _playbackCompleter!.future;
       } catch (e) {
         debugPrint('Server audio playback failed: $e, falling back to TTS');
         // Fall through to TTS
@@ -130,7 +129,7 @@ class AudioPlaybackService {
 
         final result = await _flutterTts.speak(text.trim());
         if (result == 1) {
-          return _playbackCompleter!.future;
+          return await _playbackCompleter!.future;
         } else {
           _finishPlayback();
         }

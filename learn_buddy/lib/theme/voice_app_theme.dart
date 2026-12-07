@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:google_fonts/google_fonts.dart';
 import '../state/app_settings.dart';
 import 'app_theme.dart';
 
@@ -24,7 +25,8 @@ class VoiceAppColors {
   // Status Colors
   static const Color statusOnline = AppColors.lightGreen;
   static const Color statusOffline = AppColors.marigoldDeep;
-  static const Color statusWarning = AppColors.creamPeach;
+  static Color get statusWarning =>
+      _dark ? AppColors.creamPeach : const Color(0xFFB45309);
   static const Color recordingRed = AppColors.marigoldDeep;
 
   // Dynamic Text Colors
@@ -98,7 +100,9 @@ class VoiceAppTheme {
               onPrimary: Colors.white,
               onSurface: VoiceAppColors.textPrimary,
             ),
-      fontFamily: 'Inter',
+      textTheme: GoogleFonts.interTextTheme(
+        isDark ? ThemeData.dark().textTheme : ThemeData.light().textTheme,
+      ),
       appBarTheme: AppBarTheme(
         backgroundColor: Colors.transparent,
         elevation: 0,

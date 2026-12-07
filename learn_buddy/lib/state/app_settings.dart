@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 /// Whether the app is in dark mode. Read directly by [AppColors] getters
 /// and propagated via [AppThemeScope] so every screen rebuilds immediately.
@@ -17,14 +18,71 @@ final ValueNotifier<bool> streakAlertOn = ValueNotifier(true);
 final ValueNotifier<List<String>> weakSubjectsNotifier =
     ValueNotifier<List<String>>([]);
 
+/// Persists user preferences across app restarts using SharedPreferences.
+class AppSettings {
+  AppSettings._();
+
+  static const _kDark = 'pref_is_dark';
+  static const _kLang = 'pref_language';
+  static const _kDailyGoal = 'pref_daily_goal_minutes';
+  static const _kBuddyTone = 'pref_buddy_tone';
+  static const _kDailyReminder = 'pref_daily_reminder_on';
+  static const _kReminderTime = 'pref_reminder_time';
+  static const _kStreakAlert = 'pref_streak_alert_on';
+  static const _kWeakSubjects = 'pref_weak_subjects';
+
+  static bool _initialized = false;
+
+  static Future<void> init() async {
+    if (_initialized) return;
+    _initialized = true;
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      isDarkNotifier.value = prefs.getBool(_kDark) ?? isDarkNotifier.value;
+      languageNotifier.value =
+          prefs.getString(_kLang) ?? languageNotifier.value;
+      dailyGoalMinutes.value =
+          prefs.getInt(_kDailyGoal) ?? dailyGoalMinutes.value;
+      buddyTone.value = prefs.getString(_kBuddyTone) ?? buddyTone.value;
+      dailyReminderOn.value =
+          prefs.getBool(_kDailyReminder) ?? dailyReminderOn.value;
+      reminderTime.value =
+          prefs.getString(_kReminderTime) ?? reminderTime.value;
+      streakAlertOn.value =
+          prefs.getBool(_kStreakAlert) ?? streakAlertOn.value;
+      final savedWeak = prefs.getStringList(_kWeakSubjects);
+      if (savedWeak != null) {
+        weakSubjectsNotifier.value = savedWeak;
+      }
+
+      isDarkNotifier.addListener(() => prefs.setBool(_kDark, isDarkNotifier.value));
+      languageNotifier
+          .addListener(() => prefs.setString(_kLang, languageNotifier.value));
+      dailyGoalMinutes
+          .addListener(() => prefs.setInt(_kDailyGoal, dailyGoalMinutes.value));
+      buddyTone.addListener(() => prefs.setString(_kBuddyTone, buddyTone.value));
+      dailyReminderOn.addListener(
+          () => prefs.setBool(_kDailyReminder, dailyReminderOn.value));
+      reminderTime
+          .addListener(() => prefs.setString(_kReminderTime, reminderTime.value));
+      streakAlertOn
+          .addListener(() => prefs.setBool(_kStreakAlert, streakAlertOn.value));
+      weakSubjectsNotifier.addListener(
+          () => prefs.setStringList(_kWeakSubjects, weakSubjectsNotifier.value));
+    } catch (_) {
+      // Ignore persistence errors in tests or restricted environments.
+    }
+  }
+}
+
 /// Inherited wrapper around [isDarkNotifier]. Call `AppThemeScope.of(context)`
 /// in any screen's `build()` so dark-mode toggles rebuild it instantaneously.
 class AppThemeScope extends InheritedNotifier<ValueNotifier<bool>> {
   const AppThemeScope({
     super.key,
-    required ValueNotifier<bool> notifier,
-    required Widget child,
-  }) : super(notifier: notifier, child: child);
+    required ValueNotifier<bool> super.notifier,
+    required super.child,
+  });
 
   static bool of(BuildContext context) {
     final widget = context.dependOnInheritedWidgetOfExactType<AppThemeScope>();
@@ -38,9 +96,9 @@ class AppThemeScope extends InheritedNotifier<ValueNotifier<bool>> {
 class AppLocale extends InheritedNotifier<ValueNotifier<String>> {
   const AppLocale({
     super.key,
-    required ValueNotifier<String> notifier,
-    required Widget child,
-  }) : super(notifier: notifier, child: child);
+    required ValueNotifier<String> super.notifier,
+    required super.child,
+  });
 
   static String of(BuildContext context) {
     final widget = context.dependOnInheritedWidgetOfExactType<AppLocale>();
@@ -320,4 +378,32 @@ final Map<String, Map<String, String>> _strings = {
     'en': 'A classic game against your study buddy.',
     'hi': 'अपने स्टडी बडी के साथ एक क्लासिक गेम।',
   },
+  'play_again': {'en': 'Play Again', 'hi': 'फिर से खेलें'},
+  'back_to_games': {'en': 'Back to games', 'hi': 'गेम्स पर वापस जाएं'},
+  'splash_tagline': {
+    'en': 'Your AI Study Companion',
+    'hi': 'आपका AI स्टडी साथी',
+  },
+  'score_label': {'en': 'Score', 'hi': 'स्कोर'},
+  'moves_label': {'en': 'Moves', 'hi': 'चालें'},
+  'your_turn': {'en': 'Your turn (X)', 'hi': 'आपकी बारी (X)'},
+  'buddy_turn': {'en': 'Buddy is thinking...', 'hi': 'बडी सोच रहा है...'},
+  'you_won': {'en': 'You won! 🎉', 'hi': 'आप जीत गए! 🎉'},
+  'ai_won': {'en': 'Buddy won! 🤖', 'hi': 'बडी जीत गया! 🤖'},
+  'draw_title': {'en': "It's a draw! 🤝", 'hi': 'मैच ड्रॉ रहा! 🤝'},
+  'you_won_msg': {
+    'en': 'Great moves! You outsmarted me this time.',
+    'hi': 'शानदार चालें! इस बार आपने मुझे हरा दिया।',
+  },
+  'ai_won_msg': {
+    'en': "Good game! Don't worry, I practice a lot. Rematch?",
+    'hi': 'अच्छा खेले! चिंता मत करो, मैं बहुत अभ्यास करता हूँ। फिर से खेलें?',
+  },
+  'draw_msg': {
+    'en': "Wow, we're evenly matched! Another round?",
+    'hi': 'वाह, बराबर की टक्कर रही! एक और राउंड?',
+  },
+  'memory_won_title': {'en': 'Memory Master! 🧠', 'hi': 'मेमोरी मास्टर! 🧠'},
+  'times_up': {'en': "Time's Up! ⏱️", 'hi': 'समय समाप्त! ⏱️'},
+  'incredible_speed': {'en': 'Incredible Speed! ⚡', 'hi': 'कमाल की रफ़्तार! ⚡'},
 };

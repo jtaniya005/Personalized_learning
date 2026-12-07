@@ -70,25 +70,22 @@ class _RegisterScreenState extends State<RegisterScreen> {
       studentClass: 10,
     );
 
+    if (!mounted) return;
     setState(() => isLoading = false);
 
     if (res['success'] == true) {
-      if (mounted) {
-        Navigator.of(context).pushReplacement(
-          FadeSlidePageRoute(
-            page: ClassSelectionScreen(user: res['user']),
-          ),
-        );
-      }
+      Navigator.of(context).pushReplacement(
+        FadeSlidePageRoute(
+          page: ClassSelectionScreen(user: res['user']),
+        ),
+      );
     } else {
-      if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-            backgroundColor: AppColors.deepLavender,
-            content: Text(res['message'] ?? 'Registration failed', style: const TextStyle(color: Colors.white)),
-          ),
-        );
-      }
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          backgroundColor: AppColors.deepLavender,
+          content: Text(res['message'] ?? 'Registration failed', style: const TextStyle(color: Colors.white)),
+        ),
+      );
     }
   }
 

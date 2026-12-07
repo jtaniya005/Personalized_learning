@@ -214,7 +214,7 @@ class _VoiceSettingsDialogState extends State<VoiceSettingsDialog> {
                   ),
                   Switch(
                     value: widget.controller.ttsEnabled,
-                    activeColor: VoiceAppColors.primaryCyan,
+                    activeThumbColor: VoiceAppColors.primaryCyan,
                     onChanged: (val) {
                       widget.controller.setTtsEnabled(val);
                       setState(() {});

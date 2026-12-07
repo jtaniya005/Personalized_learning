@@ -1,8 +1,8 @@
 import 'dart:math';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import '../../state/app_settings.dart';
 import '../../theme/app_theme.dart';
-import '../../widgets/notebook_card.dart';
 import '../../widgets/game_results_overlay.dart';
 import '../../widgets/bouncing_button.dart';
 import '../../widgets/shake_widget.dart';
@@ -21,6 +21,7 @@ class _MathSprintGameState extends State<MathSprintGame> with SingleTickerProvid
   final Random _random = Random();
 
   int _score = 0;
+  int _roundId = 0;
   bool _isGameOver = false;
 
   late String _question;
@@ -91,6 +92,8 @@ class _MathSprintGameState extends State<MathSprintGame> with SingleTickerProvid
   void _handleAnswer(int selected) async {
     if (_selectedAnswer != null || _isGameOver) return; // Prevent multiple taps
 
+    final currentRound = _roundId;
+
     setState(() {
       _selectedAnswer = selected;
       _wasCorrect = selected == _correctAnswer;
@@ -103,8 +106,8 @@ class _MathSprintGameState extends State<MathSprintGame> with SingleTickerProvid
     });
 
     await Future.delayed(const Duration(milliseconds: 600));
-    
-    if (mounted && !_isGameOver) {
+
+    if (mounted && !_isGameOver && _roundId == currentRound) {
       setState(() {
         _selectedAnswer = null;
         _wasCorrect = null;
@@ -115,15 +118,17 @@ class _MathSprintGameState extends State<MathSprintGame> with SingleTickerProvid
 
   void _restartGame() {
     setState(() {
+      _roundId++;
       _score = 0;
       _isGameOver = false;
       _selectedAnswer = null;
       _wasCorrect = null;
       _generateQuestion();
     });
+    final currentRound = _roundId;
     _timerController.reset();
     _timerController.forward().whenComplete(() {
-      if (mounted) {
+      if (mounted && _roundId == currentRound) {
         setState(() {
           _isGameOver = true;
         });
@@ -139,6 +144,9 @@ class _MathSprintGameState extends State<MathSprintGame> with SingleTickerProvid
 
   @override
   Widget build(BuildContext context) {
+    AppThemeScope.of(context);
+    AppLocale.of(context);
+
     return Scaffold(
       backgroundColor: AppColors.paper,
       appBar: AppBar(
@@ -146,7 +154,7 @@ class _MathSprintGameState extends State<MathSprintGame> with SingleTickerProvid
           icon: const Icon(Icons.close_rounded),
           onPressed: widget.onBackToGames,
         ),
-        title: const Text('Quick Math Sprint'),
+        title: Text(tr(context, 'game_math_title')),
       ),
       body: SafeArea(
         child: Stack(
@@ -182,9 +190,9 @@ class _MathSprintGameState extends State<MathSprintGame> with SingleTickerProvid
                           );
                         },
                         child: Text(
-                          'Score: $_score',
+                          '${tr(context, 'score_label')}: $_score',
                           style: Theme.of(context).textTheme.titleMedium?.copyWith(
-                            color: AppColors.primaryAction,
+                            color: AppColors.primaryText,
                           ),
                         ),
                       ),
@@ -313,7 +321,10 @@ class _MathSprintGameState extends State<MathSprintGame> with SingleTickerProvid
           if (_isGameOver)
             GameResultsOverlay(
               score: _score,
-              title: "Time's up!",
+              isWin: _score > 0,
+              title: _score > 20
+                  ? tr(context, 'incredible_speed')
+                  : tr(context, 'times_up'),
               message: "You solved $_score questions!\n${_getResultMessage()}",
               onPlayAgain: _restartGame,
               onBackToGames: widget.onBackToGames,

@@ -30,6 +30,7 @@ class _StudentDetailsScreenState extends State<StudentDetailsScreen> {
   final nameController = TextEditingController(text: 'Amit');
   final schoolController = TextEditingController(text: 'Delhi Public School');
   int selectedClass = 10;
+  int selectedAvatarIndex = 0;
   String selectedBoard = 'CBSE';
   String selectedStream = 'Science';
 
@@ -51,8 +52,13 @@ class _StudentDetailsScreenState extends State<StudentDetailsScreen> {
     super.initState();
     final user = widget.initialUser ?? AuthService.currentUser;
     if (user != null) {
-      if (user['name'] != null) nameController.text = user['name'];
-      if (user['student_class'] != null) selectedClass = user['student_class'];
+      if (user['name'] != null) nameController.text = user['name'].toString();
+      if (user['student_class'] != null) {
+        selectedClass = (user['student_class'] as num?)?.toInt() ?? 10;
+      }
+      if (user['avatar_index'] != null) {
+        selectedAvatarIndex = (user['avatar_index'] as num?)?.toInt() ?? 0;
+      }
     }
   }
 
@@ -104,40 +110,50 @@ class _StudentDetailsScreenState extends State<StudentDetailsScreen> {
       uploadedFileName = fileName;
 
       // Call Backend Marksheet Extract & 10th/12th Validation
-      try {
-        final extractRes = await AuthService.extractMarksheet(fileBytes, fileName);
-        if (extractRes['success'] == true) {
-          final data = extractRes['data'];
-          final marksList = data['marks'] as List? ?? [];
-          if (marksList.isNotEmpty) {
-            extractedMarks = marksList.map((m) {
-              final sub = (m['subject'] ?? 'Subject').toString();
-              final obt = (m['marks_obtained'] as num?)?.toInt() ?? 70;
-              final tot = (m['total_marks'] as num?)?.toInt() ?? 100;
-              return {
-                'subject': sub,
-                'icon': _getSubjectIcon(sub),
-                'obtained': obt,
-                'total': tot,
-                'percent': tot > 0 ? ((obt / tot) * 100).round() : 0,
-              };
-            }).toList();
-          }
-        }
-      } catch (_) {
-        // Fallback to sample extracted marks from design mockup
-      }
-
+      final extractRes = await AuthService.extractMarksheet(fileBytes, fileName);
       if (!mounted) return;
-      setState(() {
-        isUploading = false;
-        currentStep = OnboardingStep.marksheetReview;
-      });
+      if (extractRes['success'] == true) {
+        final data = extractRes['data'];
+        final marksList = data['marks'] as List? ?? [];
+        if (marksList.isNotEmpty) {
+          extractedMarks = marksList.map((m) {
+            final sub = (m['subject'] ?? 'Subject').toString();
+            final obt = (m['marks_obtained'] as num?)?.toInt() ?? 70;
+            final tot = (m['total_marks'] as num?)?.toInt() ?? 100;
+            return {
+              'subject': sub,
+              'icon': _getSubjectIcon(sub),
+              'obtained': obt,
+              'total': tot,
+              'percent': tot > 0 ? ((obt / tot) * 100).round() : 0,
+            };
+          }).toList();
+          setState(() {
+            isUploading = false;
+            ocrError = null;
+            currentStep = OnboardingStep.marksheetReview;
+          });
+        } else {
+          setState(() {
+            isUploading = false;
+            ocrError =
+                'Could not detect subjects in "$fileName". Please upload a clearer marksheet or try Sample Data below.';
+          });
+        }
+      } else {
+        setState(() {
+          isUploading = false;
+          ocrError = (extractRes['message'] ??
+                  'Could not extract marks from "$fileName". Try another photo or use Sample Data below.')
+              .toString();
+        });
+      }
     } catch (e) {
       if (!mounted) return;
       setState(() {
         isUploading = false;
-        currentStep = OnboardingStep.marksheetReview;
+        ocrError =
+            'Unable to scan marksheet right now. Check your connection or continue with Sample Data below.';
       });
     }
   }
@@ -155,7 +171,10 @@ class _StudentDetailsScreenState extends State<StudentDetailsScreen> {
       FadeSlidePageRoute(
         page: HomeScreen(
           studentClass: selectedClass,
-          studentName: nameController.text.trim().isNotEmpty ? nameController.text.trim() : 'Amit',
+          studentName: nameController.text.trim().isNotEmpty
+              ? nameController.text.trim()
+              : 'Amit',
+          avatarIndex: selectedAvatarIndex,
         ),
       ),
       (route) => false,
@@ -314,7 +333,7 @@ class _StudentDetailsScreenState extends State<StudentDetailsScreen> {
                           style: GoogleFonts.poppins(
                             fontSize: 15,
                             fontWeight: FontWeight.w600,
-                            color: AppColors.primaryAction,
+                            color: AppColors.primaryText,
                           ),
                         ),
                       ],
@@ -332,7 +351,7 @@ class _StudentDetailsScreenState extends State<StudentDetailsScreen> {
                           child: Center(
                             child: Icon(
                               Icons.file_upload_outlined,
-                              color: AppColors.primaryAction,
+                              color: AppColors.primaryText,
                               size: 32,
                             ),
                           ),
@@ -344,7 +363,7 @@ class _StudentDetailsScreenState extends State<StudentDetailsScreen> {
                           style: GoogleFonts.poppins(
                             fontSize: 16,
                             fontWeight: FontWeight.w700,
-                            color: AppColors.primaryAction,
+                            color: AppColors.primaryText,
                           ),
                         ),
                         const SizedBox(height: 4),
@@ -361,6 +380,35 @@ class _StudentDetailsScreenState extends State<StudentDetailsScreen> {
             ),
           ),
         ),
+        if (ocrError != null) ...[
+          const SizedBox(height: 16),
+          Container(
+            width: double.infinity,
+            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 11),
+            decoration: BoxDecoration(
+              color: AppColors.errorBg,
+              borderRadius: BorderRadius.circular(14),
+            ),
+            child: Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Icon(Icons.error_outline_rounded, size: 18, color: AppColors.errorText),
+                const SizedBox(width: 8),
+                Expanded(
+                  child: Text(
+                    ocrError!,
+                    style: GoogleFonts.inter(
+                      fontSize: 12.5,
+                      color: AppColors.errorText,
+                      height: 1.35,
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ],
+
         const SizedBox(height: 24),
 
         // ── Two Buttons: Take Photo & Choose File ──
@@ -418,7 +466,7 @@ class _StudentDetailsScreenState extends State<StudentDetailsScreen> {
             style: GoogleFonts.poppins(
               fontSize: 13,
               fontWeight: FontWeight.w600,
-              color: AppColors.primaryAction,
+              color: AppColors.primaryText,
             ),
           ),
         ),
@@ -438,20 +486,24 @@ class _StudentDetailsScreenState extends State<StudentDetailsScreen> {
           backgroundColor: AppColors.paperCard,
           side: BorderSide(color: AppColors.borderHighlight, width: 1.2),
           shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
-          padding: const EdgeInsets.symmetric(horizontal: 14),
+          padding: const EdgeInsets.symmetric(horizontal: 12),
         ),
         onPressed: onTap,
         child: Row(
           mainAxisAlignment: MainAxisAlignment.center,
           children: [
-            Icon(icon, size: 18, color: AppColors.primaryAction),
-            const SizedBox(width: 8),
-            Text(
-              label,
-              style: GoogleFonts.poppins(
-                fontSize: 13.5,
-                fontWeight: FontWeight.w600,
-                color: AppColors.primaryAction,
+            Icon(icon, size: 18, color: AppColors.primaryText),
+            const SizedBox(width: 6),
+            Flexible(
+              child: Text(
+                label,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: GoogleFonts.poppins(
+                  fontSize: 13.5,
+                  fontWeight: FontWeight.w600,
+                  color: AppColors.primaryText,
+                ),
               ),
             ),
           ],
@@ -603,7 +655,7 @@ class _StudentDetailsScreenState extends State<StudentDetailsScreen> {
                           style: GoogleFonts.inter(
                             fontSize: 13,
                             fontWeight: FontWeight.w600,
-                            color: AppColors.primaryAction,
+                            color: AppColors.primaryText,
                           ),
                         ),
                       ),
@@ -649,58 +701,66 @@ class _StudentDetailsScreenState extends State<StudentDetailsScreen> {
                 ],
               ),
               const SizedBox(height: 12),
-              Wrap(
-                spacing: 10,
-                runSpacing: 8,
-                children: [
-                  // Strengths: Maths
-                  Container(
-                    padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
-                    decoration: BoxDecoration(
-                      color: AppColors.successBg,
-                      borderRadius: BorderRadius.circular(20),
-                    ),
-                    child: Row(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        Icon(Icons.check_circle_rounded, color: AppColors.successText, size: 14),
-                        const SizedBox(width: 6),
-                        Text(
-                          'Strengths: Maths',
-                          style: GoogleFonts.poppins(
-                            fontSize: 11.5,
-                            fontWeight: FontWeight.w600,
-                            color: AppColors.successText,
-                          ),
+              Builder(
+                builder: (_) {
+                  final sorted = List<Map<String, dynamic>>.from(extractedMarks)
+                    ..sort((a, b) =>
+                        ((b['percent'] as num?) ?? 0).compareTo((a['percent'] as num?) ?? 0));
+                  final strongest =
+                      sorted.isNotEmpty ? sorted.first['subject'].toString() : 'Maths';
+                  final weakest =
+                      sorted.length > 1 ? sorted.last['subject'].toString() : strongest;
+                  return Wrap(
+                    spacing: 10,
+                    runSpacing: 8,
+                    children: [
+                      Container(
+                        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+                        decoration: BoxDecoration(
+                          color: AppColors.successBg,
+                          borderRadius: BorderRadius.circular(20),
                         ),
-                      ],
-                    ),
-                  ),
-
-                  // Focus: Chemistry
-                  Container(
-                    padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
-                    decoration: BoxDecoration(
-                      color: AppColors.errorBg,
-                      borderRadius: BorderRadius.circular(20),
-                    ),
-                    child: Row(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        Icon(Icons.track_changes_rounded, color: AppColors.errorText, size: 14),
-                        const SizedBox(width: 6),
-                        Text(
-                          'Focus: Chemistry',
-                          style: GoogleFonts.poppins(
-                            fontSize: 11.5,
-                            fontWeight: FontWeight.w600,
-                            color: AppColors.errorText,
-                          ),
+                        child: Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            Icon(Icons.check_circle_rounded, color: AppColors.successText, size: 14),
+                            const SizedBox(width: 6),
+                            Text(
+                              'Strengths: $strongest',
+                              style: GoogleFonts.poppins(
+                                fontSize: 11.5,
+                                fontWeight: FontWeight.w600,
+                                color: AppColors.successText,
+                              ),
+                            ),
+                          ],
                         ),
-                      ],
-                    ),
-                  ),
-                ],
+                      ),
+                      Container(
+                        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+                        decoration: BoxDecoration(
+                          color: AppColors.errorBg,
+                          borderRadius: BorderRadius.circular(20),
+                        ),
+                        child: Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            Icon(Icons.track_changes_rounded, color: AppColors.errorText, size: 14),
+                            const SizedBox(width: 6),
+                            Text(
+                              'Focus: $weakest',
+                              style: GoogleFonts.poppins(
+                                fontSize: 11.5,
+                                fontWeight: FontWeight.w600,
+                                color: AppColors.errorText,
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ],
+                  );
+                },
               ),
             ],
           ),
@@ -738,7 +798,7 @@ class _StudentDetailsScreenState extends State<StudentDetailsScreen> {
               ),
               child: Icon(
                 Icons.track_changes_rounded,
-                color: AppColors.primaryAction,
+                color: AppColors.primaryText,
                 size: 22,
               ),
             ),

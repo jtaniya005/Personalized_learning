@@ -202,7 +202,7 @@ class AppTheme {
                   : AppColors.lavenderSurface),
           hourMinuteTextColor: WidgetStateColor.resolveWith((states) =>
               states.contains(WidgetState.selected)
-                  ? AppColors.primaryAction
+                  ? AppColors.primaryText
                   : AppColors.textDark),
           dayPeriodColor: WidgetStateColor.resolveWith((states) =>
               states.contains(WidgetState.selected)
@@ -223,7 +223,7 @@ class AppTheme {
             foregroundColor: AppColors.textMuted,
           ),
           confirmButtonStyle: TextButton.styleFrom(
-            foregroundColor: AppColors.primaryAction,
+            foregroundColor: AppColors.primaryText,
             textStyle: GoogleFonts.poppins(fontWeight: FontWeight.w700),
           ),
         ),

@@ -51,10 +51,6 @@ class _ShakeWidgetState extends State<ShakeWidget> with SingleTickerProviderStat
     return AnimatedBuilder(
       animation: _controller,
       builder: (context, child) {
-        // Sine wave for shake
-        final sineValue = 10 * (1 - _controller.value) * -1 * (1 - cos(_controller.value * 3.14 * 4));
-        // Custom simple shake function: offset based on sine
-        // Actually a simpler shake: 
         final progress = _controller.value;
         final offset = 8 * (1 - progress) * sin(progress * 6 * 3.14159);
 

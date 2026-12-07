@@ -11,7 +11,14 @@ import '../services/auth_service.dart';
 import 'ai_chat_screen.dart';
 
 class StudyMaterialScreen extends StatefulWidget {
-  const StudyMaterialScreen({super.key});
+  final int studentClass;
+  final String studentName;
+
+  const StudyMaterialScreen({
+    super.key,
+    this.studentClass = 10,
+    this.studentName = 'Amit',
+  });
 
   @override
   State<StudyMaterialScreen> createState() => _StudyMaterialScreenState();
@@ -141,7 +148,7 @@ class _StudyMaterialScreenState extends State<StudyMaterialScreen> {
                 style: GoogleFonts.poppins(
                   fontSize: 11,
                   fontWeight: FontWeight.w600,
-                  color: AppColors.primaryAction,
+                  color: AppColors.primaryText,
                 ),
               ),
             ),
@@ -183,7 +190,7 @@ class _StudyMaterialScreenState extends State<StudyMaterialScreen> {
               height: 46,
               child: OutlinedButton.icon(
                 style: OutlinedButton.styleFrom(
-                  foregroundColor: AppColors.primaryAction,
+                  foregroundColor: AppColors.primaryText,
                   side: BorderSide(color: AppColors.borderHighlight),
                   shape: RoundedRectangleBorder(
                     borderRadius: BorderRadius.circular(16),
@@ -192,7 +199,14 @@ class _StudyMaterialScreenState extends State<StudyMaterialScreen> {
                 onPressed: () {
                   Navigator.pop(ctx);
                   Navigator.of(context).push(
-                    FadeSlidePageRoute(page: const AiChatScreen()),
+                    FadeSlidePageRoute(
+                      page: AiChatScreen(
+                        studentClass: widget.studentClass,
+                        studentName: widget.studentName,
+                        initialPrompt:
+                            'Explain ${task['title']} (${task['subject']}) in simple step-by-step points.',
+                      ),
+                    ),
                   );
                 },
                 icon: const Icon(Icons.chat_bubble_outline_rounded, size: 17),
@@ -317,7 +331,7 @@ class _StudyMaterialScreenState extends State<StudyMaterialScreen> {
             style: GoogleFonts.poppins(
               fontWeight: FontWeight.w700,
               fontSize: 13.5,
-              color: AppColors.primaryAction,
+              color: AppColors.primaryText,
             ),
           ),
           const SizedBox(height: 4),
@@ -345,7 +359,10 @@ class _StudyMaterialScreenState extends State<StudyMaterialScreen> {
 
     return Scaffold(
       backgroundColor: AppColors.paper,
-      body: ListView(
+      body: SafeArea(
+        top: canPop,
+        bottom: canPop,
+        child: ListView(
           padding: const EdgeInsets.fromLTRB(20, 12, 20, 28),
           children: [
             // ── Top Bar ──
@@ -461,7 +478,7 @@ class _StudyMaterialScreenState extends State<StudyMaterialScreen> {
                             style: GoogleFonts.inter(
                               fontSize: 12,
                               fontWeight: FontWeight.w600,
-                              color: AppColors.primaryAction,
+                              color: AppColors.primaryText,
                             ),
                           ),
                           const SizedBox(height: 6),
@@ -549,7 +566,9 @@ class _StudyMaterialScreenState extends State<StudyMaterialScreen> {
                                   : null,
                             ),
                             child: Text(
-                              entry.value,
+                              entry.key == 0
+                                  ? tr(context, 'all_tasks')
+                                  : entry.value,
                               style: GoogleFonts.poppins(
                                 fontSize: 12.5,
                                 fontWeight: isSelected
@@ -615,7 +634,7 @@ class _StudyMaterialScreenState extends State<StudyMaterialScreen> {
                                 ),
                                 child: Icon(
                                   t['icon'] as IconData,
-                                  color: color,
+                                  color: AppColors.primaryText,
                                   size: 22,
                                 ),
                               ),
@@ -631,7 +650,7 @@ class _StudyMaterialScreenState extends State<StudyMaterialScreen> {
                                           style: GoogleFonts.poppins(
                                             fontSize: 11,
                                             fontWeight: FontWeight.w600,
-                                            color: AppColors.primaryAction,
+                                            color: AppColors.primaryText,
                                           ),
                                         ),
                                         if (progress >= 1.0) ...[
@@ -680,7 +699,7 @@ class _StudyMaterialScreenState extends State<StudyMaterialScreen> {
                                   style: GoogleFonts.poppins(
                                     fontSize: 11.5,
                                     fontWeight: FontWeight.w700,
-                                    color: AppColors.primaryAction,
+                                    color: AppColors.primaryText,
                                   ),
                                 ),
                               ),
@@ -724,6 +743,7 @@ class _StudyMaterialScreenState extends State<StudyMaterialScreen> {
             }),
           ],
         ),
+      ),
     );
   }
 }

@@ -19,20 +19,7 @@ class VoiceAssistantScreen extends StatefulWidget {
 
   /// Helper factory to automatically instantiate services & controller
   static Widget withNewController() {
-    return FutureBuilder<VoiceAssistantController>(
-      future: VoiceAssistantController.create(),
-      builder: (context, snapshot) {
-        if (!snapshot.hasData) {
-          return Scaffold(
-            backgroundColor: VoiceAppColors.bgPrimary,
-            body: Center(
-              child: CircularProgressIndicator(color: VoiceAppColors.primaryAction),
-            ),
-          );
-        }
-        return VoiceAssistantScreen(controller: snapshot.data!);
-      },
-    );
+    return const _ManagedVoiceAssistantScreen();
   }
 
   @override
@@ -226,22 +213,25 @@ class _VoiceAssistantScreenState extends State<VoiceAssistantScreen> {
               ),
             ),
             SafeArea(
-              child: Column(
-                children: [
-                  if (controller.lastError != null)
-                    _buildErrorBanner(controller.lastError!),
-                  Expanded(
-                    child: controller.messages.isEmpty
-                        ? _buildEmptyState()
-                        : _buildMessageList(),
-                  ),
-                  if (controller.isSpeaking) ...[
-                    _buildStopSpeakingPill(),
-                    const SizedBox(height: 8),
+              child: Padding(
+                padding: const EdgeInsets.only(top: kToolbarHeight),
+                child: Column(
+                  children: [
+                    if (controller.lastError != null)
+                      _buildErrorBanner(controller.lastError!),
+                    Expanded(
+                      child: controller.messages.isEmpty
+                          ? _buildEmptyState()
+                          : _buildMessageList(),
+                    ),
+                    if (controller.isSpeaking) ...[
+                      _buildStopSpeakingPill(),
+                      const SizedBox(height: 8),
+                    ],
+                    _buildVoiceControlCenter(),
+                    _buildBottomInputBar(),
                   ],
-                  _buildVoiceControlCenter(),
-                  _buildBottomInputBar(),
-                ],
+                ),
               ),
             ),
           ],
@@ -444,7 +434,6 @@ class _VoiceAssistantScreenState extends State<VoiceAssistantScreen> {
         stateColor = VoiceAppColors.primaryAction;
         break;
       case AssistantState.idle:
-      default:
         stateDescription = 'Tap to speak';
         stateColor = VoiceAppColors.textSecondary;
         break;
@@ -521,6 +510,75 @@ class _VoiceAssistantScreenState extends State<VoiceAssistantScreen> {
           ],
         ),
       ),
+    );
+  }
+}
+
+class _ManagedVoiceAssistantScreen extends StatefulWidget {
+  const _ManagedVoiceAssistantScreen();
+
+  @override
+  State<_ManagedVoiceAssistantScreen> createState() =>
+      _ManagedVoiceAssistantScreenState();
+}
+
+class _ManagedVoiceAssistantScreenState
+    extends State<_ManagedVoiceAssistantScreen> {
+  late final Future<VoiceAssistantController> _controllerFuture;
+  VoiceAssistantController? _controller;
+
+  @override
+  void initState() {
+    super.initState();
+    _controllerFuture = VoiceAssistantController.create().then((ctrl) {
+      if (!mounted) {
+        ctrl.dispose();
+      } else {
+        _controller = ctrl;
+      }
+      return ctrl;
+    });
+  }
+
+  @override
+  void dispose() {
+    _controller?.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return FutureBuilder<VoiceAssistantController>(
+      future: _controllerFuture,
+      builder: (context, snapshot) {
+        if (snapshot.hasError) {
+          return Scaffold(
+            backgroundColor: VoiceAppColors.bgPrimary,
+            appBar: AppBar(backgroundColor: Colors.transparent),
+            body: Center(
+              child: Padding(
+                padding: const EdgeInsets.all(24),
+                child: Text(
+                  'Could not initialize Voice Assistant: ${snapshot.error}',
+                  textAlign: TextAlign.center,
+                  style: TextStyle(color: VoiceAppColors.textPrimary),
+                ),
+              ),
+            ),
+          );
+        }
+        if (!snapshot.hasData) {
+          return Scaffold(
+            backgroundColor: VoiceAppColors.bgPrimary,
+            body: Center(
+              child: CircularProgressIndicator(
+                color: VoiceAppColors.primaryAction,
+              ),
+            ),
+          );
+        }
+        return VoiceAssistantScreen(controller: snapshot.data!);
+      },
     );
   }
 }

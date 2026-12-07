@@ -69,30 +69,54 @@ class _AuthChoiceScreenState extends State<AuthChoiceScreen> {
             email: email,
             password: password,
           );
-        } catch (_) {
-          // Fallback to local test credentials if offline or mock
+        } on FirebaseAuthException catch (e) {
+          const fallbackCodes = {
+            'network-request-failed',
+            'operation-not-allowed',
+            'configuration-not-found',
+          };
+          if (!fallbackCodes.contains(e.code)) {
+            if (mounted) {
+              setState(() => _errorMessage = e.message ?? 'Invalid email or password.');
+            }
+            return;
+          }
         }
       } else {
         // Sign Up Flow
         try {
-          await FirebaseAuth.instance.createUserWithEmailAndPassword(
+          final cred = await FirebaseAuth.instance.createUserWithEmailAndPassword(
             email: email,
             password: password,
           );
-        } catch (_) {
-          // Fallback to local profile
+          if (name.isNotEmpty) {
+            await cred.user?.updateDisplayName(name);
+          }
+        } on FirebaseAuthException catch (e) {
+          const fallbackCodes = {
+            'network-request-failed',
+            'operation-not-allowed',
+            'configuration-not-found',
+          };
+          if (!fallbackCodes.contains(e.code)) {
+            if (mounted) {
+              setState(() => _errorMessage = e.message ?? 'Could not create account.');
+            }
+            return;
+          }
         }
       }
 
       // Check profile or direct to StudentDetails / Home
       if (!mounted) return;
       final cached = AuthService.currentUser;
-      if (cached != null) {
+      if (_selectedTab == 0 && cached != null) {
         Navigator.of(context).pushAndRemoveUntil(
           FadeSlidePageRoute(
             page: HomeScreen(
               studentClass: (cached['student_class'] as num?)?.toInt() ?? 10,
               studentName: (cached['name'] ?? 'Amit').toString(),
+              avatarIndex: (cached['avatar_index'] as num?)?.toInt() ?? 0,
             ),
           ),
           (route) => false,
@@ -118,13 +142,40 @@ class _AuthChoiceScreenState extends State<AuthChoiceScreen> {
     }
   }
 
+  Future<void> _forgotPassword() async {
+    final email = _emailController.text.trim();
+    if (email.isEmpty || !email.contains('@')) {
+      setState(() => _errorMessage = 'Enter your email above to reset your password.');
+      return;
+    }
+    setState(() => _errorMessage = null);
+    try {
+      await FirebaseAuth.instance.sendPasswordResetEmail(email: email);
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text('Password reset link sent to $email'),
+        ),
+      );
+    } on FirebaseAuthException catch (e) {
+      if (!mounted) return;
+      setState(() => _errorMessage = e.message ?? 'Could not send reset email.');
+    } catch (_) {
+      if (!mounted) return;
+      setState(() => _errorMessage = 'Could not send reset email. Please try again.');
+    }
+  }
+
   void _socialLogin(String provider) async {
+    if (_isLoading) return;
+    final cached = AuthService.currentUser;
     // Quick one-tap social login into Home, clearing Login from back stack
     Navigator.of(context).pushAndRemoveUntil(
       FadeSlidePageRoute(
-        page: const HomeScreen(
-          studentClass: 10,
-          studentName: 'Amit',
+        page: HomeScreen(
+          studentClass: (cached?['student_class'] as num?)?.toInt() ?? 10,
+          studentName: (cached?['name'] ?? 'Amit').toString(),
+          avatarIndex: (cached?['avatar_index'] as num?)?.toInt() ?? 0,
         ),
       ),
       (route) => false,
@@ -133,7 +184,7 @@ class _AuthChoiceScreenState extends State<AuthChoiceScreen> {
 
   @override
   Widget build(BuildContext context) {
-    AppThemeScope.of(context);
+    final isDark = AppThemeScope.of(context);
     AppLocale.of(context);
 
     return Scaffold(
@@ -159,7 +210,7 @@ class _AuthChoiceScreenState extends State<AuthChoiceScreen> {
                       style: GoogleFonts.poppins(
                         fontSize: 28,
                         fontWeight: FontWeight.w700,
-                        color: AppColors.primaryAction,
+                        color: isDark ? AppColors.textDark : AppColors.deepLavender,
                         letterSpacing: -0.7,
                       ),
                     ),
@@ -168,7 +219,7 @@ class _AuthChoiceScreenState extends State<AuthChoiceScreen> {
                       style: GoogleFonts.poppins(
                         fontSize: 28,
                         fontWeight: FontWeight.w700,
-                        color: AppColors.lavender,
+                        color: isDark ? AppColors.primaryText : AppColors.lavender,
                         letterSpacing: -0.7,
                       ),
                     ),
@@ -267,13 +318,7 @@ class _AuthChoiceScreenState extends State<AuthChoiceScreen> {
                 Align(
                   alignment: Alignment.centerRight,
                   child: TextButton(
-                    onPressed: () {
-                      ScaffoldMessenger.of(context).showSnackBar(
-                        const SnackBar(
-                          content: Text('Password reset link sent to your email!'),
-                        ),
-                      );
-                    },
+                    onPressed: _isLoading ? null : _forgotPassword,
                     child: Text(
                       tr(context, 'forgot_password'),
                       style: GoogleFonts.inter(

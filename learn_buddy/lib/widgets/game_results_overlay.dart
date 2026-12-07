@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:google_fonts/google_fonts.dart';
+import '../state/app_settings.dart';
 import '../theme/app_theme.dart';
 import '../widgets/lavender_widgets.dart';
 import '../widgets/confetti_overlay.dart';
@@ -8,6 +9,7 @@ class GameResultsOverlay extends StatelessWidget {
   final int score;
   final String title;
   final String message;
+  final bool? isWin;
   final VoidCallback onPlayAgain;
   final VoidCallback onBackToGames;
 
@@ -16,12 +18,17 @@ class GameResultsOverlay extends StatelessWidget {
     required this.score,
     required this.title,
     required this.message,
+    this.isWin,
     required this.onPlayAgain,
     required this.onBackToGames,
   });
 
   @override
   Widget build(BuildContext context) {
+    AppThemeScope.of(context);
+    AppLocale.of(context);
+    final shouldCelebrate = isWin ?? (score > 0);
+
     return Container(
       color: AppColors.paper.withOpacity(0.92),
       alignment: Alignment.center,
@@ -49,10 +56,11 @@ class GameResultsOverlay extends StatelessWidget {
                 children: [
                   Text(
                     title,
+                    textAlign: TextAlign.center,
                     style: GoogleFonts.poppins(
                       fontSize: 22,
                       fontWeight: FontWeight.w700,
-                      color: AppColors.primaryAction,
+                      color: AppColors.primaryText,
                     ),
                   ),
                   const SizedBox(height: 8),
@@ -63,7 +71,7 @@ class GameResultsOverlay extends StatelessWidget {
                   ),
                   const SizedBox(height: 28),
                   LavenderButton(
-                    label: 'Play Again',
+                    label: tr(context, 'play_again'),
                     showArrow: false,
                     height: 50,
                     onTap: onPlayAgain,
@@ -83,7 +91,7 @@ class GameResultsOverlay extends StatelessWidget {
                         ),
                       ),
                       child: Text(
-                        'Back to games',
+                        tr(context, 'back_to_games'),
                         style: GoogleFonts.poppins(
                           fontSize: 14,
                           fontWeight: FontWeight.w600,
@@ -95,9 +103,7 @@ class GameResultsOverlay extends StatelessWidget {
               ),
             ),
             ConfettiOverlay(
-              isPlaying: score > 0 ||
-                  title.contains('won') ||
-                  title.contains('Incredible'),
+              isPlaying: shouldCelebrate,
             ),
           ],
         ),

@@ -63,6 +63,14 @@ class _HomeScreenState extends State<HomeScreen> {
           studentClass: studentClass,
           studentName: studentName,
           avatarIndex: avatarIndex,
+          onProfileUpdated: (name, avatar, cls) {
+            if (!mounted) return;
+            setState(() {
+              studentName = name;
+              avatarIndex = avatar;
+              studentClass = cls;
+            });
+          },
         ),
       ),
     );
@@ -103,7 +111,10 @@ class _HomeScreenState extends State<HomeScreen> {
         onOpenAiChat: _openAiChat,
       ),
       const ProgressScreen(),
-      const StudyMaterialScreen(),
+      StudyMaterialScreen(
+        studentClass: studentClass,
+        studentName: studentName,
+      ),
       SettingsScreen(
         studentClass: studentClass,
         studentName: studentName,
@@ -121,7 +132,7 @@ class _HomeScreenState extends State<HomeScreen> {
     ];
 
     return PopScope(
-      canPop: false,
+      canPop: navIndex == 0,
       onPopInvokedWithResult: (didPop, _) {
         if (!didPop && navIndex != 0) {
           setState(() => navIndex = 0);
@@ -312,28 +323,28 @@ class _HomeDashboardBodyState extends State<_HomeDashboardBody> {
           'chapters': '12 chapters',
           'accuracy': 0.95,
           'icon': Icons.calculate_rounded,
-          'color': AppColors.primaryAction,
+          'color': AppColors.primaryText,
         },
         {
           'name': 'Physics',
           'chapters': '10 chapters',
           'accuracy': 0.72,
           'icon': Icons.science_rounded,
-          'color': AppColors.lavender,
+          'color': AppColors.primaryText,
         },
         {
           'name': 'Chemistry',
           'chapters': '9 chapters',
           'accuracy': 0.68,
           'icon': Icons.biotech_rounded,
-          'color': AppColors.lavender,
+          'color': AppColors.primaryText,
         },
         {
           'name': 'English',
           'chapters': '8 chapters',
           'accuracy': 0.78,
           'icon': Icons.menu_book_rounded,
-          'color': AppColors.primaryAction,
+          'color': AppColors.primaryText,
         },
       ];
 
@@ -394,7 +405,7 @@ class _HomeDashboardBodyState extends State<_HomeDashboardBody> {
                         style: GoogleFonts.poppins(
                           fontSize: 11,
                           fontWeight: FontWeight.w600,
-                          color: AppColors.primaryAction,
+                          color: AppColors.primaryText,
                         ),
                       ),
                     ),
@@ -403,7 +414,7 @@ class _HomeDashboardBodyState extends State<_HomeDashboardBody> {
                 const SizedBox(height: 14),
                 _buildNotificationItem(
                   icon: Icons.local_fire_department_rounded,
-                  iconColor: AppColors.primaryAction,
+                  iconColor: AppColors.primaryText,
                   bg: AppColors.lavenderTint,
                   title: '12-Day Streak Active',
                   subtitle: 'Finish 1 more task today to keep your streak going.',
@@ -412,7 +423,7 @@ class _HomeDashboardBodyState extends State<_HomeDashboardBody> {
                 const SizedBox(height: 10),
                 _buildNotificationItem(
                   icon: Icons.menu_book_rounded,
-                  iconColor: AppColors.lavender,
+                  iconColor: AppColors.primaryText,
                   bg: AppColors.lavenderTint,
                   title: 'Chemistry Revision Ready',
                   subtitle: 'Quick flashcards are ready for Electrochemistry.',
@@ -666,15 +677,7 @@ class _HomeDashboardBodyState extends State<_HomeDashboardBody> {
                 onTap: () => widget.onSelectTab(1),
                 child: Container(
                   decoration: BoxDecoration(
-                    gradient: const LinearGradient(
-                      begin: Alignment.topLeft,
-                      end: Alignment.bottomRight,
-                      colors: [
-                        Color(0xFF6551B2),
-                        Color(0xFF4E4085),
-                        Color(0xFF3F366A),
-                      ],
-                    ),
+                    gradient: AppColors.primaryGradient,
                     borderRadius: BorderRadius.circular(24),
                     boxShadow: [
                       BoxShadow(
@@ -980,7 +983,7 @@ class _HomeDashboardBodyState extends State<_HomeDashboardBody> {
                                 child: Center(
                                   child: Icon(
                                     Icons.menu_book_rounded,
-                                    color: AppColors.primaryAction,
+                                    color: AppColors.primaryText,
                                     size: 22,
                                   ),
                                 ),
@@ -1078,14 +1081,20 @@ class _HomeDashboardBodyState extends State<_HomeDashboardBody> {
                       Expanded(
                         child: _buildQuickToolCard(
                           icon: Icons.document_scanner_rounded,
-                          iconColor: AppColors.primaryAction,
+                          iconColor: AppColors.primaryText,
                           iconBg: AppColors.lavenderTint,
                           title: tr(context, 'marksheet_scan'),
                           subtitle: tr(context, 'score_breakdown'),
                           onTap: () {
                             Navigator.of(context).push(
                               FadeSlidePageRoute(
-                                page: const StudentDetailsScreen(),
+                                page: StudentDetailsScreen(
+                                  initialUser: {
+                                    'name': widget.studentName,
+                                    'student_class': widget.studentClass,
+                                    'avatar_index': widget.avatarIndex,
+                                  },
+                                ),
                               ),
                             );
                           },
@@ -1095,7 +1104,7 @@ class _HomeDashboardBodyState extends State<_HomeDashboardBody> {
                       Expanded(
                         child: _buildQuickToolCard(
                           icon: Icons.sports_esports_rounded,
-                          iconColor: AppColors.lavender,
+                          iconColor: AppColors.primaryText,
                           iconBg: AppColors.lavenderTint,
                           title: tr(context, 'brain_break'),
                           subtitle: tr(context, 'focus_games'),
