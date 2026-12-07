@@ -126,8 +126,8 @@ class _PhoneOtpScreenState extends State<PhoneOtpScreen> {
       backgroundColor: AppColors.paper,
       appBar: AppBar(title: const Text('')),
       body: LavenderWaveBackground(
-        child: Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 24),
+        child: SingleChildScrollView(
+          padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 16),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
@@ -169,27 +169,31 @@ class _PhoneOtpScreenState extends State<PhoneOtpScreen> {
                       ),
               ] else ...[
                 Row(
-                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
                   children: List.generate(6, (i) {
-                    return SizedBox(
-                      width: 45,
-                      child: TextField(
-                        controller: otpControllers[i],
-                        textAlign: TextAlign.center,
-                        keyboardType: TextInputType.number,
-                        maxLength: 1,
-                        style: Theme.of(context)
-                            .textTheme
-                            .headlineMedium
-                            ?.copyWith(fontSize: 22),
-                        decoration: const InputDecoration(counterText: ''),
-                        onChanged: (val) {
-                          if (val.isNotEmpty && i < 5) {
-                            FocusScope.of(context).nextFocus();
-                          } else if (val.isEmpty && i > 0) {
-                            FocusScope.of(context).previousFocus();
-                          }
-                        },
+                    return Expanded(
+                      child: Padding(
+                        padding: EdgeInsets.only(right: i < 5 ? 8 : 0),
+                        child: TextField(
+                          controller: otpControllers[i],
+                          textAlign: TextAlign.center,
+                          keyboardType: TextInputType.number,
+                          maxLength: 1,
+                          style: Theme.of(context)
+                              .textTheme
+                              .headlineMedium
+                              ?.copyWith(fontSize: 22),
+                          decoration: const InputDecoration(
+                            counterText: '',
+                            contentPadding: EdgeInsets.symmetric(vertical: 12),
+                          ),
+                          onChanged: (val) {
+                            if (val.isNotEmpty && i < 5) {
+                              FocusScope.of(context).nextFocus();
+                            } else if (val.isEmpty && i > 0) {
+                              FocusScope.of(context).previousFocus();
+                            }
+                          },
+                        ),
                       ),
                     );
                   }),

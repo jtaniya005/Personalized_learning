@@ -34,41 +34,50 @@ class _ProgressScreenState extends State<ProgressScreen> {
             child: Row(
               mainAxisAlignment: MainAxisAlignment.spaceBetween,
               children: [
-                Row(
-                  children: [
-                    if (canPop) ...[
-                      IconButton(
-                        icon: Icon(
-                          Icons.arrow_back_rounded,
-                          color: AppColors.textDark,
-                        ),
-                        onPressed: () => Navigator.of(context).pop(),
-                      ),
-                      const SizedBox(width: 2),
-                    ],
-                    Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text(
-                          tr(context, 'my_learning'),
-                          style: GoogleFonts.poppins(
-                            fontSize: 23,
-                            fontWeight: FontWeight.w700,
+                Expanded(
+                  child: Row(
+                    children: [
+                      if (canPop) ...[
+                        IconButton(
+                          icon: Icon(
+                            Icons.arrow_back_rounded,
                             color: AppColors.textDark,
-                            letterSpacing: -0.3,
                           ),
+                          onPressed: () => Navigator.of(context).pop(),
                         ),
-                        Text(
-                          tr(context, 'weekly_perf_sub'),
-                          style: GoogleFonts.inter(
-                            fontSize: 12.5,
-                            color: AppColors.textMuted,
-                          ),
-                        ),
+                        const SizedBox(width: 2),
                       ],
-                    ),
-                  ],
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(
+                              tr(context, 'my_learning'),
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: GoogleFonts.poppins(
+                                fontSize: 23,
+                                fontWeight: FontWeight.w700,
+                                color: AppColors.textDark,
+                                letterSpacing: -0.3,
+                              ),
+                            ),
+                            Text(
+                              tr(context, 'weekly_perf_sub'),
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: GoogleFonts.inter(
+                                fontSize: 12.5,
+                                color: AppColors.textMuted,
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ],
+                  ),
                 ),
+                const SizedBox(width: 8),
                 Container(
                   padding: const EdgeInsets.symmetric(
                     horizontal: 11,
@@ -84,7 +93,7 @@ class _ProgressScreenState extends State<ProgressScreen> {
                     style: GoogleFonts.poppins(
                       fontSize: 11.5,
                       fontWeight: FontWeight.w600,
-                      color: AppColors.primaryAction,
+                      color: AppColors.primaryText,
                     ),
                   ),
                 ),
@@ -132,41 +141,52 @@ class _ProgressScreenState extends State<ProgressScreen> {
                     Row(
                       mainAxisAlignment: MainAxisAlignment.spaceBetween,
                       children: [
-                        Text(
-                          tr(context, 'study_time'),
-                          style: GoogleFonts.inter(
-                            fontSize: 13,
-                            fontWeight: FontWeight.w600,
-                            color: AppColors.textMuted,
+                        Flexible(
+                          child: Text(
+                            tr(context, 'study_time'),
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: GoogleFonts.inter(
+                              fontSize: 13,
+                              fontWeight: FontWeight.w600,
+                              color: AppColors.textMuted,
+                            ),
                           ),
                         ),
-                        Container(
-                          padding: const EdgeInsets.symmetric(
-                            horizontal: 10,
-                            vertical: 4,
-                          ),
-                          decoration: BoxDecoration(
-                            color: AppColors.successBg,
-                            borderRadius: BorderRadius.circular(10),
-                          ),
-                          child: Row(
-                            mainAxisSize: MainAxisSize.min,
-                            children: [
-                              Icon(
-                                Icons.trending_up_rounded,
-                                size: 13,
-                                color: AppColors.successText,
-                              ),
-                              const SizedBox(width: 4),
-                              Text(
-                                tr(context, 'vs_last_week'),
-                                style: GoogleFonts.inter(
-                                  fontSize: 11,
-                                  fontWeight: FontWeight.w600,
+                        const SizedBox(width: 8),
+                        Flexible(
+                          child: Container(
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 10,
+                              vertical: 4,
+                            ),
+                            decoration: BoxDecoration(
+                              color: AppColors.successBg,
+                              borderRadius: BorderRadius.circular(10),
+                            ),
+                            child: Row(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                Icon(
+                                  Icons.trending_up_rounded,
+                                  size: 13,
                                   color: AppColors.successText,
                                 ),
-                              ),
-                            ],
+                                const SizedBox(width: 4),
+                                Flexible(
+                                  child: Text(
+                                    tr(context, 'vs_last_week'),
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
+                                    style: GoogleFonts.inter(
+                                      fontSize: 11,
+                                      fontWeight: FontWeight.w600,
+                                      color: AppColors.successText,
+                                    ),
+                                  ),
+                                ),
+                              ],
+                            ),
                           ),
                         ),
                       ],
@@ -192,30 +212,33 @@ class _ProgressScreenState extends State<ProgressScreen> {
             // ── 2. Two Stat Cards: Tests Taken & Accuracy ──
             FadeSlideIn(
               index: 3,
-              child: Row(
-                children: [
-                  Expanded(
-                    child: _buildMiniStatCard(
-                      icon: Icons.assignment_turned_in_rounded,
-                      iconColor: AppColors.primaryAction,
-                      iconBg: AppColors.lavenderTint,
-                      label: tr(context, 'tests_taken'),
-                      value: '24',
-                      hint: tr(context, 'four_this_week'),
+              child: IntrinsicHeight(
+                child: Row(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    Expanded(
+                      child: _buildMiniStatCard(
+                        icon: Icons.assignment_turned_in_rounded,
+                        iconColor: AppColors.primaryAction,
+                        iconBg: AppColors.lavenderTint,
+                        label: tr(context, 'tests_taken'),
+                        value: '24',
+                        hint: tr(context, 'four_this_week'),
+                      ),
                     ),
-                  ),
-                  const SizedBox(width: 12),
-                  Expanded(
-                    child: _buildMiniStatCard(
-                      icon: Icons.check_circle_outline_rounded,
-                      iconColor: AppColors.successText,
-                      iconBg: AppColors.successBg,
-                      label: tr(context, 'accuracy'),
-                      value: '87%',
-                      hint: tr(context, 'five_improved'),
+                    const SizedBox(width: 12),
+                    Expanded(
+                      child: _buildMiniStatCard(
+                        icon: Icons.check_circle_outline_rounded,
+                        iconColor: AppColors.successText,
+                        iconBg: AppColors.successBg,
+                        label: tr(context, 'accuracy'),
+                        value: '87%',
+                        hint: tr(context, 'five_improved'),
+                      ),
                     ),
-                  ),
-                ],
+                  ],
+                ),
               ),
             ),
             const SizedBox(height: 22),
@@ -473,7 +496,7 @@ class _ProgressScreenState extends State<ProgressScreen> {
                   style: GoogleFonts.poppins(
                     fontSize: 9.5,
                     fontWeight: FontWeight.w700,
-                    color: AppColors.primaryAction,
+                    color: AppColors.primaryText,
                   ),
                 ),
               ),

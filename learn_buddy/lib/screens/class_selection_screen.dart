@@ -28,114 +28,133 @@ class _ClassSelectionScreenState extends State<ClassSelectionScreen> {
       studentClass: selectedClass,
     );
 
+    if (!mounted) return;
     setState(() => isSaving = false);
 
-    if (mounted) {
-      final updatedUser = Map<String, dynamic>.from(widget.user ?? {});
-      updatedUser['student_class'] = selectedClass;
+    final updatedUser = Map<String, dynamic>.from(widget.user ?? {});
+    updatedUser['student_class'] = selectedClass;
 
-      Navigator.of(context).pushReplacement(
-        FadeSlidePageRoute(
-          page: StudentDetailsScreen(initialUser: updatedUser),
-        ),
-      );
-    }
+    Navigator.of(context).pushReplacement(
+      FadeSlidePageRoute(
+        page: StudentDetailsScreen(initialUser: updatedUser),
+      ),
+    );
   }
 
   @override
   Widget build(BuildContext context) {
     AppThemeScope.of(context);
+    AppLocale.of(context);
+    final canPop = Navigator.of(context).canPop();
     return Scaffold(
       backgroundColor: AppColors.paper,
       body: LavenderWaveBackground(
-        child: Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 16),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              // Top Row with Back Button & Sparkles
-              Row(
+        child: LayoutBuilder(
+          builder: (context, constraints) => SingleChildScrollView(
+            padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 16),
+            child: ConstrainedBox(
+              constraints: BoxConstraints(
+                minHeight: (constraints.maxHeight - 32).clamp(0.0, double.infinity),
+              ),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
                 mainAxisAlignment: MainAxisAlignment.spaceBetween,
                 children: [
-                  Container(
-                    width: 42,
-                    height: 42,
-                    decoration: BoxDecoration(
-                      color: AppColors.paperCard,
-                      shape: BoxShape.circle,
-                      border: Border.all(color: AppColors.borderWarm),
-                    ),
-                    child: IconButton(
-                      icon: Icon(
-                        Icons.arrow_back_ios_new_rounded,
-                        size: 17,
-                        color: AppColors.textDark,
+                  Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      // Top Row with Back Button & Sparkles
+                      Row(
+                        mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                        children: [
+                          if (canPop)
+                            Container(
+                              width: 42,
+                              height: 42,
+                              decoration: BoxDecoration(
+                                color: AppColors.paperCard,
+                                shape: BoxShape.circle,
+                                border: Border.all(color: AppColors.borderWarm),
+                              ),
+                              child: IconButton(
+                                icon: Icon(
+                                  Icons.arrow_back_ios_new_rounded,
+                                  size: 17,
+                                  color: AppColors.textDark,
+                                ),
+                                onPressed: () => Navigator.of(context).pop(),
+                              ),
+                            )
+                          else
+                            const SizedBox(width: 42, height: 42),
+                          const Text('✨', style: TextStyle(fontSize: 22)),
+                        ],
                       ),
-                      onPressed: () => Navigator.of(context).pop(),
-                    ),
+                      const SizedBox(height: 28),
+
+                      // Title: Which Class Are You In?
+                      Text(
+                        tr(context, 'which_class'),
+                        style: GoogleFonts.poppins(
+                          fontSize: 26,
+                          fontWeight: FontWeight.w700,
+                          color: AppColors.textDark,
+                          letterSpacing: -0.4,
+                        ),
+                      ),
+                      const SizedBox(height: 6),
+
+                      // Subtitle
+                      Text(
+                        tr(context, 'choose_class_sub'),
+                        style: GoogleFonts.inter(
+                          fontSize: 14.5,
+                          fontWeight: FontWeight.w400,
+                          color: AppColors.textMuted,
+                        ),
+                      ),
+                      const SizedBox(height: 32),
+
+                      // Option 1: Class 10th Card
+                      _buildClassCard(
+                        classNum: 10,
+                        title: tr(context, 'class_10_title'),
+                        subtitle: tr(context, 'class_10_sub'),
+                        icon: Icons.school_rounded,
+                        iconColor: AppColors.primaryAction,
+                        isSelected: selectedClass == 10,
+                      ),
+                      const SizedBox(height: 18),
+
+                      // Option 2: Class 12th Card
+                      _buildClassCard(
+                        classNum: 12,
+                        title: tr(context, 'class_12_title'),
+                        subtitle: tr(context, 'class_12_sub'),
+                        icon: Icons.school_rounded,
+                        iconColor: AppColors.lavender,
+                        isSelected: selectedClass == 12,
+                      ),
+                      const SizedBox(height: 28),
+                    ],
                   ),
-                  const Text('✨', style: TextStyle(fontSize: 22)),
+
+                  // Primary Button: Continue ➔
+                  Padding(
+                    padding: const EdgeInsets.only(bottom: 16),
+                    child: isSaving
+                        ? Center(
+                            child: CircularProgressIndicator(
+                                color: AppColors.primaryAction),
+                          )
+                        : LavenderButton(
+                            label: tr(context, 'onb_continue'),
+                            onTap: _handleContinue,
+                          ),
+                  ),
                 ],
               ),
-              const SizedBox(height: 28),
-
-              // Title: Which Class Are You In?
-              Text(
-                'Which Class Are You In?',
-                style: GoogleFonts.poppins(
-                  fontSize: 26,
-                  fontWeight: FontWeight.w700,
-                  color: AppColors.textDark,
-                  letterSpacing: -0.4,
-                ),
-              ),
-              const SizedBox(height: 6),
-
-              // Subtitle
-              Text(
-                'Choose your current academic class',
-                style: GoogleFonts.inter(
-                  fontSize: 14.5,
-                  fontWeight: FontWeight.w400,
-                  color: AppColors.textMuted,
-                ),
-              ),
-              const SizedBox(height: 32),
-
-              // Option 1: Class 10th Card
-              _buildClassCard(
-                classNum: 10,
-                title: 'Class 10th',
-                subtitle: 'Build a strong foundation for your future board exams',
-                icon: Icons.school_rounded,
-                iconColor: AppColors.primaryAction,
-                isSelected: selectedClass == 10,
-              ),
-              const SizedBox(height: 18),
-
-              // Option 2: Class 12th Card
-              _buildClassCard(
-                classNum: 12,
-                title: 'Class 12th',
-                subtitle: 'Excel in your board exams and explore career options',
-                icon: Icons.school_rounded,
-                iconColor: AppColors.lavender,
-                isSelected: selectedClass == 12,
-              ),
-
-              const Spacer(),
-
-              // Primary Button: Continue ➔
-              isSaving
-                  ? Center(
-                      child: CircularProgressIndicator(color: AppColors.primaryAction),
-                    )
-                  : LavenderButton(
-                      label: 'Continue',
-                      onTap: _handleContinue,
-                    ),
-              const SizedBox(height: 32),
-            ],
+            ),
           ),
         ),
       ),

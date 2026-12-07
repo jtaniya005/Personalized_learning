@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:google_fonts/google_fonts.dart';
@@ -35,6 +36,8 @@ class _VoiceAssistantModalState extends State<VoiceAssistantModal>
   late AnimationController _pulseController;
   late AnimationController _rotationController;
   late AnimationController _breatheController;
+  StreamSubscription<bool>? _speakingSub;
+  StreamSubscription<double>? _amplitudeSub;
 
   @override
   void initState() {
@@ -55,7 +58,7 @@ class _VoiceAssistantModalState extends State<VoiceAssistantModal>
       duration: const Duration(milliseconds: 2000),
     )..repeat(reverse: true);
 
-    widget.voiceService.speakingStream.listen((isSpeaking) {
+    _speakingSub = widget.voiceService.speakingStream.listen((isSpeaking) {
       if (!isSpeaking && _state == AssistantState.speaking) {
         if (mounted) {
           setState(() {
@@ -68,7 +71,7 @@ class _VoiceAssistantModalState extends State<VoiceAssistantModal>
       }
     });
 
-    widget.voiceService.amplitudeStream.listen((amp) {
+    _amplitudeSub = widget.voiceService.amplitudeStream.listen((amp) {
       if (mounted && _state == AssistantState.listening) {
         setState(() => _amplitude = amp);
       }
@@ -104,7 +107,7 @@ class _VoiceAssistantModalState extends State<VoiceAssistantModal>
         setState(() {
           if (stateStr == 'speaking') {
             _state = AssistantState.speaking;
-            _statusText = 'Midnight Skipper is speaking...';
+            _statusText = 'Learn Buddy is speaking...';
           } else if (stateStr == 'listening') {
             _state = AssistantState.listening;
             _statusText = 'Listening... Speak your question';
@@ -113,7 +116,7 @@ class _VoiceAssistantModalState extends State<VoiceAssistantModal>
             _statusText = 'Connecting to Gemini Live Voice...';
           } else if (stateStr == 'idle') {
             _state = AssistantState.idle;
-            _statusText = 'Tap avatar to talk with Midnight Skipper';
+            _statusText = 'Tap avatar to talk with Learn Buddy';
           }
         });
       },
@@ -142,11 +145,11 @@ class _VoiceAssistantModalState extends State<VoiceAssistantModal>
   }
 
   Future<void> _speakInitialGreeting() async {
-    const greeting = "नमस्ते! मैं आपका पर्सनल मेंटर मिडनाइट स्किपर हूँ। Life is just like a race — जो कभी रुकते नहीं, वही इतिहास रचते हैं! तो चलिए शुरू करते हैं, आपका शुभ नाम क्या है?";
+    const greeting = "नमस्ते! मैं आपका पर्सनल AI मेंटर लर्न बडी हूँ। आज किस टॉपिक में मदद चाहिए?";
     if (!mounted) return;
     setState(() {
       _state = AssistantState.speaking;
-      _statusText = 'Midnight Skipper is speaking...';
+      _statusText = 'Learn Buddy is speaking...';
       _assistantReply = greeting;
     });
 
@@ -170,6 +173,8 @@ class _VoiceAssistantModalState extends State<VoiceAssistantModal>
 
   @override
   void dispose() {
+    _speakingSub?.cancel();
+    _amplitudeSub?.cancel();
     if (kIsWeb) {
       stopLiveVoiceSession();
     }
@@ -249,7 +254,7 @@ class _VoiceAssistantModalState extends State<VoiceAssistantModal>
         _userSpeech = prompt;
         _assistantReply = '';
         _state = AssistantState.thinking;
-        _statusText = 'Midnight Skipper is thinking...';
+        _statusText = 'Learn Buddy is thinking...';
       });
       sendLiveTextPrompt(prompt);
       return;
@@ -305,61 +310,70 @@ class _VoiceAssistantModalState extends State<VoiceAssistantModal>
           ),
         ],
       ),
-      child: SingleChildScrollView(
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            // Drag handle
-            Container(
-              width: 44,
-              height: 4,
-              decoration: BoxDecoration(
-                color: AppColors.lavenderBorder,
-                borderRadius: BorderRadius.circular(4),
-              ),
-            ),
-            const SizedBox(height: 14),
-
-            // Top Header: Title, Status Pill, Close
-            Row(
-              mainAxisAlignment: MainAxisAlignment.spaceBetween,
-              children: [
-                Row(
-                  children: [
-                    Container(
-                      width: 40,
-                      height: 40,
-                      decoration: BoxDecoration(
-                        gradient: const LinearGradient(
-                          colors: [AppColors.deepLavender, AppColors.lavender],
-                          begin: Alignment.topLeft,
-                          end: Alignment.bottomRight,
-                        ),
-                        shape: BoxShape.circle,
-                        boxShadow: [
-                          BoxShadow(
-                            color: AppColors.lavender.withOpacity(0.32),
-                            blurRadius: 10,
-                          ),
-                        ],
-                      ),
-                      child: const Center(
-                        child: Icon(Icons.smart_toy_rounded, size: 22, color: Colors.white),
-                      ),
-                    ),
-                    const SizedBox(width: 12),
-                    Text(
-                      'Voice AI Mentor',
-                      style: GoogleFonts.poppins(
-                        fontSize: 19,
-                        fontWeight: FontWeight.w700,
-                        color: AppColors.textDark,
-                        letterSpacing: -0.3,
-                      ),
-                    ),
-                  ],
+      child: SafeArea(
+        top: false,
+        child: SingleChildScrollView(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              // Drag handle
+              Container(
+                width: 44,
+                height: 4,
+                decoration: BoxDecoration(
+                  color: AppColors.lavenderBorder,
+                  borderRadius: BorderRadius.circular(4),
                 ),
-                Row(
+              ),
+              const SizedBox(height: 14),
+
+              // Top Header: Title, Status Pill, Close
+              Row(
+                mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                children: [
+                  Expanded(
+                    child: Row(
+                      children: [
+                        Container(
+                          width: 40,
+                          height: 40,
+                          decoration: BoxDecoration(
+                            gradient: const LinearGradient(
+                              colors: [AppColors.deepLavender, AppColors.lavender],
+                              begin: Alignment.topLeft,
+                              end: Alignment.bottomRight,
+                            ),
+                            shape: BoxShape.circle,
+                            boxShadow: [
+                              BoxShadow(
+                                color: AppColors.lavender.withOpacity(0.32),
+                                blurRadius: 10,
+                              ),
+                            ],
+                          ),
+                          child: const Center(
+                            child: Icon(Icons.smart_toy_rounded, size: 22, color: Colors.white),
+                          ),
+                        ),
+                        const SizedBox(width: 12),
+                        Expanded(
+                          child: Text(
+                            'Voice AI Mentor',
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: GoogleFonts.poppins(
+                              fontSize: 19,
+                              fontWeight: FontWeight.w700,
+                              color: AppColors.textDark,
+                              letterSpacing: -0.3,
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                  const SizedBox(width: 8),
+                  Row(
                   children: [
                     Container(
                       padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
@@ -503,13 +517,13 @@ class _VoiceAssistantModalState extends State<VoiceAssistantModal>
                     if (_userSpeech.isNotEmpty) ...[
                       Row(
                         children: [
-                          const Icon(Icons.mic_rounded, size: 14, color: AppColors.deepLavender),
+                          Icon(Icons.mic_rounded, size: 14, color: AppColors.primaryAction),
                           const SizedBox(width: 6),
                           Text(
                             'You:',
                             style: GoogleFonts.poppins(
                               fontSize: 11,
-                              color: AppColors.deepLavender,
+                              color: AppColors.primaryAction,
                               fontWeight: FontWeight.w700,
                             ),
                           ),
@@ -587,10 +601,10 @@ class _VoiceAssistantModalState extends State<VoiceAssistantModal>
                           ),
                         ],
                       ),
-                      child: const Center(
+                      child: Center(
                         child: Icon(
                           Icons.volume_up_rounded,
-                          color: AppColors.deepLavender,
+                          color: AppColors.primaryAction,
                           size: 21,
                         ),
                       ),
@@ -678,6 +692,7 @@ class _VoiceAssistantModalState extends State<VoiceAssistantModal>
             ),
           ],
         ),
+      ),
       ),
     );
   }

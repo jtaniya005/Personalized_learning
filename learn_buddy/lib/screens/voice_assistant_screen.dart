@@ -68,6 +68,7 @@ class _VoiceAssistantScreenState extends State<VoiceAssistantScreen> {
 
   void _onControllerUpdate() {
     if (mounted) {
+      setState(() {});
       _scrollToBottom();
     }
   }
@@ -106,7 +107,14 @@ class _VoiceAssistantScreenState extends State<VoiceAssistantScreen> {
           children: [
             const Icon(Icons.delete_sweep_rounded, color: VoiceAppColors.recordingRed),
             const SizedBox(width: 10),
-            Text('Clear Conversation?', style: TextStyle(color: VoiceAppColors.textPrimary)),
+            Expanded(
+              child: Text(
+                'Clear Conversation?',
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: TextStyle(color: VoiceAppColors.textPrimary),
+              ),
+            ),
           ],
         ),
         content: Text(
@@ -169,13 +177,17 @@ class _VoiceAssistantScreenState extends State<VoiceAssistantScreen> {
                 child: const Icon(Icons.graphic_eq_rounded, color: Colors.white, size: 18),
               ),
               const SizedBox(width: 10),
-              Text(
-                'Voice Assistant',
-                style: TextStyle(
-                  fontSize: 18,
-                  fontWeight: FontWeight.bold,
-                  letterSpacing: 0.3,
-                  color: VoiceAppColors.textPrimary,
+              Flexible(
+                child: Text(
+                  'Voice Assistant',
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(
+                    fontSize: 18,
+                    fontWeight: FontWeight.bold,
+                    letterSpacing: 0.3,
+                    color: VoiceAppColors.textPrimary,
+                  ),
                 ),
               ),
             ],

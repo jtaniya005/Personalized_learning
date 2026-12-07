@@ -51,8 +51,10 @@ class LearnBuddyApp extends StatelessWidget {
               builder: (context, constraints) {
                 if (constraints.maxWidth <= 540) return app;
                 final isDark = isDarkNotifier.value;
-                final frameHeight =
-                    (constraints.maxHeight - 32).clamp(640.0, 880.0);
+                final availableHeight = constraints.maxHeight - 32;
+                final frameHeight = availableHeight <= 0
+                    ? constraints.maxHeight
+                    : availableHeight.clamp(0.0, 880.0);
                 final baseMedia = MediaQuery.of(context);
                 return Container(
                   decoration: BoxDecoration(

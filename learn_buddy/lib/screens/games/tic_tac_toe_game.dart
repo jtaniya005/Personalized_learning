@@ -26,18 +26,20 @@ class _TicTacToeGameState extends State<TicTacToeGame> {
   @override
   void initState() {
     super.initState();
-    _startNewGame();
+    _resetBoardState();
+  }
+
+  void _resetBoardState() {
+    _board = List.filled(9, 0);
+    _playerTurn = true;
+    _isGameOver = false;
+    _resultTitle = '';
+    _resultMessage = '';
+    _winningLine = null;
   }
 
   void _startNewGame() {
-    setState(() {
-      _board = List.filled(9, 0);
-      _playerTurn = true;
-      _isGameOver = false;
-      _resultTitle = '';
-      _resultMessage = '';
-      _winningLine = null;
-    });
+    setState(_resetBoardState);
   }
 
   void _onCellTap(int index) async {
@@ -50,11 +52,13 @@ class _TicTacToeGameState extends State<TicTacToeGame> {
 
     if (_checkWin(1)) {
       await Future.delayed(const Duration(milliseconds: 600));
+      if (!mounted) return;
       _endGame("You won! 🎉", "Great moves! You outsmarted me this time.");
       return;
     }
     if (_checkDraw()) {
       await Future.delayed(const Duration(milliseconds: 600));
+      if (!mounted) return;
       _endGame("It's a draw! 🤝", "Wow, we're evenly matched! Another round?");
       return;
     }
@@ -198,12 +202,17 @@ class _TicTacToeGameState extends State<TicTacToeGame> {
                     mainAxisSize: MainAxisSize.min,
                     children: [
                       Text(
-                        _playerTurn ? "Your turn" : "Buddy is thinking...",
+                        (_isGameOver || _winningLine != null || _checkDraw())
+                            ? 'Game Over'
+                            : (_playerTurn ? 'Your turn' : 'Buddy is thinking...'),
                         style: Theme.of(context).textTheme.titleMedium?.copyWith(
                           color: AppColors.inkSoft,
                         ),
                       ),
-                      if (!_playerTurn) ...[
+                      if (!_playerTurn &&
+                          !_isGameOver &&
+                          _winningLine == null &&
+                          !_checkDraw()) ...[
                         const SizedBox(width: 12),
                         const _ThinkingDots(),
                       ]

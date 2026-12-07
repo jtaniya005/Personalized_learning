@@ -19,25 +19,40 @@ class AuthChoiceScreen extends StatefulWidget {
 
 class _AuthChoiceScreenState extends State<AuthChoiceScreen> {
   int _selectedTab = 0; // 0: Login, 1: Sign Up
+  final _nameController = TextEditingController();
   final _emailController = TextEditingController();
   final _passwordController = TextEditingController();
+  final _confirmPasswordController = TextEditingController();
   bool _obscurePassword = true;
+  bool _obscureConfirmPassword = true;
   bool _isLoading = false;
   String? _errorMessage;
 
   @override
   void dispose() {
+    _nameController.dispose();
     _emailController.dispose();
     _passwordController.dispose();
+    _confirmPasswordController.dispose();
     super.dispose();
   }
 
   Future<void> _submit() async {
+    final name = _nameController.text.trim();
     final email = _emailController.text.trim();
     final password = _passwordController.text.trim();
+    final confirmPassword = _confirmPasswordController.text.trim();
 
+    if (_selectedTab == 1 && name.isEmpty) {
+      setState(() => _errorMessage = 'Please enter your full name.');
+      return;
+    }
     if (email.isEmpty || password.isEmpty) {
       setState(() => _errorMessage = 'Please enter both email and password.');
+      return;
+    }
+    if (_selectedTab == 1 && password != confirmPassword) {
+      setState(() => _errorMessage = 'Passwords do not match.');
       return;
     }
 
@@ -85,7 +100,9 @@ class _AuthChoiceScreenState extends State<AuthChoiceScreen> {
       } else {
         Navigator.of(context).pushAndRemoveUntil(
           FadeSlidePageRoute(
-            page: const StudentDetailsScreen(),
+            page: StudentDetailsScreen(
+              initialUser: name.isNotEmpty ? {'name': name} : null,
+            ),
           ),
           (route) => false,
         );
@@ -188,6 +205,17 @@ class _AuthChoiceScreenState extends State<AuthChoiceScreen> {
                 const SizedBox(height: 12),
               ],
 
+              // ── Full Name Input Field (Sign Up only) ──
+              if (_selectedTab == 1) ...[
+                _buildInputField(
+                  controller: _nameController,
+                  hintText: tr(context, 'full_name_hint'),
+                  prefixIcon: Icons.person_outline_rounded,
+                  keyboardType: TextInputType.name,
+                ),
+                const SizedBox(height: 14),
+              ],
+
               // ── Email Input Field ──
               _buildInputField(
                 controller: _emailController,
@@ -213,26 +241,51 @@ class _AuthChoiceScreenState extends State<AuthChoiceScreen> {
                 ),
               ),
 
-              // ── Forgot Password? ──
-              Align(
-                alignment: Alignment.centerRight,
-                child: TextButton(
-                  onPressed: () {
-                    ScaffoldMessenger.of(context).showSnackBar(
-                      const SnackBar(content: Text('Password reset link sent to your email!')),
-                    );
-                  },
-                  child: Text(
-                    tr(context, 'forgot_password'),
-                    style: GoogleFonts.inter(
-                      fontSize: 12.5,
-                      fontWeight: FontWeight.w500,
+              // ── Confirm Password (Sign Up) OR Forgot Password (Login) ──
+              if (_selectedTab == 1) ...[
+                const SizedBox(height: 14),
+                _buildInputField(
+                  controller: _confirmPasswordController,
+                  hintText: tr(context, 'confirm_password_hint'),
+                  prefixIcon: Icons.lock_outline_rounded,
+                  obscureText: _obscureConfirmPassword,
+                  suffixIcon: IconButton(
+                    icon: Icon(
+                      _obscureConfirmPassword
+                          ? Icons.visibility_outlined
+                          : Icons.visibility_off_outlined,
                       color: AppColors.textMuted,
+                      size: 20,
+                    ),
+                    onPressed: () => setState(
+                      () => _obscureConfirmPassword = !_obscureConfirmPassword,
                     ),
                   ),
                 ),
-              ),
-              const SizedBox(height: 8),
+                const SizedBox(height: 18),
+              ] else ...[
+                Align(
+                  alignment: Alignment.centerRight,
+                  child: TextButton(
+                    onPressed: () {
+                      ScaffoldMessenger.of(context).showSnackBar(
+                        const SnackBar(
+                          content: Text('Password reset link sent to your email!'),
+                        ),
+                      );
+                    },
+                    child: Text(
+                      tr(context, 'forgot_password'),
+                      style: GoogleFonts.inter(
+                        fontSize: 12.5,
+                        fontWeight: FontWeight.w500,
+                        color: AppColors.textMuted,
+                      ),
+                    ),
+                  ),
+                ),
+                const SizedBox(height: 8),
+              ],
 
               // ── Action Button: Login → / Sign Up → ──
               _isLoading

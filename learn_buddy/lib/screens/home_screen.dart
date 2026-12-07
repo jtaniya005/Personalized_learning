@@ -3,6 +3,8 @@ import 'package:flutter/material.dart';
 import 'package:google_fonts/google_fonts.dart';
 import 'package:http/http.dart' as http;
 
+import '../config/api_config.dart';
+import '../models/mock_data.dart';
 import '../state/app_settings.dart';
 import '../theme/app_theme.dart';
 import '../widgets/animated_scale_press.dart';
@@ -50,7 +52,7 @@ class _HomeScreenState extends State<HomeScreen> {
       initWebAudioContext();
     }
     http
-        .get(Uri.parse('http://localhost:8000/api/warmup'))
+        .get(Uri.parse('${ApiConfig.baseUrl}/api/warmup'))
         .catchError((_) => http.Response('', 500));
   }
 
@@ -95,6 +97,7 @@ class _HomeScreenState extends State<HomeScreen> {
       _HomeDashboardBody(
         studentClass: studentClass,
         studentName: studentName,
+        avatarIndex: avatarIndex,
         onSelectTab: (idx) => setState(() => navIndex = idx),
         onOpenSettings: _openSettings,
         onOpenAiChat: _openAiChat,
@@ -105,6 +108,15 @@ class _HomeScreenState extends State<HomeScreen> {
         studentClass: studentClass,
         studentName: studentName,
         avatarIndex: avatarIndex,
+        isEmbedded: true,
+        onProfileUpdated: (name, avatar, cls) {
+          if (!mounted) return;
+          setState(() {
+            studentName = name;
+            avatarIndex = avatar;
+            studentClass = cls;
+          });
+        },
       ),
     ];
 
@@ -118,7 +130,10 @@ class _HomeScreenState extends State<HomeScreen> {
       child: Scaffold(
         backgroundColor: AppColors.paper,
         body: SafeArea(
-          child: pages[navIndex],
+          child: IndexedStack(
+            index: navIndex,
+            children: pages,
+          ),
         ),
         bottomNavigationBar: _buildBottomNavigationBar(),
         floatingActionButton: navIndex == 0
@@ -201,56 +216,64 @@ class _HomeScreenState extends State<HomeScreen> {
         color: AppColors.paperCard,
         border: Border(top: BorderSide(color: AppColors.rule, width: 1)),
       ),
-      padding: const EdgeInsets.fromLTRB(8, 8, 8, 10),
-      child: Row(
-        mainAxisAlignment: MainAxisAlignment.spaceAround,
-        children: List.generate(items.length, (i) {
-          final item = items[i];
-          final isActive = navIndex == i;
-          return Expanded(
-            child: GestureDetector(
-              onTap: () => setState(() => navIndex = i),
-              behavior: HitTestBehavior.opaque,
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  AnimatedContainer(
-                    duration: const Duration(milliseconds: 220),
-                    curve: Curves.easeOutCubic,
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 16,
-                      vertical: 5,
-                    ),
-                    decoration: BoxDecoration(
-                      color: isActive
-                          ? AppColors.lavenderTint
-                          : Colors.transparent,
-                      borderRadius: BorderRadius.circular(16),
-                    ),
-                    child: Icon(
-                      isActive ? item.activeIcon : item.icon,
-                      size: 22,
-                      color: isActive
-                          ? AppColors.primaryAction
-                          : AppColors.textSubtle,
-                    ),
+      child: SafeArea(
+        top: false,
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(8, 8, 8, 10),
+          child: Row(
+            mainAxisAlignment: MainAxisAlignment.spaceAround,
+            children: List.generate(items.length, (i) {
+              final item = items[i];
+              final isActive = navIndex == i;
+              return Expanded(
+                child: GestureDetector(
+                  onTap: () => setState(() => navIndex = i),
+                  behavior: HitTestBehavior.opaque,
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      AnimatedContainer(
+                        duration: const Duration(milliseconds: 220),
+                        curve: Curves.easeOutCubic,
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 16,
+                          vertical: 5,
+                        ),
+                        decoration: BoxDecoration(
+                          color: isActive
+                              ? AppColors.lavenderTint
+                              : Colors.transparent,
+                          borderRadius: BorderRadius.circular(16),
+                        ),
+                        child: Icon(
+                          isActive ? item.activeIcon : item.icon,
+                          size: 22,
+                          color: isActive
+                              ? AppColors.primaryText
+                              : AppColors.textSubtle,
+                        ),
+                      ),
+                      const SizedBox(height: 3),
+                      Text(
+                        item.label,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: GoogleFonts.poppins(
+                          fontSize: 11,
+                          fontWeight:
+                              isActive ? FontWeight.w600 : FontWeight.w500,
+                          color: isActive
+                              ? AppColors.primaryText
+                              : AppColors.textSubtle,
+                        ),
+                      ),
+                    ],
                   ),
-                  const SizedBox(height: 3),
-                  Text(
-                    item.label,
-                    style: GoogleFonts.poppins(
-                      fontSize: 11,
-                      fontWeight: isActive ? FontWeight.w600 : FontWeight.w500,
-                      color: isActive
-                          ? AppColors.primaryAction
-                          : AppColors.textSubtle,
-                    ),
-                  ),
-                ],
-              ),
-            ),
-          );
-        }),
+                ),
+              );
+            }),
+          ),
+        ),
       ),
     );
   }
@@ -262,6 +285,7 @@ class _HomeScreenState extends State<HomeScreen> {
 class _HomeDashboardBody extends StatefulWidget {
   final int studentClass;
   final String studentName;
+  final int avatarIndex;
   final ValueChanged<int> onSelectTab;
   final VoidCallback onOpenSettings;
   final VoidCallback onOpenAiChat;
@@ -269,6 +293,7 @@ class _HomeDashboardBody extends StatefulWidget {
   const _HomeDashboardBody({
     required this.studentClass,
     required this.studentName,
+    required this.avatarIndex,
     required this.onSelectTab,
     required this.onOpenSettings,
     required this.onOpenAiChat,
@@ -324,68 +349,78 @@ class _HomeDashboardBodyState extends State<_HomeDashboardBody> {
           border: Border(top: BorderSide(color: AppColors.rule)),
         ),
         padding: const EdgeInsets.fromLTRB(22, 12, 22, 26),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Center(
-              child: Container(
-                width: 42,
-                height: 4.5,
-                decoration: BoxDecoration(
-                  color: AppColors.dotInactive,
-                  borderRadius: BorderRadius.circular(3),
-                ),
-              ),
-            ),
-            const SizedBox(height: 16),
-            Row(
-              mainAxisAlignment: MainAxisAlignment.spaceBetween,
+        child: SafeArea(
+          top: false,
+          child: SingleChildScrollView(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Text(
-                  tr(context, 'study_reminders'),
-                  style: GoogleFonts.poppins(
-                    fontSize: 18,
-                    fontWeight: FontWeight.w700,
-                    color: AppColors.textDark,
-                  ),
-                ),
-                Container(
-                  padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
-                  decoration: BoxDecoration(
-                    color: AppColors.lavenderTint,
-                    borderRadius: BorderRadius.circular(12),
-                  ),
-                  child: Text(
-                    tr(context, 'today'),
-                    style: GoogleFonts.poppins(
-                      fontSize: 11,
-                      fontWeight: FontWeight.w600,
-                      color: AppColors.primaryAction,
+                Center(
+                  child: Container(
+                    width: 42,
+                    height: 4.5,
+                    decoration: BoxDecoration(
+                      color: AppColors.dotInactive,
+                      borderRadius: BorderRadius.circular(3),
                     ),
                   ),
                 ),
+                const SizedBox(height: 16),
+                Row(
+                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                  children: [
+                    Expanded(
+                      child: Text(
+                        tr(context, 'study_reminders'),
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: GoogleFonts.poppins(
+                          fontSize: 18,
+                          fontWeight: FontWeight.w700,
+                          color: AppColors.textDark,
+                        ),
+                      ),
+                    ),
+                    const SizedBox(width: 8),
+                    Container(
+                      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+                      decoration: BoxDecoration(
+                        color: AppColors.lavenderTint,
+                        borderRadius: BorderRadius.circular(12),
+                      ),
+                      child: Text(
+                        tr(context, 'today'),
+                        style: GoogleFonts.poppins(
+                          fontSize: 11,
+                          fontWeight: FontWeight.w600,
+                          color: AppColors.primaryAction,
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 14),
+                _buildNotificationItem(
+                  icon: Icons.local_fire_department_rounded,
+                  iconColor: AppColors.primaryAction,
+                  bg: AppColors.lavenderTint,
+                  title: '12-Day Streak Active',
+                  subtitle: 'Finish 1 more task today to keep your streak going.',
+                  time: '2h ago',
+                ),
+                const SizedBox(height: 10),
+                _buildNotificationItem(
+                  icon: Icons.menu_book_rounded,
+                  iconColor: AppColors.lavender,
+                  bg: AppColors.lavenderTint,
+                  title: 'Chemistry Revision Ready',
+                  subtitle: 'Quick flashcards are ready for Electrochemistry.',
+                  time: '5h ago',
+                ),
               ],
             ),
-            const SizedBox(height: 14),
-            _buildNotificationItem(
-              icon: Icons.local_fire_department_rounded,
-              iconColor: AppColors.primaryAction,
-              bg: AppColors.lavenderTint,
-              title: '12-Day Streak Active',
-              subtitle: 'Finish 1 more task today to keep your streak going.',
-              time: '2h ago',
-            ),
-            const SizedBox(height: 10),
-            _buildNotificationItem(
-              icon: Icons.menu_book_rounded,
-              iconColor: AppColors.lavender,
-              bg: AppColors.lavenderTint,
-              title: 'Chemistry Revision Ready',
-              subtitle: 'Quick flashcards are ready for Electrochemistry.',
-              time: '5h ago',
-            ),
-          ],
+          ),
         ),
       ),
     );
@@ -426,14 +461,19 @@ class _HomeDashboardBodyState extends State<_HomeDashboardBody> {
                 Row(
                   mainAxisAlignment: MainAxisAlignment.spaceBetween,
                   children: [
-                    Text(
-                      title,
-                      style: GoogleFonts.poppins(
-                        fontSize: 13.5,
-                        fontWeight: FontWeight.w600,
-                        color: AppColors.textDark,
+                    Expanded(
+                      child: Text(
+                        title,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: GoogleFonts.poppins(
+                          fontSize: 13.5,
+                          fontWeight: FontWeight.w600,
+                          color: AppColors.textDark,
+                        ),
                       ),
                     ),
+                    const SizedBox(width: 8),
                     Text(
                       time,
                       style: GoogleFonts.inter(
@@ -473,7 +513,8 @@ class _HomeDashboardBodyState extends State<_HomeDashboardBody> {
     AppLocale.of(context);
 
     final displayName =
-        widget.studentName.isNotEmpty ? widget.studentName : 'Amit';
+        widget.studentName.trim().isNotEmpty ? widget.studentName.trim() : 'Amit';
+    final avatar = avatarOptions[widget.avatarIndex % avatarOptions.length];
     final subjects = _subjects();
 
     return Container(
@@ -501,13 +542,10 @@ class _HomeDashboardBodyState extends State<_HomeDashboardBody> {
                         ),
                       ),
                       child: Center(
-                        child: Text(
-                          displayName.substring(0, 1).toUpperCase(),
-                          style: GoogleFonts.poppins(
-                            fontSize: 17,
-                            fontWeight: FontWeight.w700,
-                            color: AppColors.primaryAction,
-                          ),
+                        child: Icon(
+                          avatar.icon,
+                          size: 21,
+                          color: AppColors.primaryText,
                         ),
                       ),
                     ),
@@ -556,7 +594,7 @@ class _HomeDashboardBodyState extends State<_HomeDashboardBody> {
                     children: [
                       Icon(
                         Icons.local_fire_department_rounded,
-                        color: AppColors.primaryAction,
+                        color: AppColors.primaryText,
                         size: 16,
                       ),
                       const SizedBox(width: 3),
@@ -565,7 +603,7 @@ class _HomeDashboardBodyState extends State<_HomeDashboardBody> {
                         style: GoogleFonts.poppins(
                           fontSize: 12.5,
                           fontWeight: FontWeight.w700,
-                          color: AppColors.primaryAction,
+                          color: AppColors.primaryText,
                         ),
                       ),
                     ],
@@ -715,13 +753,13 @@ class _HomeDashboardBodyState extends State<_HomeDashboardBody> {
                             ),
                           ),
                           AnimatedProgressRing(
-                            progress: 0.72,
+                            progress: 0.75,
                             size: 74,
                             strokeWidth: 7,
                             progressColor: AppColors.lavenderSoft,
                             trackColor: Colors.white.withOpacity(0.18),
                             child: Text(
-                              '72%',
+                              '75%',
                               style: GoogleFonts.poppins(
                                 fontSize: 16.5,
                                 fontWeight: FontWeight.w700,
@@ -783,7 +821,7 @@ class _HomeDashboardBodyState extends State<_HomeDashboardBody> {
                         style: GoogleFonts.poppins(
                           fontSize: 12.5,
                           fontWeight: FontWeight.w600,
-                          color: AppColors.primaryAction,
+                          color: AppColors.primaryText,
                         ),
                       ),
                     ),
@@ -791,7 +829,7 @@ class _HomeDashboardBodyState extends State<_HomeDashboardBody> {
                 ),
                 const SizedBox(height: 12),
                 SizedBox(
-                  height: 136,
+                  height: 148,
                   child: ListView.separated(
                     scrollDirection: Axis.horizontal,
                     itemCount: subjects.length,
@@ -863,6 +901,8 @@ class _HomeDashboardBodyState extends State<_HomeDashboardBody> {
                                   children: [
                                     Text(
                                       s['name'] as String,
+                                      maxLines: 1,
+                                      overflow: TextOverflow.ellipsis,
                                       style: GoogleFonts.poppins(
                                         fontSize: 14,
                                         fontWeight: FontWeight.w700,
@@ -871,6 +911,8 @@ class _HomeDashboardBodyState extends State<_HomeDashboardBody> {
                                     ),
                                     Text(
                                       s['chapters'] as String,
+                                      maxLines: 1,
+                                      overflow: TextOverflow.ellipsis,
                                       style: GoogleFonts.inter(
                                         fontSize: 11,
                                         color: AppColors.textMuted,
@@ -1029,38 +1071,41 @@ class _HomeDashboardBodyState extends State<_HomeDashboardBody> {
                   ),
                 ),
                 const SizedBox(height: 12),
-                Row(
-                  children: [
-                    Expanded(
-                      child: _buildQuickToolCard(
-                        icon: Icons.document_scanner_rounded,
-                        iconColor: AppColors.primaryAction,
-                        iconBg: AppColors.lavenderTint,
-                        title: tr(context, 'marksheet_scan'),
-                        subtitle: tr(context, 'score_breakdown'),
-                        onTap: () {
-                          Navigator.of(context).push(
-                            FadeSlidePageRoute(
-                              page: const StudentDetailsScreen(),
-                            ),
-                          );
-                        },
+                IntrinsicHeight(
+                  child: Row(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      Expanded(
+                        child: _buildQuickToolCard(
+                          icon: Icons.document_scanner_rounded,
+                          iconColor: AppColors.primaryAction,
+                          iconBg: AppColors.lavenderTint,
+                          title: tr(context, 'marksheet_scan'),
+                          subtitle: tr(context, 'score_breakdown'),
+                          onTap: () {
+                            Navigator.of(context).push(
+                              FadeSlidePageRoute(
+                                page: const StudentDetailsScreen(),
+                              ),
+                            );
+                          },
+                        ),
                       ),
-                    ),
-                    const SizedBox(width: 12),
-                    Expanded(
-                      child: _buildQuickToolCard(
-                        icon: Icons.sports_esports_rounded,
-                        iconColor: AppColors.lavender,
-                        iconBg: AppColors.lavenderTint,
-                        title: tr(context, 'brain_break'),
-                        subtitle: tr(context, 'focus_games'),
-                        onTap: () {
-                          Navigator.of(context).push(BrainBreakMenu.route());
-                        },
+                      const SizedBox(width: 12),
+                      Expanded(
+                        child: _buildQuickToolCard(
+                          icon: Icons.sports_esports_rounded,
+                          iconColor: AppColors.lavender,
+                          iconBg: AppColors.lavenderTint,
+                          title: tr(context, 'brain_break'),
+                          subtitle: tr(context, 'focus_games'),
+                          onTap: () {
+                            Navigator.of(context).push(BrainBreakMenu.route());
+                          },
+                        ),
                       ),
-                    ),
-                  ],
+                    ],
+                  ),
                 ),
               ],
             ),

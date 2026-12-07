@@ -254,4 +254,70 @@ final Map<String, Map<String, String>> _strings = {
   'send_feedback': {'en': 'Send feedback', 'hi': 'फीडबैक भेजें'},
   'contact_support': {'en': 'Contact support', 'hi': 'सहायता से संपर्क करें'},
   'terms_privacy': {'en': 'Terms & Privacy Policy', 'hi': 'नियम और गोपनीयता नीति'},
+
+  // Class Selection
+  'choose_class_sub': {
+    'en': 'Choose your current academic class',
+    'hi': 'अपनी वर्तमान कक्षा चुनें',
+  },
+  'class_10_title': {'en': 'Class 10th', 'hi': 'कक्षा 10वीं'},
+  'class_10_sub': {
+    'en': 'Build a strong foundation for your future board exams',
+    'hi': 'अपनी बोर्ड परीक्षाओं के लिए मज़बूत नींव बनाएं',
+  },
+  'class_12_title': {'en': 'Class 12th', 'hi': 'कक्षा 12वीं'},
+  'class_12_sub': {
+    'en': 'Excel in your board exams and explore career options',
+    'hi': 'बोर्ड परीक्षा में उत्कृष्ट प्रदर्शन करें और करियर विकल्प जानें',
+  },
+
+  // Marksheet & Roadmap
+  'upload_marksheet_title': {'en': 'Upload Your Marksheet', 'hi': 'अपनी मार्कशीट अपलोड करें'},
+  'upload_marksheet_sub': {
+    'en': 'Scan or upload your Class 10/12 marksheet to get a personalized learning plan.',
+    'hi': 'पर्सनल स्टडी प्लान पाने के लिए कक्षा 10/12 की मार्कशीट स्कैन या अपलोड करें।',
+  },
+  'upload_marksheet_btn': {'en': 'Upload Marksheet', 'hi': 'मार्कशीट अपलोड करें'},
+  'extracting_marksheet': {'en': 'Extracting marksheet...', 'hi': 'मार्कशीट स्कैन हो रही है...'},
+  'take_photo': {'en': 'Take Photo', 'hi': 'फ़ोटो लें'},
+  'choose_file': {'en': 'Choose File', 'hi': 'फ़ाइल चुनें'},
+  'data_secure_note': {
+    'en': 'Your data is secure and only used to\ncreate your learning plan.',
+    'hi': 'आपका डेटा सुरक्षित है और केवल आपका\nस्टडी प्लान बनाने के लिए उपयोग होता है।',
+  },
+  'continue_sample': {'en': 'Continue with Sample Data →', 'hi': 'सैंपल डेटा के साथ आगे बढ़ें →'},
+  'extracted_results': {'en': 'Extracted Results', 'hi': 'प्राप्त परिणाम'},
+  'marksheet_processed': {'en': 'Marksheet processed successfully!', 'hi': 'मार्कशीट सफलतापूर्वक प्रोसेस हो गई!'},
+  'subject_col': {'en': 'Subject', 'hi': 'विषय'},
+  'marks_obtained_col': {'en': 'Marks Obtained', 'hi': 'प्राप्त अंक'},
+  'academic_insight': {'en': 'Academic Insight (AI)', 'hi': 'शैक्षणिक विश्लेषण (AI)'},
+  'generate_study_plan': {'en': 'Generate Study Plan', 'hi': 'स्टडी प्लान बनाएं'},
+  'roadmap_title': {'en': 'Your Personalized\nStudy Roadmap', 'hi': 'आपका पर्सनल\nस्टडी रोडमैप'},
+  'roadmap_sub': {
+    'en': 'AI-created plan based on your performance, goals and available time.',
+    'hi': 'आपके प्रदर्शन, लक्ष्य और उपलब्ध समय के अनुसार AI द्वारा बनाया गया प्लान।',
+  },
+  'start_learning': {'en': 'Start Learning', 'hi': 'पढ़ाई शुरू करें'},
+
+  // Brain Break
+  'brain_break_heading': {'en': 'Time for a quick break! 🎮', 'hi': 'थोड़े ब्रेक का समय! 🎮'},
+  'brain_break_sub': {
+    'en': 'Pick a mini-game to refresh your mind before jumping back into your studies.',
+    'hi': 'पढ़ाई पर लौटने से पहले दिमाग तरोताज़ा करने के लिए एक मिनी-गेम चुनें।',
+  },
+  'game_math_title': {'en': 'Quick Math Sprint', 'hi': 'क्विक मैथ स्प्रिंट'},
+  'game_math_sub': {
+    'en': '30 seconds. How many can you solve?',
+    'hi': '30 सेकंड में कितने सवाल हल कर सकते हैं?',
+  },
+  'game_memory_title': {'en': 'Memory Match', 'hi': 'मेमोरी मैच'},
+  'game_memory_sub': {
+    'en': 'Match the subjects to test your memory.',
+    'hi': 'याददाश्त परखने के लिए विषयों के जोड़े मिलाएं।',
+  },
+  'game_ttt_title': {'en': 'Tic-Tac-Toe vs Buddy', 'hi': 'टिक-टैक-टो बनाम बडी'},
+  'game_ttt_sub': {
+    'en': 'A classic game against your study buddy.',
+    'hi': 'अपने स्टडी बडी के साथ एक क्लासिक गेम।',
+  },
 };

@@ -45,6 +45,8 @@ class AppColors {
   static Color get bulbBg => _dark ? const Color(0xFF3A311D) : const Color(0xFFFFF8E1);
   static Color get warmCreamSurface => _dark ? const Color(0xFF2B2238) : const Color(0xFFF9E9DE);
   static Color get primaryAction => _dark ? const Color(0xFF7B62B1) : const Color(0xFF483F72);
+  /// High-contrast lavender for text, icons, and pills on dark or tinted surfaces.
+  static Color get primaryText => _dark ? const Color(0xFFC4B5FD) : const Color(0xFF483F72);
 
   // Signature Primary Lavender Gradient (unified across Hero cards, CTAs, and FABs)
   static LinearGradient get primaryGradient => _dark
@@ -64,6 +66,8 @@ class AppColors {
   static Color get successText => _dark ? const Color(0xFF81C784) : const Color(0xFF2E7D32);
   static Color get errorBg => _dark ? const Color(0xFF3D1E24) : const Color(0xFFFFEBEE);
   static Color get errorText => _dark ? const Color(0xFFEF9A9A) : const Color(0xFFC62828);
+  /// Solid destructive / recording fill guaranteed to have strong contrast with white foreground.
+  static Color get errorAction => _dark ? const Color(0xFFD93848) : const Color(0xFFC62828);
 
   // Text Colors
   static Color get textDark => _dark ? const Color(0xFFF5F3FA) : const Color(0xFF2D2342);
