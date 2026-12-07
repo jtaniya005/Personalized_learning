@@ -69,6 +69,37 @@ class AppColors {
   /// Solid destructive / recording fill guaranteed to have strong contrast with white foreground.
   static Color get errorAction => _dark ? const Color(0xFFD93848) : const Color(0xFFC62828);
 
+  // Harmonious Subject Accents (Light & Dark accessible)
+  static Color get subjectMath => _dark ? const Color(0xFFC4B5FD) : const Color(0xFF5B45A8);
+  static Color get subjectMathBg => _dark ? const Color(0xFF2B2246) : const Color(0xFFEDE7F8);
+  static Color get subjectPhysics => _dark ? const Color(0xFF7DD3FC) : const Color(0xFF0369A1);
+  static Color get subjectPhysicsBg => _dark ? const Color(0xFF162C3D) : const Color(0xFFE0F2FE);
+  static Color get subjectChemistry => _dark ? const Color(0xFFFDA4AF) : const Color(0xFFBE4B3B);
+  static Color get subjectChemistryBg => _dark ? const Color(0xFF3A2026) : const Color(0xFFFEEBE7);
+  static Color get subjectEnglish => _dark ? const Color(0xFF6EE7B7) : const Color(0xFF0F766E);
+  static Color get subjectEnglishBg => _dark ? const Color(0xFF14342F) : const Color(0xFFE2F5F1);
+
+  /// Adaptive card shadow for light & dark surfaces.
+  static List<BoxShadow> get cardShadow => _dark
+      ? [
+          BoxShadow(
+            color: Colors.black.withOpacity(0.32),
+            blurRadius: 18,
+            offset: const Offset(0, 6),
+          ),
+        ]
+      : [
+          BoxShadow(
+            color: deepLavender.withOpacity(0.06),
+            blurRadius: 14,
+            offset: const Offset(0, 4),
+          ),
+        ];
+
+  /// Subtle crisp card border for both light and dark themes.
+  static Color get cardBorder =>
+      _dark ? const Color(0xFF3B3159) : const Color(0xFFF1EAE2);
+
   // Text Colors
   static Color get textDark => _dark ? const Color(0xFFF5F3FA) : const Color(0xFF2D2342);
   static Color get textMuted => _dark ? const Color(0xFFA89EBD) : const Color(0xFF7C728E);

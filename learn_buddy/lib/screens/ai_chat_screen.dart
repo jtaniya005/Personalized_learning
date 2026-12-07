@@ -9,6 +9,7 @@ import '../services/voice_assistant_service.dart';
 import '../services/auth_service.dart';
 import '../widgets/animated_scale_press.dart';
 import '../widgets/fade_slide_in.dart';
+import '../widgets/waveform_visualizer.dart';
 
 class AiChatScreen extends StatefulWidget {
   final int studentClass;
@@ -769,19 +770,11 @@ class _AiChatScreenState extends State<AiChatScreen> {
   }
 
   Widget _buildMiniWaveform({required bool isActive}) {
-    final heights = [10.0, 18.0, 24.0, 14.0, 20.0];
-    return Row(
-      children: heights.map((h) {
-        return Container(
-          margin: const EdgeInsets.symmetric(horizontal: 1.8),
-          width: 3.2,
-          height: isActive ? h : (h * 0.4),
-          decoration: BoxDecoration(
-            color: _isRecording ? AppColors.errorText : AppColors.lavender,
-            borderRadius: BorderRadius.circular(2),
-          ),
-        );
-      }).toList(),
+    return WaveformVisualizer(
+      isPlaying: isActive,
+      barCount: 7,
+      height: 24,
+      color: _isRecording ? AppColors.errorAction : AppColors.primaryText,
     );
   }
 

@@ -218,7 +218,7 @@ class _StudentDetailsScreenState extends State<StudentDetailsScreen> {
                     const SizedBox(width: 48),
                   StepProgressIndicator(
                     currentStep: _getStepNumber(),
-                    totalSteps: 4,
+                    totalSteps: 3,
                   ),
                   const SizedBox(width: 48), // balance back arrow
                 ],
@@ -228,7 +228,25 @@ class _StudentDetailsScreenState extends State<StudentDetailsScreen> {
             Expanded(
               child: SingleChildScrollView(
                 padding: const EdgeInsets.fromLTRB(22, 4, 22, 24),
-                child: _buildCurrentStepContent(),
+                child: AnimatedSwitcher(
+                  duration: const Duration(milliseconds: 260),
+                  switchInCurve: Curves.easeOutCubic,
+                  switchOutCurve: Curves.easeInCubic,
+                  transitionBuilder: (child, animation) => FadeTransition(
+                    opacity: animation,
+                    child: SlideTransition(
+                      position: Tween<Offset>(
+                        begin: const Offset(0.04, 0),
+                        end: Offset.zero,
+                      ).animate(animation),
+                      child: child,
+                    ),
+                  ),
+                  child: KeyedSubtree(
+                    key: ValueKey(currentStep),
+                    child: _buildCurrentStepContent(),
+                  ),
+                ),
               ),
             ),
           ],
@@ -240,13 +258,12 @@ class _StudentDetailsScreenState extends State<StudentDetailsScreen> {
   int _getStepNumber() {
     switch (currentStep) {
       case OnboardingStep.details:
-        return 1;
       case OnboardingStep.marksheetUpload:
-        return 2;
+        return 1;
       case OnboardingStep.marksheetReview:
-        return 3;
+        return 2;
       case OnboardingStep.planReveal:
-        return 4;
+        return 3;
     }
   }
 

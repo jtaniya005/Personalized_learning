@@ -593,9 +593,14 @@ class _StudyMaterialScreenState extends State<StudyMaterialScreen> {
             ...visibleTasks.asMap().entries.map((entry) {
               final idx = entry.key;
               final t = entry.value;
-              final color = (t['usePrimary'] == true)
-                  ? AppColors.primaryAction
-                  : AppColors.lavender;
+              final subjectName = (t['subject'] as String).toLowerCase();
+              final (Color accent, Color accentBg) = subjectName.contains('phys')
+                  ? (AppColors.subjectPhysics, AppColors.subjectPhysicsBg)
+                  : subjectName.contains('chem')
+                      ? (AppColors.subjectChemistry, AppColors.subjectChemistryBg)
+                      : subjectName.contains('eng')
+                          ? (AppColors.subjectEnglish, AppColors.subjectEnglishBg)
+                          : (AppColors.subjectMath, AppColors.subjectMathBg);
               final progress = t['progress'] as double;
               final pct = (progress * 100).round();
 
@@ -610,14 +615,8 @@ class _StudyMaterialScreenState extends State<StudyMaterialScreen> {
                       decoration: BoxDecoration(
                         color: AppColors.paperCard,
                         borderRadius: BorderRadius.circular(20),
-                        border: Border.all(color: AppColors.rule, width: 1.2),
-                        boxShadow: [
-                          BoxShadow(
-                            color: AppColors.deepLavender.withOpacity(0.05),
-                            blurRadius: 12,
-                            offset: const Offset(0, 4),
-                          ),
-                        ],
+                        border: Border.all(color: AppColors.cardBorder, width: 1.2),
+                        boxShadow: AppColors.cardShadow,
                       ),
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.start,
@@ -629,12 +628,12 @@ class _StudyMaterialScreenState extends State<StudyMaterialScreen> {
                                 width: 44,
                                 height: 44,
                                 decoration: BoxDecoration(
-                                  color: color.withOpacity(0.14),
+                                  color: accentBg,
                                   borderRadius: BorderRadius.circular(14),
                                 ),
                                 child: Icon(
                                   t['icon'] as IconData,
-                                  color: AppColors.primaryText,
+                                  color: accent,
                                   size: 22,
                                 ),
                               ),
@@ -650,7 +649,7 @@ class _StudyMaterialScreenState extends State<StudyMaterialScreen> {
                                           style: GoogleFonts.poppins(
                                             fontSize: 11,
                                             fontWeight: FontWeight.w600,
-                                            color: AppColors.primaryText,
+                                            color: accent,
                                           ),
                                         ),
                                         if (progress >= 1.0) ...[
@@ -713,11 +712,11 @@ class _StudyMaterialScreenState extends State<StudyMaterialScreen> {
                                   borderRadius: BorderRadius.circular(5),
                                   child: LinearProgressIndicator(
                                     value: progress,
-                                    backgroundColor: AppColors.lavenderTint,
+                                    backgroundColor: accentBg,
                                     valueColor: AlwaysStoppedAnimation(
                                       progress >= 1.0
                                           ? AppColors.lightGreen
-                                          : color,
+                                          : accent,
                                     ),
                                     minHeight: 6,
                                   ),

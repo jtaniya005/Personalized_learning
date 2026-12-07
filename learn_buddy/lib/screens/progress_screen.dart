@@ -15,6 +15,7 @@ class ProgressScreen extends StatefulWidget {
 
 class _ProgressScreenState extends State<ProgressScreen> {
   int _selectedTab = 0; // 0: Overview, 1: Subjects, 2: Tests
+  int _selectedDayIndex = 5; // Default peak day (Saturday)
 
   @override
   Widget build(BuildContext context) {
@@ -346,7 +347,8 @@ class _ProgressScreenState extends State<ProgressScreen> {
                 'Mathematics',
                 '95% ${tr(context, 'accuracy')}',
                 0.95,
-                AppColors.primaryText,
+                AppColors.subjectMath,
+                AppColors.subjectMathBg,
                 Icons.calculate_rounded,
               ),
             ),
@@ -356,7 +358,8 @@ class _ProgressScreenState extends State<ProgressScreen> {
                 'Physics',
                 '72% ${tr(context, 'accuracy')}',
                 0.72,
-                AppColors.primaryText,
+                AppColors.subjectPhysics,
+                AppColors.subjectPhysicsBg,
                 Icons.science_rounded,
               ),
             ),
@@ -366,7 +369,8 @@ class _ProgressScreenState extends State<ProgressScreen> {
                 'Chemistry',
                 '68% ${tr(context, 'accuracy')}',
                 0.68,
-                AppColors.primaryText,
+                AppColors.subjectChemistry,
+                AppColors.subjectChemistryBg,
                 Icons.biotech_rounded,
               ),
             ),
@@ -376,7 +380,8 @@ class _ProgressScreenState extends State<ProgressScreen> {
                 'English',
                 '78% ${tr(context, 'accuracy')}',
                 0.78,
-                AppColors.primaryText,
+                AppColors.subjectEnglish,
+                AppColors.subjectEnglishBg,
                 Icons.menu_book_rounded,
               ),
             ),
@@ -477,65 +482,77 @@ class _ProgressScreenState extends State<ProgressScreen> {
 
   Widget _buildWeeklyBarChart() {
     const days = ['M', 'T', 'W', 'T', 'F', 'S', 'S'];
-    const heights = [34.0, 48.0, 62.0, 40.0, 56.0, 72.0, 46.0];
-    const activeDayIndex = 5;
+    const hours = ['1.2h', '1.7h', '2.1h', '1.4h', '1.9h', '2.4h', '1.8h'];
+    const heights = [36.0, 50.0, 62.0, 42.0, 56.0, 72.0, 52.0];
 
     return Row(
       mainAxisAlignment: MainAxisAlignment.spaceBetween,
       crossAxisAlignment: CrossAxisAlignment.end,
       children: List.generate(days.length, (i) {
-        final isPeak = i == activeDayIndex;
-        return Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            if (isPeak) ...[
-              Container(
-                padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
-                decoration: BoxDecoration(
-                  color: AppColors.lavenderTint,
-                  borderRadius: BorderRadius.circular(6),
-                ),
-                child: Text(
-                  '2.4h',
-                  style: GoogleFonts.poppins(
-                    fontSize: 9.5,
-                    fontWeight: FontWeight.w700,
-                    color: AppColors.primaryText,
+        final isSelected = i == _selectedDayIndex;
+        return GestureDetector(
+          onTap: () => setState(() => _selectedDayIndex = i),
+          behavior: HitTestBehavior.opaque,
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 2),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                AnimatedOpacity(
+                  opacity: isSelected ? 1.0 : 0.0,
+                  duration: const Duration(milliseconds: 200),
+                  child: Container(
+                    padding:
+                        const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+                    decoration: BoxDecoration(
+                      color: AppColors.lavenderTint,
+                      borderRadius: BorderRadius.circular(6),
+                    ),
+                    child: Text(
+                      hours[i],
+                      style: GoogleFonts.poppins(
+                        fontSize: 9.5,
+                        fontWeight: FontWeight.w700,
+                        color: AppColors.primaryText,
+                      ),
+                    ),
                   ),
                 ),
-              ),
-              const SizedBox(height: 5),
-            ],
-            Container(
-              width: 24,
-              height: heights[i],
-              decoration: BoxDecoration(
-                color: isPeak ? null : AppColors.lavenderTint,
-                gradient: isPeak ? AppColors.primaryGradient : null,
-                borderRadius: BorderRadius.circular(8),
-                boxShadow: isPeak
-                    ? [
-                        BoxShadow(
-                          color: AppColors.primaryAction.withOpacity(0.28),
-                          blurRadius: 10,
-                          offset: const Offset(0, 4),
-                        ),
-                      ]
-                    : null,
-              ),
+                const SizedBox(height: 5),
+                AnimatedContainer(
+                  duration: const Duration(milliseconds: 240),
+                  curve: Curves.easeOutCubic,
+                  width: 26,
+                  height: heights[i],
+                  decoration: BoxDecoration(
+                    color: isSelected ? null : AppColors.lavenderTint,
+                    gradient: isSelected ? AppColors.primaryGradient : null,
+                    borderRadius: BorderRadius.circular(8),
+                    boxShadow: isSelected
+                        ? [
+                            BoxShadow(
+                              color: AppColors.primaryAction.withOpacity(0.32),
+                              blurRadius: 10,
+                              offset: const Offset(0, 4),
+                            ),
+                          ]
+                        : null,
+                  ),
+                ),
+                const SizedBox(height: 8),
+                Text(
+                  days[i],
+                  style: GoogleFonts.poppins(
+                    fontSize: 11,
+                    fontWeight: isSelected ? FontWeight.w700 : FontWeight.w500,
+                    color: isSelected
+                        ? AppColors.primaryText
+                        : AppColors.textMuted,
+                  ),
+                ),
+              ],
             ),
-            const SizedBox(height: 8),
-            Text(
-              days[i],
-              style: GoogleFonts.poppins(
-                fontSize: 11,
-                fontWeight: isPeak ? FontWeight.w700 : FontWeight.w500,
-                color: isPeak
-                    ? AppColors.primaryText
-                    : AppColors.textMuted,
-              ),
-            ),
-          ],
+          ),
         );
       }),
     );
@@ -546,6 +563,7 @@ class _ProgressScreenState extends State<ProgressScreen> {
     String subtitle,
     double percent,
     Color color,
+    Color bgColor,
     IconData icon,
   ) {
     return Container(
@@ -554,14 +572,8 @@ class _ProgressScreenState extends State<ProgressScreen> {
       decoration: BoxDecoration(
         color: AppColors.paperCard,
         borderRadius: BorderRadius.circular(20),
-        border: Border.all(color: AppColors.rule, width: 1.2),
-        boxShadow: [
-          BoxShadow(
-            color: AppColors.deepLavender.withOpacity(0.04),
-            blurRadius: 10,
-            offset: const Offset(0, 3),
-          ),
-        ],
+        border: Border.all(color: AppColors.cardBorder, width: 1.2),
+        boxShadow: AppColors.cardShadow,
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -572,7 +584,7 @@ class _ProgressScreenState extends State<ProgressScreen> {
                 width: 38,
                 height: 38,
                 decoration: BoxDecoration(
-                  color: AppColors.lavenderTint,
+                  color: bgColor,
                   borderRadius: BorderRadius.circular(12),
                 ),
                 child: Icon(icon, color: color, size: 20),
@@ -591,14 +603,14 @@ class _ProgressScreenState extends State<ProgressScreen> {
               Container(
                 padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
                 decoration: BoxDecoration(
-                  color: AppColors.lavenderTint,
+                  color: bgColor,
                   borderRadius: BorderRadius.circular(10),
                 ),
                 child: Text(
                   subtitle,
                   style: GoogleFonts.poppins(
                     fontSize: 11.5,
-                    color: AppColors.primaryText,
+                    color: color,
                     fontWeight: FontWeight.w700,
                   ),
                 ),
@@ -610,7 +622,7 @@ class _ProgressScreenState extends State<ProgressScreen> {
             borderRadius: BorderRadius.circular(5),
             child: LinearProgressIndicator(
               value: percent,
-              backgroundColor: AppColors.lavenderTint,
+              backgroundColor: bgColor,
               valueColor: AlwaysStoppedAnimation(color),
               minHeight: 7,
             ),
