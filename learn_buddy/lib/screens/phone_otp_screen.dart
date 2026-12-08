@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import '../theme/app_theme.dart';
 import '../state/app_settings.dart';
 import '../widgets/lavender_widgets.dart';
@@ -20,12 +21,21 @@ class _PhoneOtpScreenState extends State<PhoneOtpScreen> {
   final phoneController = TextEditingController();
   final List<TextEditingController> otpControllers =
       List.generate(6, (_) => TextEditingController()); // Firebase OTP is 6 digits
+  final List<FocusNode> otpFocusNodes = List.generate(6, (_) => FocusNode());
+  final List<FocusNode> otpKeyFocusNodes =
+      List.generate(6, (_) => FocusNode(skipTraversal: true));
 
   @override
   void dispose() {
     phoneController.dispose();
     for (var c in otpControllers) {
       c.dispose();
+    }
+    for (var f in otpFocusNodes) {
+      f.dispose();
+    }
+    for (var f in otpKeyFocusNodes) {
+      f.dispose();
     }
     super.dispose();
   }
@@ -45,55 +55,79 @@ class _PhoneOtpScreenState extends State<PhoneOtpScreen> {
 
   Future<void> _sendOtp() async {
     final phone = phoneController.text.trim();
-    if (phone.isEmpty) return;
+    if (phone.isEmpty) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Please enter your phone number.')),
+      );
+      return;
+    }
 
     setState(() => isLoading = true);
 
-    await FirebaseAuth.instance.verifyPhoneNumber(
-      phoneNumber: phone,
-      verificationCompleted: (PhoneAuthCredential credential) async {
-        try {
-          await FirebaseAuth.instance.signInWithCredential(credential);
-          if (mounted) {
-            setState(() => isLoading = false);
-            _goHome();
+    try {
+      await FirebaseAuth.instance.verifyPhoneNumber(
+        phoneNumber: phone,
+        verificationCompleted: (PhoneAuthCredential credential) async {
+          try {
+            await FirebaseAuth.instance.signInWithCredential(credential);
+            if (mounted) {
+              setState(() => isLoading = false);
+              _goHome();
+            }
+          } catch (e) {
+            if (mounted) {
+              setState(() => isLoading = false);
+              ScaffoldMessenger.of(context).showSnackBar(
+                SnackBar(content: Text('Auto-verification failed: ${e.toString()}')),
+              );
+            }
           }
-        } catch (e) {
+        },
+        verificationFailed: (FirebaseAuthException e) {
           if (mounted) {
             setState(() => isLoading = false);
             ScaffoldMessenger.of(context).showSnackBar(
-              SnackBar(content: Text('Auto-verification failed: ${e.toString()}')),
+              SnackBar(content: Text(e.message ?? 'Verification failed')),
             );
           }
-        }
-      },
-      verificationFailed: (FirebaseAuthException e) {
-        if (mounted) {
-          setState(() => isLoading = false);
-          ScaffoldMessenger.of(context).showSnackBar(
-            SnackBar(content: Text(e.message ?? 'Verification failed')),
-          );
-        }
-      },
-      codeSent: (String verificationId, int? resendToken) {
-        if (mounted) {
-          setState(() {
-            isLoading = false;
-            otpSent = true;
-            _verificationId = verificationId;
-          });
-        }
-      },
-      codeAutoRetrievalTimeout: (String verificationId) {
-        _verificationId = verificationId;
-      },
-    );
+        },
+        codeSent: (String verificationId, int? resendToken) {
+          if (mounted) {
+            setState(() {
+              isLoading = false;
+              otpSent = true;
+              _verificationId = verificationId;
+            });
+          }
+        },
+        codeAutoRetrievalTimeout: (String verificationId) {
+          _verificationId = verificationId;
+        },
+      );
+    } catch (e) {
+      if (mounted) {
+        setState(() => isLoading = false);
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('Could not send OTP: ${e.toString()}')),
+        );
+      }
+    }
   }
 
   Future<void> _verifyOtp() async {
-    if (_verificationId == null) return;
+    if (_verificationId == null) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Please request an OTP code first.')),
+      );
+      return;
+    }
     final code = otpControllers.map((c) => c.text).join();
-    if (code.length < 6) return;
+    if (code.length < 6) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Please enter all 6 digits of the code.')),
+      );
+      return;
+    }
 
     setState(() => isLoading = true);
 
@@ -111,7 +145,7 @@ class _PhoneOtpScreenState extends State<PhoneOtpScreen> {
       if (mounted) {
         setState(() => isLoading = false);
         ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('Invalid code')),
+          const SnackBar(content: Text('Invalid code')),
         );
       }
     }
@@ -173,26 +207,38 @@ class _PhoneOtpScreenState extends State<PhoneOtpScreen> {
                     return Expanded(
                       child: Padding(
                         padding: EdgeInsets.only(right: i < 5 ? 8 : 0),
-                        child: TextField(
-                          controller: otpControllers[i],
-                          textAlign: TextAlign.center,
-                          keyboardType: TextInputType.number,
-                          maxLength: 1,
-                          style: Theme.of(context)
-                              .textTheme
-                              .headlineMedium
-                              ?.copyWith(fontSize: 22),
-                          decoration: const InputDecoration(
-                            counterText: '',
-                            contentPadding: EdgeInsets.symmetric(vertical: 12),
-                          ),
-                          onChanged: (val) {
-                            if (val.isNotEmpty && i < 5) {
-                              FocusScope.of(context).nextFocus();
-                            } else if (val.isEmpty && i > 0) {
-                              FocusScope.of(context).previousFocus();
+                        child: KeyboardListener(
+                          focusNode: otpKeyFocusNodes[i],
+                          onKeyEvent: (event) {
+                            if (event is KeyDownEvent &&
+                                event.logicalKey == LogicalKeyboardKey.backspace &&
+                                otpControllers[i].text.isEmpty &&
+                                i > 0) {
+                              otpFocusNodes[i - 1].requestFocus();
                             }
                           },
+                          child: TextField(
+                            controller: otpControllers[i],
+                            focusNode: otpFocusNodes[i],
+                            textAlign: TextAlign.center,
+                            keyboardType: TextInputType.number,
+                            maxLength: 1,
+                            style: Theme.of(context)
+                                .textTheme
+                                .headlineMedium
+                                ?.copyWith(fontSize: 22),
+                            decoration: const InputDecoration(
+                              counterText: '',
+                              contentPadding: EdgeInsets.symmetric(vertical: 12),
+                            ),
+                            onChanged: (val) {
+                              if (val.isNotEmpty && i < 5) {
+                                otpFocusNodes[i + 1].requestFocus();
+                              } else if (val.isEmpty && i > 0) {
+                                otpFocusNodes[i - 1].requestFocus();
+                              }
+                            },
+                          ),
                         ),
                       ),
                     );

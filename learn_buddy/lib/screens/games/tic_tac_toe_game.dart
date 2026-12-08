@@ -1,5 +1,6 @@
 import 'dart:math';
 import 'package:flutter/material.dart';
+import '../../state/app_settings.dart';
 import '../../theme/app_theme.dart';
 import '../../widgets/game_results_overlay.dart';
 import '../../widgets/bouncing_button.dart';
@@ -18,9 +19,11 @@ class _TicTacToeGameState extends State<TicTacToeGame> {
   late List<int> _board;
   bool _playerTurn = true;
   bool _isGameOver = false;
-  String _resultTitle = '';
-  String _resultMessage = '';
-  
+  bool _playerWon = false;
+  int _roundId = 0;
+  String _resultTitleKey = 'draw_title';
+  String _resultMessageKey = 'draw_msg';
+
   List<int>? _winningLine; // Indices of winning cells
 
   @override
@@ -30,11 +33,13 @@ class _TicTacToeGameState extends State<TicTacToeGame> {
   }
 
   void _resetBoardState() {
+    _roundId++;
     _board = List.filled(9, 0);
     _playerTurn = true;
     _isGameOver = false;
-    _resultTitle = '';
-    _resultMessage = '';
+    _playerWon = false;
+    _resultTitleKey = 'draw_title';
+    _resultMessageKey = 'draw_msg';
     _winningLine = null;
   }
 
@@ -43,7 +48,11 @@ class _TicTacToeGameState extends State<TicTacToeGame> {
   }
 
   void _onCellTap(int index) async {
-    if (_isGameOver || !_playerTurn || _board[index] != 0) return;
+    if (_isGameOver || _winningLine != null || !_playerTurn || _board[index] != 0) {
+      return;
+    }
+
+    final currentRound = _roundId;
 
     setState(() {
       _board[index] = 1;
@@ -52,33 +61,33 @@ class _TicTacToeGameState extends State<TicTacToeGame> {
 
     if (_checkWin(1)) {
       await Future.delayed(const Duration(milliseconds: 600));
-      if (!mounted) return;
-      _endGame("You won! 🎉", "Great moves! You outsmarted me this time.");
+      if (!mounted || _roundId != currentRound) return;
+      _endGame('you_won', 'you_won_msg', playerWon: true);
       return;
     }
     if (_checkDraw()) {
       await Future.delayed(const Duration(milliseconds: 600));
-      if (!mounted) return;
-      _endGame("It's a draw! 🤝", "Wow, we're evenly matched! Another round?");
+      if (!mounted || _roundId != currentRound) return;
+      _endGame('draw_title', 'draw_msg', playerWon: false);
       return;
     }
 
     // AI Move
-    await Future.delayed(const Duration(milliseconds: 800)); // Felt slightly longer for "thinking"
-    if (mounted && !_isGameOver) {
-      _makeAiMove();
+    await Future.delayed(const Duration(milliseconds: 800));
+    if (mounted && !_isGameOver && _roundId == currentRound) {
+      _makeAiMove(currentRound);
     }
   }
 
-  void _makeAiMove() {
+  void _makeAiMove(int currentRound) {
     // 1. Try to win
     int bestMove = _findWinningMove(2);
-    
+
     // 2. Block player from winning
     if (bestMove == -1) {
       bestMove = _findWinningMove(1);
     }
-    
+
     // 3. Pick center if available
     if (bestMove == -1 && _board[4] == 0) {
       bestMove = 4;
@@ -86,7 +95,7 @@ class _TicTacToeGameState extends State<TicTacToeGame> {
 
     // 4. Random available cell
     if (bestMove == -1) {
-      final available = [];
+      final available = <int>[];
       for (int i = 0; i < 9; i++) {
         if (_board[i] == 0) available.add(i);
       }
@@ -98,21 +107,28 @@ class _TicTacToeGameState extends State<TicTacToeGame> {
     if (bestMove != -1) {
       setState(() {
         _board[bestMove] = 2;
-        _playerTurn = true;
       });
 
       if (_checkWin(2)) {
         Future.delayed(const Duration(milliseconds: 600)).then((_) {
-          if (mounted) _endGame("I won! 🤖", "Good game! But don't worry, I practice a lot. Rematch?");
+          if (mounted && _roundId == currentRound) {
+            _endGame('ai_won', 'ai_won_msg', playerWon: false);
+          }
         });
         return;
       }
       if (_checkDraw()) {
         Future.delayed(const Duration(milliseconds: 600)).then((_) {
-          if (mounted) _endGame("It's a draw! 🤝", "Wow, we're evenly matched! Another round?");
+          if (mounted && _roundId == currentRound) {
+            _endGame('draw_title', 'draw_msg', playerWon: false);
+          }
         });
         return;
       }
+
+      setState(() {
+        _playerTurn = true;
+      });
     }
   }
 
@@ -127,8 +143,11 @@ class _TicTacToeGameState extends State<TicTacToeGame> {
       int count = 0;
       int emptyIdx = -1;
       for (final idx in line) {
-        if (_board[idx] == player) count++;
-        else if (_board[idx] == 0) emptyIdx = idx;
+        if (_board[idx] == player) {
+          count++;
+        } else if (_board[idx] == 0) {
+          emptyIdx = idx;
+        }
       }
       if (count == 2 && emptyIdx != -1) {
         return emptyIdx;
@@ -160,16 +179,20 @@ class _TicTacToeGameState extends State<TicTacToeGame> {
     return !_board.contains(0);
   }
 
-  void _endGame(String title, String message) {
+  void _endGame(String titleKey, String messageKey, {required bool playerWon}) {
     setState(() {
       _isGameOver = true;
-      _resultTitle = title;
-      _resultMessage = message;
+      _playerWon = playerWon;
+      _resultTitleKey = titleKey;
+      _resultMessageKey = messageKey;
     });
   }
 
   @override
   Widget build(BuildContext context) {
+    AppThemeScope.of(context);
+    AppLocale.of(context);
+
     return Scaffold(
       backgroundColor: AppColors.paper,
       appBar: AppBar(
@@ -177,7 +200,7 @@ class _TicTacToeGameState extends State<TicTacToeGame> {
           icon: const Icon(Icons.close_rounded),
           onPressed: widget.onBackToGames,
         ),
-        title: const Text('Tic-Tac-Toe vs Buddy'),
+        title: Text(tr(context, 'game_ttt_title')),
       ),
       body: SafeArea(
         child: Stack(
@@ -204,7 +227,9 @@ class _TicTacToeGameState extends State<TicTacToeGame> {
                       Text(
                         (_isGameOver || _winningLine != null || _checkDraw())
                             ? 'Game Over'
-                            : (_playerTurn ? 'Your turn' : 'Buddy is thinking...'),
+                            : (_playerTurn
+                                ? tr(context, 'your_turn')
+                                : tr(context, 'buddy_turn')),
                         style: Theme.of(context).textTheme.titleMedium?.copyWith(
                           color: AppColors.inkSoft,
                         ),
@@ -266,7 +291,7 @@ class _TicTacToeGameState extends State<TicTacToeGame> {
                                         ),
                                       ),
                                       child: _board[index] == 1
-                                          ? Icon(Icons.close_rounded, size: 64, color: AppColors.primaryAction)
+                                          ? Icon(Icons.close_rounded, size: 64, color: AppColors.primaryText)
                                           : Container(
                                               width: 48,
                                               height: 48,
@@ -297,9 +322,10 @@ class _TicTacToeGameState extends State<TicTacToeGame> {
           
           if (_isGameOver)
             GameResultsOverlay(
-              score: 0,
-              title: _resultTitle,
-              message: _resultMessage,
+              score: _playerWon ? 1 : 0,
+              isWin: _playerWon,
+              title: tr(context, _resultTitleKey),
+              message: tr(context, _resultMessageKey),
               onPlayAgain: _startNewGame,
               onBackToGames: widget.onBackToGames,
             ),

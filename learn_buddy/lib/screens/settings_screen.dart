@@ -7,6 +7,7 @@ import '../widgets/animated_scale_press.dart';
 import '../widgets/fade_slide_in.dart';
 import '../widgets/lavender_widgets.dart';
 import '../widgets/custom_theme_switch.dart';
+import '../widgets/page_transitions.dart';
 import '../models/mock_data.dart';
 import 'auth_choice_screen.dart';
 import '../services/auth_service.dart';
@@ -286,7 +287,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
               await AuthService.logout();
               if (mounted) {
                 Navigator.of(context).pushAndRemoveUntil(
-                  MaterialPageRoute(builder: (_) => const AuthChoiceScreen()),
+                  FadeSlidePageRoute(page: const AuthChoiceScreen()),
                   (route) => false,
                 );
               }
@@ -296,6 +297,19 @@ class _SettingsScreenState extends State<SettingsScreen> {
         ],
       ),
     );
+  }
+
+  TimeOfDay _parseReminderTime(String timeStr) {
+    final match =
+        RegExp(r'(\d{1,2}):(\d{2})\s*(AM|PM)?', caseSensitive: false)
+            .firstMatch(timeStr.trim());
+    if (match == null) return const TimeOfDay(hour: 19, minute: 0);
+    var hour = int.tryParse(match.group(1)!) ?? 19;
+    final minute = (int.tryParse(match.group(2)!) ?? 0).clamp(0, 59);
+    final period = match.group(3)?.toUpperCase();
+    if (period == 'PM' && hour < 12) hour += 12;
+    if (period == 'AM' && hour == 12) hour = 0;
+    return TimeOfDay(hour: hour.clamp(0, 23), minute: minute);
   }
 
   @override
@@ -614,8 +628,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
                                 onTap: () async {
                                   final picked = await showTimePicker(
                                     context: context,
-                                    initialTime:
-                                        const TimeOfDay(hour: 19, minute: 0),
+                                    initialTime: _parseReminderTime(time),
                                   );
                                   if (picked != null && context.mounted) {
                                     final formatted = picked.format(context);
@@ -635,15 +648,19 @@ class _SettingsScreenState extends State<SettingsScreen> {
                                         color: AppColors.textMuted,
                                       ),
                                       const SizedBox(width: 10),
-                                      Text(
-                                        tr(context, 'reminder_time'),
-                                        style: GoogleFonts.inter(
-                                          fontSize: 13.5,
-                                          fontWeight: FontWeight.w500,
-                                          color: AppColors.textDark,
+                                      Expanded(
+                                        child: Text(
+                                          tr(context, 'reminder_time'),
+                                          maxLines: 1,
+                                          overflow: TextOverflow.ellipsis,
+                                          style: GoogleFonts.inter(
+                                            fontSize: 13.5,
+                                            fontWeight: FontWeight.w500,
+                                            color: AppColors.textDark,
+                                          ),
                                         ),
                                       ),
-                                      const Spacer(),
+                                      const SizedBox(width: 8),
                                       Container(
                                         padding: const EdgeInsets.symmetric(
                                           horizontal: 11,
@@ -1045,7 +1062,7 @@ class _StepButton extends StatelessWidget {
           child: Icon(
             icon,
             size: 19,
-            color: onTap == null ? AppColors.textSubtle : AppColors.primaryAction,
+            color: onTap == null ? AppColors.textSubtle : AppColors.primaryText,
           ),
         ),
       ),
@@ -1140,7 +1157,7 @@ class _ListRow extends StatelessWidget {
         padding: const EdgeInsets.symmetric(vertical: 14),
         child: Row(
           children: [
-            Icon(icon, size: 19, color: AppColors.primaryAction),
+            Icon(icon, size: 19, color: AppColors.primaryText),
             const SizedBox(width: 14),
             Expanded(
               child: Text(

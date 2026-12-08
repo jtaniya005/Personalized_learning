@@ -142,7 +142,11 @@ class _BrainBreakMenuState extends State<BrainBreakMenu> {
                       gradient: const LinearGradient(
                         colors: [AppColors.deepLavender, AppColors.lavender],
                       ),
+<<<<<<< HEAD
                       borderRadius: BorderRadius.circular(18),
+=======
+                      child: Icon(Icons.calculate_rounded, color: AppColors.primaryText),
+>>>>>>> 5b4b61ea74326f8aa49f043681c43a9b8d25fb96
                     ),
                     child: Row(
                       children: [
@@ -174,6 +178,7 @@ class _BrainBreakMenuState extends State<BrainBreakMenu> {
                         ),
                       ],
                     ),
+<<<<<<< HEAD
                   ),
                 ],
                 FadeSlideIn(
@@ -224,6 +229,76 @@ class _BrainBreakMenuState extends State<BrainBreakMenu> {
                       ],
                     ),
                   ),
+=======
+                    Icon(Icons.play_arrow_rounded, color: AppColors.primaryText),
+                  ],
+                ),
+              ),
+            ),
+            const SizedBox(height: 16),
+
+            FadeSlideIn(
+              index: 3,
+              child: LavenderCard(
+                onTap: () => setState(() => _activeGameIndex = 1),
+                child: Row(
+                  children: [
+                    Container(
+                      width: 48,
+                      height: 48,
+                      decoration: BoxDecoration(
+                        color: AppColors.lavenderTint,
+                        borderRadius: BorderRadius.circular(14),
+                      ),
+                      child: Icon(Icons.view_module_rounded, color: AppColors.primaryText),
+                    ),
+                    const SizedBox(width: 16),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(tr(context, 'game_memory_title'), style: Theme.of(context).textTheme.titleMedium),
+                          const SizedBox(height: 4),
+                          Text(tr(context, 'game_memory_sub'), style: Theme.of(context).textTheme.bodyMedium),
+                        ],
+                      ),
+                    ),
+                    Icon(Icons.play_arrow_rounded, color: AppColors.primaryText),
+                  ],
+                ),
+              ),
+            ),
+            const SizedBox(height: 16),
+
+            FadeSlideIn(
+              index: 4,
+              child: LavenderCard(
+                onTap: () => setState(() => _activeGameIndex = 2),
+                child: Row(
+                  children: [
+                    Container(
+                      width: 48,
+                      height: 48,
+                      decoration: BoxDecoration(
+                        color: AppColors.lavenderTint,
+                        borderRadius: BorderRadius.circular(14),
+                      ),
+                      child: Icon(Icons.grid_3x3_rounded, color: AppColors.primaryText),
+                    ),
+                    const SizedBox(width: 16),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(tr(context, 'game_ttt_title'), style: Theme.of(context).textTheme.titleMedium),
+                          const SizedBox(height: 4),
+                          Text(tr(context, 'game_ttt_sub'), style: Theme.of(context).textTheme.bodyMedium),
+                        ],
+                      ),
+                    ),
+                    Icon(Icons.play_arrow_rounded, color: AppColors.primaryText),
+                  ],
+>>>>>>> 5b4b61ea74326f8aa49f043681c43a9b8d25fb96
                 ),
                 const SizedBox(height: 16),
                 FadeSlideIn(

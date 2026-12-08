@@ -117,7 +117,8 @@ class _SplashScreenState extends State<SplashScreen>
 
   @override
   Widget build(BuildContext context) {
-    AppThemeScope.of(context);
+    final isDark = AppThemeScope.of(context);
+    AppLocale.of(context);
 
     return Scaffold(
       backgroundColor: AppColors.paper,
@@ -213,7 +214,9 @@ class _SplashScreenState extends State<SplashScreen>
                             style: GoogleFonts.poppins(
                               fontSize: 33,
                               fontWeight: FontWeight.w700,
-                              color: AppColors.primaryAction,
+                              color: isDark
+                                  ? AppColors.textDark
+                                  : AppColors.deepLavender,
                               letterSpacing: -0.9,
                             ),
                           ),
@@ -222,7 +225,9 @@ class _SplashScreenState extends State<SplashScreen>
                             style: GoogleFonts.poppins(
                               fontSize: 33,
                               fontWeight: FontWeight.w700,
-                              color: AppColors.lavender,
+                              color: isDark
+                                  ? AppColors.primaryText
+                                  : AppColors.lavender,
                               letterSpacing: -0.9,
                             ),
                           ),
@@ -235,7 +240,7 @@ class _SplashScreenState extends State<SplashScreen>
                 FadeTransition(
                   opacity: _taglineFade,
                   child: Text(
-                    'Your AI Study Companion',
+                    tr(context, 'splash_tagline'),
                     style: GoogleFonts.inter(
                       fontSize: 13.5,
                       fontWeight: FontWeight.w500,

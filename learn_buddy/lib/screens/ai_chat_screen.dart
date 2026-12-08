@@ -13,15 +13,18 @@ import '../services/auth_service.dart';
 import '../services/learning_api_service.dart';
 import '../widgets/animated_scale_press.dart';
 import '../widgets/fade_slide_in.dart';
+import '../widgets/waveform_visualizer.dart';
 
 class AiChatScreen extends StatefulWidget {
   final int studentClass;
   final String studentName;
+  final String? initialPrompt;
 
   const AiChatScreen({
     super.key,
     this.studentClass = 10,
     this.studentName = 'Amit',
+    this.initialPrompt,
   });
 
   @override
@@ -46,7 +49,7 @@ class _AiChatScreenState extends State<AiChatScreen> {
       'title': 'Explain a concept',
       'subtitle': 'Simple real-life examples',
       'icon': Icons.menu_book_rounded,
-      'color': AppColors.lavender,
+      'color': AppColors.primaryText,
       'prompt':
           'Can you explain the key concept in simple words with a real-life example?',
     },
@@ -54,7 +57,7 @@ class _AiChatScreenState extends State<AiChatScreen> {
       'title': 'Solve a doubt',
       'subtitle': 'Step-by-step solution',
       'icon': Icons.lightbulb_outline_rounded,
-      'color': AppColors.primaryAction,
+      'color': AppColors.primaryText,
       'prompt':
           'I have a doubt in my chapter, can you solve it step-by-step?',
     },
@@ -62,7 +65,7 @@ class _AiChatScreenState extends State<AiChatScreen> {
       'title': 'Create study plan',
       'subtitle': 'Daily revision timetable',
       'icon': Icons.calendar_month_rounded,
-      'color': AppColors.lavender,
+      'color': AppColors.primaryText,
       'prompt':
           'Create a high-impact daily revision study timetable for my upcoming board exams.',
     },
@@ -70,9 +73,9 @@ class _AiChatScreenState extends State<AiChatScreen> {
       'title': 'Quick Quiz',
       'subtitle': '3 MCQs to test yourself',
       'icon': Icons.bolt_rounded,
-      'color': AppColors.primaryAction,
+      'color': AppColors.primaryText,
       'prompt':
-          'Ask me 3 quick multiple-choice questions on Class 10/12 syllabus to test my preparation.',
+          'Ask me 3 quick multiple-choice questions on Class ${widget.studentClass} syllabus to test my preparation.',
     },
   ];
 
@@ -82,6 +85,7 @@ class _AiChatScreenState extends State<AiChatScreen> {
     _loadUserName();
     _initVoice();
     _injectInitialMessage();
+<<<<<<< HEAD
     _loadChatHistory();
   }
 
@@ -164,6 +168,14 @@ class _AiChatScreenState extends State<AiChatScreen> {
       );
     });
     _scrollToBottom();
+=======
+    final prompt = widget.initialPrompt?.trim();
+    if (prompt != null && prompt.isNotEmpty) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) _sendMessage(prompt);
+      });
+    }
+>>>>>>> 5b4b61ea74326f8aa49f043681c43a9b8d25fb96
   }
 
   void _loadUserName() {
@@ -171,7 +183,7 @@ class _AiChatScreenState extends State<AiChatScreen> {
     if (user != null && user['name'] != null) {
       final n = user['name'].toString().trim();
       if (n.isNotEmpty) {
-        setState(() => _studentName = n.split(' ').first);
+        _studentName = n.split(' ').first;
       }
     }
   }
@@ -187,6 +199,7 @@ class _AiChatScreenState extends State<AiChatScreen> {
 
   Future<void> _initVoice() async {
     await _voiceService.init();
+    if (!mounted) return;
     _speakingSub = _voiceService.speakingStream.listen((speaking) {
       if (mounted) {
         setState(() {
@@ -207,10 +220,11 @@ class _AiChatScreenState extends State<AiChatScreen> {
 
   void _sendMessage(String text) async {
     final trimmed = text.trim();
-    if (trimmed.isEmpty) return;
+    if (trimmed.isEmpty || _isTyping) return;
 
     if (_isSpeaking) {
       await _voiceService.stopSpeaking();
+      if (!mounted) return;
     }
 
     setState(() {
@@ -278,29 +292,47 @@ class _AiChatScreenState extends State<AiChatScreen> {
                 false,
                 audioBase64: resp.audioBase64,
                 ttsProvider: resp.ttsProvider,
+                careerGrounded: resp.careerGrounded,
               ),
             );
           }
         });
         _scrollToBottom();
+        if (resp != null &&
+            (resp.reply.isNotEmpty ||
+                (resp.audioBase64 != null && resp.audioBase64!.isNotEmpty))) {
+          await _voiceService.playVoiceResponse(resp);
+        }
       } catch (_) {
         if (mounted) {
           setState(() => _isTyping = false);
+          ScaffoldMessenger.of(context).showSnackBar(
+            const SnackBar(
+              content: Text('Could not process voice message. Please try again.'),
+            ),
+          );
         }
       }
     } else {
       final started = await _voiceService.startRecording();
-      if (started && mounted) {
+      if (!mounted) return;
+      if (started) {
         setState(() => _isRecording = true);
+      } else {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content: Text('Microphone permission is required for voice chat.'),
+          ),
+        );
       }
     }
   }
 
   void _scrollToBottom() {
     Future.delayed(const Duration(milliseconds: 100), () {
-      if (!_scrollController.hasClients) return;
+      if (!mounted || !_scrollController.hasClients) return;
       _scrollController.animateTo(
-        _scrollController.position.maxScrollExtent + 140,
+        _scrollController.position.maxScrollExtent,
         duration: const Duration(milliseconds: 300),
         curve: Curves.easeOut,
       );
@@ -577,7 +609,7 @@ class _AiChatScreenState extends State<AiChatScreen> {
                           ),
                           child: Icon(
                             Icons.school_rounded,
-                            color: AppColors.primaryAction,
+                            color: AppColors.primaryText,
                             size: 15,
                           ),
                         ),
@@ -714,8 +746,13 @@ class _AiChatScreenState extends State<AiChatScreen> {
                           border: Border.all(color: AppColors.rule),
                         ),
                         child: Icon(
+<<<<<<< HEAD
                           Icons.camera_alt_rounded,
                           color: AppColors.primaryAction,
+=======
+                          Icons.checklist_rounded,
+                          color: AppColors.primaryText,
+>>>>>>> 5b4b61ea74326f8aa49f043681c43a9b8d25fb96
                           size: 20,
                         ),
                       ),
@@ -825,19 +862,11 @@ class _AiChatScreenState extends State<AiChatScreen> {
   }
 
   Widget _buildMiniWaveform({required bool isActive}) {
-    final heights = [10.0, 18.0, 24.0, 14.0, 20.0];
-    return Row(
-      children: heights.map((h) {
-        return Container(
-          margin: const EdgeInsets.symmetric(horizontal: 1.8),
-          width: 3.2,
-          height: isActive ? h : (h * 0.4),
-          decoration: BoxDecoration(
-            color: _isRecording ? AppColors.errorText : AppColors.lavender,
-            borderRadius: BorderRadius.circular(2),
-          ),
-        );
-      }).toList(),
+    return WaveformVisualizer(
+      isPlaying: isActive,
+      barCount: 7,
+      height: 24,
+      color: _isRecording ? AppColors.errorAction : AppColors.primaryText,
     );
   }
 
@@ -860,7 +889,7 @@ class _AiChatScreenState extends State<AiChatScreen> {
               ),
               child: Icon(
                 Icons.school_rounded,
-                color: AppColors.primaryAction,
+                color: AppColors.primaryText,
                 size: 15,
               ),
             ),

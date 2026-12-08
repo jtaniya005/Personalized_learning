@@ -255,13 +255,18 @@
           source.connect(analyser);
           window.liveVoiceSession.analyser = analyser;
 
-          const protocol = window.location.protocol === 'https:' ? 'wss:' : 'ws:';
-          const host = window.location.hostname || 'localhost';
-          const port = '8000';
           const lang = encodeURIComponent(options.language || 'hi');
           const voice = encodeURIComponent(options.voice || 'Puck');
           const name = encodeURIComponent(options.name || 'Student');
-          const wsUrl = protocol + '//' + host + ':' + port + '/ws/live?language=' + lang + '&voice=' + voice + '&name=' + name;
+          let wsBase;
+          if (options.baseUrl) {
+            wsBase = options.baseUrl.replace(/\/+$/, '').replace(/^http:/i, 'ws:').replace(/^https:/i, 'wss:');
+          } else {
+            const protocol = window.location.protocol === 'https:' ? 'wss:' : 'ws:';
+            const host = window.location.hostname || 'localhost';
+            wsBase = protocol + '//' + host + ':8000';
+          }
+          const wsUrl = wsBase + '/ws/live?language=' + lang + '&voice=' + voice + '&name=' + name;
 
           console.log('[LiveVoice] Connecting to WebSocket:', wsUrl);
           const ws = new WebSocket(wsUrl);

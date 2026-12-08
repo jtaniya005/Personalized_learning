@@ -105,7 +105,7 @@ class _OnboardingScreenState extends State<OnboardingScreen>
                       style: GoogleFonts.poppins(
                         fontSize: 12,
                         fontWeight: FontWeight.w600,
-                        color: AppColors.primaryAction,
+                        color: AppColors.primaryText,
                       ),
                     ),
                   ),
@@ -136,7 +136,10 @@ class _OnboardingScreenState extends State<OnboardingScreen>
                     builder: (context, constraints) => SingleChildScrollView(
                       padding: const EdgeInsets.symmetric(horizontal: 28, vertical: 12),
                       child: ConstrainedBox(
-                        constraints: BoxConstraints(minHeight: constraints.maxHeight - 24),
+                        constraints: BoxConstraints(
+                          minHeight: (constraints.maxHeight - 24)
+                              .clamp(0.0, double.infinity),
+                        ),
                         child: Column(
                           mainAxisAlignment: MainAxisAlignment.center,
                           children: [

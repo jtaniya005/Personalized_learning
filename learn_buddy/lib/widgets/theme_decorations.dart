@@ -19,7 +19,7 @@ class MarigoldFloralWidget extends StatelessWidget {
   Widget build(BuildContext context) {
     return Transform(
       alignment: Alignment.center,
-      transform: Matrix4.identity()..scale(mirror ? -1.0 : 1.0, 1.0),
+      transform: Matrix4.diagonal3Values(mirror ? -1.0 : 1.0, 1.0, 1.0),
       child: CustomPaint(
         size: Size(size, size),
         painter: _MarigoldFloralPainter(),

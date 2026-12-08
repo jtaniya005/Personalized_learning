@@ -70,6 +70,14 @@ class _HomeScreenState extends State<HomeScreen> {
           studentClass: studentClass,
           studentName: studentName,
           avatarIndex: avatarIndex,
+          onProfileUpdated: (name, avatar, cls) {
+            if (!mounted) return;
+            setState(() {
+              studentName = name;
+              avatarIndex = avatar;
+              studentClass = cls;
+            });
+          },
         ),
       ),
     );
@@ -110,7 +118,10 @@ class _HomeScreenState extends State<HomeScreen> {
         onOpenAiChat: _openAiChat,
       ),
       const ProgressScreen(),
-      const StudyMaterialScreen(),
+      StudyMaterialScreen(
+        studentClass: studentClass,
+        studentName: studentName,
+      ),
       SettingsScreen(
         studentClass: studentClass,
         studentName: studentName,
@@ -128,7 +139,7 @@ class _HomeScreenState extends State<HomeScreen> {
     ];
 
     return PopScope(
-      canPop: false,
+      canPop: navIndex == 0,
       onPopInvokedWithResult: (didPop, _) {
         if (!didPop && navIndex != 0) {
           setState(() => navIndex = 0);
@@ -137,9 +148,24 @@ class _HomeScreenState extends State<HomeScreen> {
       child: Scaffold(
         backgroundColor: AppColors.paper,
         body: SafeArea(
-          child: IndexedStack(
-            index: navIndex,
-            children: pages,
+          child: AnimatedSwitcher(
+            duration: const Duration(milliseconds: 240),
+            switchInCurve: Curves.easeOutCubic,
+            switchOutCurve: Curves.easeInCubic,
+            transitionBuilder: (child, animation) => FadeTransition(
+              opacity: animation,
+              child: SlideTransition(
+                position: Tween<Offset>(
+                  begin: const Offset(0, 0.02),
+                  end: Offset.zero,
+                ).animate(animation),
+                child: child,
+              ),
+            ),
+            child: KeyedSubtree(
+              key: ValueKey(navIndex),
+              child: pages[navIndex],
+            ),
           ),
         ),
         bottomNavigationBar: _buildBottomNavigationBar(),
@@ -233,48 +259,50 @@ class _HomeScreenState extends State<HomeScreen> {
               final item = items[i];
               final isActive = navIndex == i;
               return Expanded(
-                child: GestureDetector(
-                  onTap: () => setState(() => navIndex = i),
-                  behavior: HitTestBehavior.opaque,
-                  child: Column(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      AnimatedContainer(
-                        duration: const Duration(milliseconds: 220),
-                        curve: Curves.easeOutCubic,
-                        padding: const EdgeInsets.symmetric(
-                          horizontal: 16,
-                          vertical: 5,
+                child: AnimatedScalePress(
+                  child: GestureDetector(
+                    onTap: () => setState(() => navIndex = i),
+                    behavior: HitTestBehavior.opaque,
+                    child: Column(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        AnimatedContainer(
+                          duration: const Duration(milliseconds: 220),
+                          curve: Curves.easeOutCubic,
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 16,
+                            vertical: 5,
+                          ),
+                          decoration: BoxDecoration(
+                            color: isActive
+                                ? AppColors.lavenderTint
+                                : Colors.transparent,
+                            borderRadius: BorderRadius.circular(16),
+                          ),
+                          child: Icon(
+                            isActive ? item.activeIcon : item.icon,
+                            size: 22,
+                            color: isActive
+                                ? AppColors.primaryText
+                                : AppColors.textSubtle,
+                          ),
                         ),
-                        decoration: BoxDecoration(
-                          color: isActive
-                              ? AppColors.lavenderTint
-                              : Colors.transparent,
-                          borderRadius: BorderRadius.circular(16),
+                        const SizedBox(height: 3),
+                        Text(
+                          item.label,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: GoogleFonts.poppins(
+                            fontSize: 11,
+                            fontWeight:
+                                isActive ? FontWeight.w600 : FontWeight.w500,
+                            color: isActive
+                                ? AppColors.primaryText
+                                : AppColors.textSubtle,
+                          ),
                         ),
-                        child: Icon(
-                          isActive ? item.activeIcon : item.icon,
-                          size: 22,
-                          color: isActive
-                              ? AppColors.primaryText
-                              : AppColors.textSubtle,
-                        ),
-                      ),
-                      const SizedBox(height: 3),
-                      Text(
-                        item.label,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: GoogleFonts.poppins(
-                          fontSize: 11,
-                          fontWeight:
-                              isActive ? FontWeight.w600 : FontWeight.w500,
-                          color: isActive
-                              ? AppColors.primaryText
-                              : AppColors.textSubtle,
-                        ),
-                      ),
-                    ],
+                      ],
+                    ),
                   ),
                 ),
               );
@@ -342,28 +370,32 @@ class _HomeDashboardBodyState extends State<_HomeDashboardBody> {
           'chapters': '12 chapters',
           'accuracy': 0.95,
           'icon': Icons.calculate_rounded,
-          'color': AppColors.primaryAction,
+          'color': AppColors.subjectMath,
+          'bg': AppColors.subjectMathBg,
         },
         {
           'name': 'Physics',
           'chapters': '10 chapters',
           'accuracy': 0.72,
           'icon': Icons.science_rounded,
-          'color': AppColors.lavender,
+          'color': AppColors.subjectPhysics,
+          'bg': AppColors.subjectPhysicsBg,
         },
         {
           'name': 'Chemistry',
           'chapters': '9 chapters',
           'accuracy': 0.68,
           'icon': Icons.biotech_rounded,
-          'color': AppColors.lavender,
+          'color': AppColors.subjectChemistry,
+          'bg': AppColors.subjectChemistryBg,
         },
         {
           'name': 'English',
           'chapters': '8 chapters',
           'accuracy': 0.78,
           'icon': Icons.menu_book_rounded,
-          'color': AppColors.primaryAction,
+          'color': AppColors.subjectEnglish,
+          'bg': AppColors.subjectEnglishBg,
         },
       ];
 
@@ -424,7 +456,7 @@ class _HomeDashboardBodyState extends State<_HomeDashboardBody> {
                         style: GoogleFonts.poppins(
                           fontSize: 11,
                           fontWeight: FontWeight.w600,
-                          color: AppColors.primaryAction,
+                          color: AppColors.primaryText,
                         ),
                       ),
                     ),
@@ -433,7 +465,7 @@ class _HomeDashboardBodyState extends State<_HomeDashboardBody> {
                 const SizedBox(height: 14),
                 _buildNotificationItem(
                   icon: Icons.local_fire_department_rounded,
-                  iconColor: AppColors.primaryAction,
+                  iconColor: AppColors.primaryText,
                   bg: AppColors.lavenderTint,
                   title: '12-Day Streak Active',
                   subtitle: 'Finish 1 more task today to keep your streak going.',
@@ -442,7 +474,7 @@ class _HomeDashboardBodyState extends State<_HomeDashboardBody> {
                 const SizedBox(height: 10),
                 _buildNotificationItem(
                   icon: Icons.menu_book_rounded,
-                  iconColor: AppColors.lavender,
+                  iconColor: AppColors.primaryText,
                   bg: AppColors.lavenderTint,
                   title: 'Chemistry Revision Ready',
                   subtitle: 'Quick flashcards are ready for Electrochemistry.',
@@ -869,15 +901,7 @@ class _HomeDashboardBodyState extends State<_HomeDashboardBody> {
                 onTap: () => widget.onSelectTab(1),
                 child: Container(
                   decoration: BoxDecoration(
-                    gradient: const LinearGradient(
-                      begin: Alignment.topLeft,
-                      end: Alignment.bottomRight,
-                      colors: [
-                        Color(0xFF6551B2),
-                        Color(0xFF4E4085),
-                        Color(0xFF3F366A),
-                      ],
-                    ),
+                    gradient: AppColors.primaryGradient,
                     borderRadius: BorderRadius.circular(24),
                     boxShadow: [
                       BoxShadow(
@@ -1040,6 +1064,7 @@ class _HomeDashboardBodyState extends State<_HomeDashboardBody> {
                     itemBuilder: (context, index) {
                       final s = subjects[index];
                       final color = s['color'] as Color;
+                      final bg = s['bg'] as Color;
                       final acc = s['accuracy'] as double;
                       final pct = (acc * 100).round();
 
@@ -1052,14 +1077,8 @@ class _HomeDashboardBodyState extends State<_HomeDashboardBody> {
                             decoration: BoxDecoration(
                               color: AppColors.paperCard,
                               borderRadius: BorderRadius.circular(20),
-                              border: Border.all(color: AppColors.rule),
-                              boxShadow: [
-                                BoxShadow(
-                                  color: AppColors.deepLavender.withOpacity(0.05),
-                                  blurRadius: 12,
-                                  offset: const Offset(0, 4),
-                                ),
-                              ],
+                              border: Border.all(color: AppColors.cardBorder),
+                              boxShadow: AppColors.cardShadow,
                             ),
                             child: Column(
                               crossAxisAlignment: CrossAxisAlignment.start,
@@ -1073,7 +1092,7 @@ class _HomeDashboardBodyState extends State<_HomeDashboardBody> {
                                       width: 34,
                                       height: 34,
                                       decoration: BoxDecoration(
-                                        color: AppColors.lavenderTint,
+                                        color: bg,
                                         borderRadius: BorderRadius.circular(10),
                                       ),
                                       child: Icon(
@@ -1087,7 +1106,7 @@ class _HomeDashboardBodyState extends State<_HomeDashboardBody> {
                                       size: 36,
                                       strokeWidth: 4,
                                       progressColor: color,
-                                      trackColor: AppColors.lavenderTint,
+                                      trackColor: bg,
                                       child: Text(
                                         '$pct',
                                         style: GoogleFonts.poppins(
@@ -1183,7 +1202,7 @@ class _HomeDashboardBodyState extends State<_HomeDashboardBody> {
                                 child: Center(
                                   child: Icon(
                                     Icons.menu_book_rounded,
-                                    color: AppColors.primaryAction,
+                                    color: AppColors.primaryText,
                                     size: 22,
                                   ),
                                 ),
@@ -1281,14 +1300,20 @@ class _HomeDashboardBodyState extends State<_HomeDashboardBody> {
                       Expanded(
                         child: _buildQuickToolCard(
                           icon: Icons.document_scanner_rounded,
-                          iconColor: AppColors.primaryAction,
-                          iconBg: AppColors.lavenderTint,
+                          iconColor: AppColors.subjectPhysics,
+                          iconBg: AppColors.subjectPhysicsBg,
                           title: tr(context, 'marksheet_scan'),
                           subtitle: tr(context, 'score_breakdown'),
                           onTap: () {
                             Navigator.of(context).push(
                               FadeSlidePageRoute(
-                                page: const StudentDetailsScreen(),
+                                page: StudentDetailsScreen(
+                                  initialUser: {
+                                    'name': widget.studentName,
+                                    'student_class': widget.studentClass,
+                                    'avatar_index': widget.avatarIndex,
+                                  },
+                                ),
                               ),
                             );
                           },
@@ -1298,8 +1323,8 @@ class _HomeDashboardBodyState extends State<_HomeDashboardBody> {
                       Expanded(
                         child: _buildQuickToolCard(
                           icon: Icons.sports_esports_rounded,
-                          iconColor: AppColors.lavender,
-                          iconBg: AppColors.lavenderTint,
+                          iconColor: AppColors.subjectMath,
+                          iconBg: AppColors.subjectMathBg,
                           title: tr(context, 'brain_break'),
                           subtitle: tr(context, 'focus_games'),
                           onTap: () {
@@ -1369,14 +1394,8 @@ class _HomeDashboardBodyState extends State<_HomeDashboardBody> {
           decoration: BoxDecoration(
             color: AppColors.paperCard,
             borderRadius: BorderRadius.circular(20),
-            border: Border.all(color: AppColors.rule),
-            boxShadow: [
-              BoxShadow(
-                color: AppColors.deepLavender.withOpacity(0.05),
-                blurRadius: 12,
-                offset: const Offset(0, 4),
-              ),
-            ],
+            border: Border.all(color: AppColors.cardBorder),
+            boxShadow: AppColors.cardShadow,
           ),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,

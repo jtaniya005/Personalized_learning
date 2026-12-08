@@ -1,9 +1,11 @@
+import 'dart:math' as math;
 import 'package:flutter/material.dart';
 import 'package:google_fonts/google_fonts.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 
 import '../state/app_settings.dart';
 import '../theme/app_theme.dart';
+import '../widgets/animated_scale_press.dart';
 import '../widgets/lavender_widgets.dart';
 import '../widgets/page_transitions.dart';
 import '../services/auth_service.dart';
@@ -69,30 +71,54 @@ class _AuthChoiceScreenState extends State<AuthChoiceScreen> {
             email: email,
             password: password,
           );
-        } catch (_) {
-          // Fallback to local test credentials if offline or mock
+        } on FirebaseAuthException catch (e) {
+          const fallbackCodes = {
+            'network-request-failed',
+            'operation-not-allowed',
+            'configuration-not-found',
+          };
+          if (!fallbackCodes.contains(e.code)) {
+            if (mounted) {
+              setState(() => _errorMessage = e.message ?? 'Invalid email or password.');
+            }
+            return;
+          }
         }
       } else {
         // Sign Up Flow
         try {
-          await FirebaseAuth.instance.createUserWithEmailAndPassword(
+          final cred = await FirebaseAuth.instance.createUserWithEmailAndPassword(
             email: email,
             password: password,
           );
-        } catch (_) {
-          // Fallback to local profile
+          if (name.isNotEmpty) {
+            await cred.user?.updateDisplayName(name);
+          }
+        } on FirebaseAuthException catch (e) {
+          const fallbackCodes = {
+            'network-request-failed',
+            'operation-not-allowed',
+            'configuration-not-found',
+          };
+          if (!fallbackCodes.contains(e.code)) {
+            if (mounted) {
+              setState(() => _errorMessage = e.message ?? 'Could not create account.');
+            }
+            return;
+          }
         }
       }
 
       // Check profile or direct to StudentDetails / Home
       if (!mounted) return;
       final cached = AuthService.currentUser;
-      if (cached != null) {
+      if (_selectedTab == 0 && cached != null) {
         Navigator.of(context).pushAndRemoveUntil(
           FadeSlidePageRoute(
             page: HomeScreen(
               studentClass: (cached['student_class'] as num?)?.toInt() ?? 10,
               studentName: (cached['name'] ?? 'Amit').toString(),
+              avatarIndex: (cached['avatar_index'] as num?)?.toInt() ?? 0,
             ),
           ),
           (route) => false,
@@ -118,13 +144,40 @@ class _AuthChoiceScreenState extends State<AuthChoiceScreen> {
     }
   }
 
+  Future<void> _forgotPassword() async {
+    final email = _emailController.text.trim();
+    if (email.isEmpty || !email.contains('@')) {
+      setState(() => _errorMessage = 'Enter your email above to reset your password.');
+      return;
+    }
+    setState(() => _errorMessage = null);
+    try {
+      await FirebaseAuth.instance.sendPasswordResetEmail(email: email);
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text('Password reset link sent to $email'),
+        ),
+      );
+    } on FirebaseAuthException catch (e) {
+      if (!mounted) return;
+      setState(() => _errorMessage = e.message ?? 'Could not send reset email.');
+    } catch (_) {
+      if (!mounted) return;
+      setState(() => _errorMessage = 'Could not send reset email. Please try again.');
+    }
+  }
+
   void _socialLogin(String provider) async {
+    if (_isLoading) return;
+    final cached = AuthService.currentUser;
     // Quick one-tap social login into Home, clearing Login from back stack
     Navigator.of(context).pushAndRemoveUntil(
       FadeSlidePageRoute(
-        page: const HomeScreen(
-          studentClass: 10,
-          studentName: 'Amit',
+        page: HomeScreen(
+          studentClass: (cached?['student_class'] as num?)?.toInt() ?? 10,
+          studentName: (cached?['name'] ?? 'Amit').toString(),
+          avatarIndex: (cached?['avatar_index'] as num?)?.toInt() ?? 0,
         ),
       ),
       (route) => false,
@@ -133,7 +186,7 @@ class _AuthChoiceScreenState extends State<AuthChoiceScreen> {
 
   @override
   Widget build(BuildContext context) {
-    AppThemeScope.of(context);
+    final isDark = AppThemeScope.of(context);
     AppLocale.of(context);
 
     return Scaffold(
@@ -159,7 +212,7 @@ class _AuthChoiceScreenState extends State<AuthChoiceScreen> {
                       style: GoogleFonts.poppins(
                         fontSize: 28,
                         fontWeight: FontWeight.w700,
-                        color: AppColors.primaryAction,
+                        color: isDark ? AppColors.textDark : AppColors.deepLavender,
                         letterSpacing: -0.7,
                       ),
                     ),
@@ -168,7 +221,7 @@ class _AuthChoiceScreenState extends State<AuthChoiceScreen> {
                       style: GoogleFonts.poppins(
                         fontSize: 28,
                         fontWeight: FontWeight.w700,
-                        color: AppColors.lavender,
+                        color: isDark ? AppColors.primaryText : AppColors.lavender,
                         letterSpacing: -0.7,
                       ),
                     ),
@@ -267,13 +320,7 @@ class _AuthChoiceScreenState extends State<AuthChoiceScreen> {
                 Align(
                   alignment: Alignment.centerRight,
                   child: TextButton(
-                    onPressed: () {
-                      ScaffoldMessenger.of(context).showSnackBar(
-                        const SnackBar(
-                          content: Text('Password reset link sent to your email!'),
-                        ),
-                      );
-                    },
+                    onPressed: _isLoading ? null : _forgotPassword,
                     child: Text(
                       tr(context, 'forgot_password'),
                       style: GoogleFonts.inter(
@@ -337,14 +384,7 @@ class _AuthChoiceScreenState extends State<AuthChoiceScreen> {
                 children: [
                   _buildSocialButton(
                     onTap: () => _socialLogin('Google'),
-                    child: const Text(
-                      'G',
-                      style: TextStyle(
-                        fontSize: 20,
-                        fontWeight: FontWeight.w700,
-                        color: Color(0xFFEA4335),
-                      ),
-                    ),
+                    child: const _GoogleGMark(size: 20),
                   ),
                   const SizedBox(width: 16),
                   _buildSocialButton(
@@ -395,16 +435,8 @@ class _AuthChoiceScreenState extends State<AuthChoiceScreen> {
   }) {
     return Container(
       decoration: BoxDecoration(
-        color: AppColors.paperCard,
         borderRadius: BorderRadius.circular(16),
-        border: Border.all(color: AppColors.borderWarm, width: 1.2),
-        boxShadow: [
-          BoxShadow(
-            color: AppColors.deepLavender.withOpacity(0.04),
-            blurRadius: 10,
-            offset: const Offset(0, 3),
-          ),
-        ],
+        boxShadow: AppColors.cardShadow,
       ),
       child: TextField(
         controller: controller,
@@ -416,7 +448,8 @@ class _AuthChoiceScreenState extends State<AuthChoiceScreen> {
           fontWeight: FontWeight.w500,
         ),
         decoration: InputDecoration(
-          filled: false,
+          filled: true,
+          fillColor: AppColors.paperCard,
           hintText: hintText,
           hintStyle: GoogleFonts.inter(
             fontSize: 14,
@@ -424,10 +457,20 @@ class _AuthChoiceScreenState extends State<AuthChoiceScreen> {
           ),
           prefixIcon: Icon(prefixIcon, color: AppColors.textMuted, size: 20),
           suffixIcon: suffixIcon,
-          border: InputBorder.none,
-          enabledBorder: InputBorder.none,
-          focusedBorder: InputBorder.none,
-          contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
+          contentPadding:
+              const EdgeInsets.symmetric(horizontal: 16, vertical: 15),
+          border: OutlineInputBorder(
+            borderRadius: BorderRadius.circular(16),
+            borderSide: BorderSide(color: AppColors.cardBorder, width: 1.2),
+          ),
+          enabledBorder: OutlineInputBorder(
+            borderRadius: BorderRadius.circular(16),
+            borderSide: BorderSide(color: AppColors.cardBorder, width: 1.2),
+          ),
+          focusedBorder: OutlineInputBorder(
+            borderRadius: BorderRadius.circular(16),
+            borderSide: BorderSide(color: AppColors.primaryAction, width: 1.8),
+          ),
         ),
       ),
     );
@@ -437,25 +480,86 @@ class _AuthChoiceScreenState extends State<AuthChoiceScreen> {
     required VoidCallback onTap,
     required Widget child,
   }) {
-    return GestureDetector(
-      onTap: onTap,
+    return AnimatedScalePress(
       child: Container(
-        width: 50,
-        height: 50,
+        width: 52,
+        height: 52,
         decoration: BoxDecoration(
           color: AppColors.paperCard,
           shape: BoxShape.circle,
-          border: Border.all(color: AppColors.borderWarm, width: 1.2),
-          boxShadow: [
-            BoxShadow(
-              color: Colors.black.withOpacity(0.04),
-              blurRadius: 8,
-              offset: const Offset(0, 2),
-            ),
-          ],
+          border: Border.all(color: AppColors.cardBorder, width: 1.2),
+          boxShadow: AppColors.cardShadow,
         ),
-        child: Center(child: child),
+        child: Material(
+          color: Colors.transparent,
+          shape: const CircleBorder(),
+          child: InkWell(
+            onTap: onTap,
+            customBorder: const CircleBorder(),
+            splashColor: AppColors.lavender.withOpacity(0.16),
+            highlightColor: AppColors.lavender.withOpacity(0.08),
+            child: Center(child: child),
+          ),
+        ),
       ),
     );
   }
+}
+
+class _GoogleGMark extends StatelessWidget {
+  final double size;
+  const _GoogleGMark({this.size = 20});
+
+  @override
+  Widget build(BuildContext context) {
+    return SizedBox(
+      width: size,
+      height: size,
+      child: CustomPaint(painter: _GoogleGPainter()),
+    );
+  }
+}
+
+class _GoogleGPainter extends CustomPainter {
+  @override
+  void paint(Canvas canvas, Size size) {
+    final stroke = size.width * 0.19;
+    final rect = Rect.fromCircle(
+      center: Offset(size.width / 2, size.height / 2),
+      radius: (size.width - stroke) / 2,
+    );
+
+    Paint arcPaint(Color c) => Paint()
+      ..color = c
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = stroke
+      ..strokeCap = StrokeCap.butt;
+
+    // Red top-left arc
+    canvas.drawArc(rect, -math.pi * 0.78, math.pi * 0.56, false,
+        arcPaint(const Color(0xFFEA4335)));
+    // Yellow left-bottom arc
+    canvas.drawArc(rect, math.pi * 0.76, math.pi * 0.46, false,
+        arcPaint(const Color(0xFFFBBC05)));
+    // Green bottom arc
+    canvas.drawArc(rect, math.pi * 0.24, math.pi * 0.54, false,
+        arcPaint(const Color(0xFF34A853)));
+    // Blue right arc
+    canvas.drawArc(rect, -math.pi * 0.04, math.pi * 0.30, false,
+        arcPaint(const Color(0xFF4285F4)));
+
+    // Blue horizontal crossbar
+    final barPaint = Paint()
+      ..color = const Color(0xFF4285F4)
+      ..strokeWidth = stroke
+      ..strokeCap = StrokeCap.butt;
+    canvas.drawLine(
+      Offset(size.width * 0.52, size.height * 0.50),
+      Offset(size.width * 0.95, size.height * 0.50),
+      barPaint,
+    );
+  }
+
+  @override
+  bool shouldRepaint(covariant CustomPainter oldDelegate) => false;
 }

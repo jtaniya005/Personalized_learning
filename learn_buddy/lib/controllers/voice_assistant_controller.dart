@@ -39,6 +39,13 @@ class VoiceAssistantController extends ChangeNotifier {
   Timer? _healthCheckTimer;
   StreamSubscription<double>? _amplitudeSub;
   StreamSubscription<bool>? _speakingSub;
+  bool _disposed = false;
+
+  void _safeNotify() {
+    if (!_disposed) {
+      notifyListeners();
+    }
+  }
 
   VoiceAssistantController({
     required this.preferencesService,
@@ -97,7 +104,7 @@ class VoiceAssistantController extends ChangeNotifier {
 
   void _setState(AssistantState newState) {
     _state = newState;
-    notifyListeners();
+    _safeNotify();
   }
 
   /// Pings /api/health to test connectivity
@@ -105,7 +112,7 @@ class VoiceAssistantController extends ChangeNotifier {
     if (!silent) {
       _serverStatus = ServerStatus.checking;
       _serverStatusMessage = 'Checking backend status...';
-      notifyListeners();
+      _safeNotify();
     }
 
     try {
@@ -121,7 +128,7 @@ class VoiceAssistantController extends ChangeNotifier {
       _serverStatus = ServerStatus.offline;
       _serverStatusMessage = 'Cannot connect to ${apiService.baseUrl}';
     }
-    notifyListeners();
+    _safeNotify();
   }
 
   /// Updates API Base URL and saves to persistent storage
@@ -129,7 +136,7 @@ class VoiceAssistantController extends ChangeNotifier {
     await preferencesService.setBaseUrl(newUrl);
     _baseUrl = preferencesService.getBaseUrl();
     apiService.updateBaseUrl(_baseUrl);
-    notifyListeners();
+    _safeNotify();
     await checkBackendHealth();
   }
 
@@ -141,7 +148,7 @@ class VoiceAssistantController extends ChangeNotifier {
       await playbackService.stop();
       _setState(AssistantState.idle);
     }
-    notifyListeners();
+    _safeNotify();
   }
 
   Future<void> setTtsEnabled(bool enabled) => toggleTts(enabled);
@@ -204,6 +211,7 @@ class VoiceAssistantController extends ChangeNotifier {
     _currentAmplitude = 0.0;
     _setState(AssistantState.thinking);
 
+    VoiceChatMessage? placeholderMsg;
     try {
       final audioFile = await recordingService.stopRecording();
       if (audioFile == null) {
@@ -211,14 +219,14 @@ class VoiceAssistantController extends ChangeNotifier {
         return;
       }
 
-      final placeholderMsg = VoiceChatMessage(
+      placeholderMsg = VoiceChatMessage(
         text: 'Transcribing voice...',
         sender: MessageSender.user,
         status: MessageStatus.sending,
         isVoice: true,
       );
       _messages.add(placeholderMsg);
-      notifyListeners();
+      _safeNotify();
 
       final AskResponse response = await apiService.askAudio(
         audioFile: audioFile,
@@ -243,7 +251,7 @@ class VoiceAssistantController extends ChangeNotifier {
         ttsProvider: response.ttsProvider,
       );
       _messages.add(assistantMsg);
-      notifyListeners();
+      _safeNotify();
 
       if (_ttsEnabled) {
         _setState(AssistantState.speaking);
@@ -258,6 +266,9 @@ class VoiceAssistantController extends ChangeNotifier {
         _setState(AssistantState.idle);
       }
     } catch (e) {
+      if (placeholderMsg != null) {
+        _messages.remove(placeholderMsg);
+      }
       _lastError = e.toString();
       _setState(AssistantState.idle);
       _addSystemMessage('Failed to process voice query: $e', isError: true);
@@ -332,13 +343,18 @@ class VoiceAssistantController extends ChangeNotifier {
       await playbackService.stop();
     }
     _setState(AssistantState.speaking);
-    await playbackService.playReply(
-      text: msg.text,
-      audioBase64: msg.audioBase64,
-      ttsProvider: msg.ttsProvider,
-      speechRate: preferencesService.getSpeechRate(),
-      pitch: preferencesService.getPitch(),
-    );
+    try {
+      await playbackService.playReply(
+        text: msg.text,
+        audioBase64: msg.audioBase64,
+        ttsProvider: msg.ttsProvider,
+        speechRate: preferencesService.getSpeechRate(),
+        pitch: preferencesService.getPitch(),
+      );
+    } catch (e) {
+      _lastError = 'Playback failed: $e';
+      _setState(AssistantState.idle);
+    }
   }
 
   /// Resets session context on backend and wipes UI messages
@@ -362,11 +378,12 @@ class VoiceAssistantController extends ChangeNotifier {
       sender: MessageSender.system,
       status: isError ? MessageStatus.error : MessageStatus.sent,
     ));
-    notifyListeners();
+    _safeNotify();
   }
 
   @override
   void dispose() {
+    _disposed = true;
     _healthCheckTimer?.cancel();
     _amplitudeSub?.cancel();
     _speakingSub?.cancel();

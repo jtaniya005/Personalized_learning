@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:math';
 import 'package:flutter/material.dart';
+import '../../state/app_settings.dart';
 import '../../theme/app_theme.dart';
 import '../../widgets/game_results_overlay.dart';
 import '../../widgets/bouncing_button.dart';
@@ -35,6 +36,7 @@ class _MemoryMatchGameState extends State<MemoryMatchGame> {
   bool _isProcessing = false;
   
   int _moves = 0;
+  int _roundId = 0;
   late DateTime _startTime;
   int _timeTakenSeconds = 0;
   Timer? _gameTimer;
@@ -54,6 +56,7 @@ class _MemoryMatchGameState extends State<MemoryMatchGame> {
   }
 
   void _startNewGame() {
+    _roundId++;
     _cards = [];
     _cards.addAll(_iconPool);
     _cards.addAll(_iconPool);
@@ -108,8 +111,9 @@ class _MemoryMatchGameState extends State<MemoryMatchGame> {
         _firstFlippedIndex = null;
       } else {
         // No match
+        final currentRound = _roundId;
         await Future.delayed(const Duration(milliseconds: 700));
-        if (mounted) {
+        if (mounted && _roundId == currentRound) {
           setState(() {
             _isFlipped[firstIndex] = false;
             _isFlipped[index] = false;
@@ -138,6 +142,9 @@ class _MemoryMatchGameState extends State<MemoryMatchGame> {
 
   @override
   Widget build(BuildContext context) {
+    AppThemeScope.of(context);
+    AppLocale.of(context);
+
     return Scaffold(
       backgroundColor: AppColors.paper,
       appBar: AppBar(
@@ -145,7 +152,7 @@ class _MemoryMatchGameState extends State<MemoryMatchGame> {
           icon: const Icon(Icons.close_rounded),
           onPressed: widget.onBackToGames,
         ),
-        title: const Text('Memory Match'),
+        title: Text(tr(context, 'game_memory_title')),
       ),
       body: SafeArea(
         child: Stack(
@@ -162,7 +169,7 @@ class _MemoryMatchGameState extends State<MemoryMatchGame> {
                   mainAxisAlignment: MainAxisAlignment.spaceBetween,
                   children: [
                     Text(
-                      'Moves: $_moves',
+                      '${tr(context, 'moves_label')}: $_moves',
                       style: Theme.of(context).textTheme.titleMedium?.copyWith(
                         color: AppColors.inkSoft,
                       ),
@@ -217,7 +224,8 @@ class _MemoryMatchGameState extends State<MemoryMatchGame> {
           if (_isGameOver)
             GameResultsOverlay(
               score: _moves,
-              title: "You won!",
+              isWin: true,
+              title: tr(context, 'memory_won_title'),
               message: "You matched all pairs in ${_formatTime(_timeTakenSeconds)} with $_moves moves.",
               onPlayAgain: () {
                 setState(() {
@@ -290,7 +298,7 @@ class _CardBack extends StatelessWidget {
       alignment: Alignment.center,
       child: Icon(
         Icons.help_outline_rounded,
-        color: AppColors.primaryAction,
+        color: AppColors.primaryText,
       ),
     );
   }

@@ -8,6 +8,7 @@ void startLiveVoiceSession({
   required String language,
   required String voice,
   required String name,
+  String? baseUrl,
   required void Function(String state) onStateChange,
   required void Function(String text) onTranscript,
   required void Function(double level) onAudioLevel,

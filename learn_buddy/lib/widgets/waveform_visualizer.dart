@@ -91,7 +91,8 @@ class _WaveformVisualizerState extends State<WaveformVisualizer>
                     boxShadow: widget.isPlaying
                         ? [
                             BoxShadow(
-                              color: VoiceAppColors.primaryCyan.withOpacity(0.35),
+                              color: (widget.color ?? VoiceAppColors.primaryCyan)
+                                  .withOpacity(0.35),
                               blurRadius: 4,
                               spreadRadius: 1,
                             ),

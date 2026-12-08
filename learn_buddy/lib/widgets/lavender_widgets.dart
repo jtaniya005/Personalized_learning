@@ -444,15 +444,15 @@ class StudentDeskIllustration extends StatelessWidget {
   }
 }
 
-/// 4-Step Progress Indicator (e.g. for Marksheet Onboarding)
+/// Step Progress Indicator with smooth animated pill & track
 class StepProgressIndicator extends StatelessWidget {
-  final int currentStep; // 1 to 4
+  final int currentStep; // 1 to totalSteps
   final int totalSteps;
 
   const StepProgressIndicator({
     super.key,
     required this.currentStep,
-    this.totalSteps = 4,
+    this.totalSteps = 3,
   });
 
   @override
@@ -463,32 +463,44 @@ class StepProgressIndicator extends StatelessWidget {
         mainAxisSize: MainAxisSize.min,
         children: List.generate(totalSteps * 2 - 1, (index) {
           if (index.isOdd) {
-            // Connecting line
             final stepIndex = (index ~/ 2) + 1;
             final isCompleted = currentStep > stepIndex;
-            return Container(
+            return AnimatedContainer(
+              duration: const Duration(milliseconds: 260),
+              curve: Curves.easeOutCubic,
               width: 28,
-              height: 2.5,
-              color: isCompleted
-                  ? AppColors.primaryAction
-                  : AppColors.dotInactive,
+              height: 3,
+              margin: const EdgeInsets.symmetric(horizontal: 2),
+              decoration: BoxDecoration(
+                color: isCompleted
+                    ? AppColors.primaryAction
+                    : AppColors.dotInactive,
+                borderRadius: BorderRadius.circular(2),
+              ),
             );
           } else {
-            // Circle node
             final stepNumber = (index ~/ 2) + 1;
             final isActive = currentStep >= stepNumber;
             final isCurrent = currentStep == stepNumber;
 
-            return Container(
-              width: isCurrent ? 14 : 10,
-              height: isCurrent ? 14 : 10,
+            return AnimatedContainer(
+              duration: const Duration(milliseconds: 260),
+              curve: Curves.easeOutCubic,
+              width: isCurrent ? 22 : 10,
+              height: 10,
               decoration: BoxDecoration(
-                shape: BoxShape.circle,
+                borderRadius: BorderRadius.circular(6),
                 color: isActive
                     ? AppColors.primaryAction
                     : AppColors.dotInactive,
-                border: isCurrent
-                    ? Border.all(color: AppColors.lavenderTint, width: 2)
+                boxShadow: isCurrent
+                    ? [
+                        BoxShadow(
+                          color: AppColors.primaryAction.withOpacity(0.35),
+                          blurRadius: 8,
+                          offset: const Offset(0, 2),
+                        ),
+                      ]
                     : null,
               ),
             );
@@ -667,14 +679,8 @@ class LavenderCard extends StatelessWidget {
       decoration: BoxDecoration(
         color: backgroundColor ?? AppColors.paperCard,
         borderRadius: BorderRadius.circular(20),
-        border: Border.all(color: AppColors.rule, width: 1.2),
-        boxShadow: [
-          BoxShadow(
-            color: AppColors.deepLavender.withOpacity(0.05),
-            blurRadius: 14,
-            offset: const Offset(0, 4),
-          ),
-        ],
+        border: Border.all(color: AppColors.cardBorder, width: 1.2),
+        boxShadow: AppColors.cardShadow,
       ),
       child: child,
     );

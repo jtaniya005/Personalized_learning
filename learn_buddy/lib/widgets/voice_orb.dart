@@ -79,7 +79,6 @@ class _VoiceOrbState extends State<VoiceOrb> with TickerProviderStateMixin {
       case VoiceOrbState.error:
         return AppColors.marigoldDeep;
       case VoiceOrbState.idle:
-      default:
         return AppColors.deepLavender;
     }
   }
@@ -97,7 +96,6 @@ class _VoiceOrbState extends State<VoiceOrb> with TickerProviderStateMixin {
       case VoiceOrbState.error:
         return [AppColors.marigoldDeep, AppColors.softCoral];
       case VoiceOrbState.idle:
-      default:
         return [AppColors.deepLavender, AppColors.lavender];
     }
   }
@@ -115,8 +113,7 @@ class _VoiceOrbState extends State<VoiceOrb> with TickerProviderStateMixin {
       case VoiceOrbState.error:
         return 'Offline';
       case VoiceOrbState.idle:
-      default:
-        return 'Midnight Skipper';
+        return 'Tap to talk';
     }
   }
 

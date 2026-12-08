@@ -60,6 +60,7 @@ void startLiveVoiceSession({
   required String language,
   required String voice,
   required String name,
+  String? baseUrl,
   required void Function(String state) onStateChange,
   required void Function(String text) onTranscript,
   required void Function(double level) onAudioLevel,
@@ -73,6 +74,7 @@ void startLiveVoiceSession({
         'language': language,
         'voice': voice,
         'name': name,
+        if (baseUrl != null && baseUrl.isNotEmpty) 'baseUrl': baseUrl,
         'onStateChange': (dynamic state) {
           onStateChange(state.toString());
         },
