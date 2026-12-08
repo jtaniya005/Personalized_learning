@@ -1,0 +1,432 @@
+import 'dart:convert';
+import 'package:flutter/material.dart';
+import 'package:google_fonts/google_fonts.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+import '../theme/app_theme.dart';
+import '../models/flashcard_model.dart';
+import '../services/learning_api_service.dart';
+import '../services/pdf_export_service.dart';
+
+class CheatSheetScreen extends StatefulWidget {
+  final String initialSubject;
+  final String initialChapter;
+
+  const CheatSheetScreen({
+    super.key,
+    this.initialSubject = 'Physics',
+    this.initialChapter = 'Electrostatics',
+  });
+
+  @override
+  State<CheatSheetScreen> createState() => _CheatSheetScreenState();
+}
+
+class _CheatSheetScreenState extends State<CheatSheetScreen> {
+  late String _subject = widget.initialSubject;
+  final TextEditingController _chapterController = TextEditingController();
+  final List<String> _subjects = [
+    'Mathematics', 'Physics', 'Chemistry', 'Biology', 'Science',
+    'Social Science', 'English', 'Accountancy', 'Economics',
+  ];
+
+  bool _isLoading = false;
+  bool _isExporting = false;
+  CheatSheetModel? _sheet;
+  List<CheatSheetModel> _savedSheets = [];
+
+  @override
+  void initState() {
+    super.initState();
+    _chapterController.text = widget.initialChapter;
+    _loadSaved();
+  }
+
+  @override
+  void dispose() {
+    _chapterController.dispose();
+    super.dispose();
+  }
+
+  Future<void> _loadSaved() async {
+    final list = await LearningApiService.getSavedCheatSheets();
+    if (mounted) setState(() => _savedSheets = list);
+  }
+
+  Future<void> _generate({bool forceRefresh = false}) async {
+    final chap = _chapterController.text.trim();
+    if (chap.isEmpty) return;
+    setState(() => _isLoading = true);
+
+    final res = await LearningApiService.generateCheatSheet(
+      subject: _subject,
+      chapter: chap,
+      forceRefresh: forceRefresh,
+    );
+
+    if (!mounted) return;
+    setState(() {
+      _sheet = res;
+      _isLoading = false;
+    });
+    _loadSaved();
+  }
+
+  Future<void> _saveOffline() async {
+    if (_sheet == null) return;
+    final prefs = await SharedPreferences.getInstance();
+    final key = 'offline_cheat_${_sheet!.subject}_${_sheet!.chapter}';
+    await prefs.setString(
+      key,
+      jsonEncode({
+        'title': _sheet!.title,
+        'subject': _sheet!.subject,
+        'chapter': _sheet!.chapter,
+        'key_formulas': _sheet!.keyFormulas,
+        'definitions': _sheet!.definitions,
+        'high_yield_points': _sheet!.highYieldPoints,
+        'common_mistakes': _sheet!.commonMistakes,
+        'quick_mnemonics': _sheet!.quickMnemonics,
+      }),
+    );
+    if (mounted) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Cheat Sheet bookmarked for offline revision!')),
+      );
+    }
+  }
+
+  Future<void> _exportPdf() async {
+    if (_sheet == null) return;
+    setState(() => _isExporting = true);
+    try {
+      await PdfExportService.exportCheatSheetPdf(_sheet!);
+    } catch (e) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('PDF Export error: $e')),
+        );
+      }
+    } finally {
+      if (mounted) setState(() => _isExporting = false);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Scaffold(
+      backgroundColor: AppColors.paper,
+      appBar: AppBar(
+        title: Text(
+          '1-Tap Chapter Cheat Sheet',
+          style: GoogleFonts.poppins(fontWeight: FontWeight.w700, color: AppColors.textDark),
+        ),
+        actions: [
+          if (_sheet != null) ...[
+            IconButton(
+              tooltip: 'Save Offline',
+              icon: const Icon(Icons.bookmark_add_outlined),
+              onPressed: _saveOffline,
+            ),
+            IconButton(
+              tooltip: 'Download / Share PDF',
+              icon: _isExporting
+                  ? const SizedBox(width: 18, height: 18, child: CircularProgressIndicator(strokeWidth: 2))
+                  : const Icon(Icons.picture_as_pdf_rounded, color: AppColors.marigoldDeep),
+              onPressed: _isExporting ? null : _exportPdf,
+            ),
+          ],
+        ],
+      ),
+      body: _isLoading
+          ? const Center(
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  CircularProgressIndicator(color: AppColors.deepLavender),
+                  SizedBox(height: 12),
+                  Text('Building 1-page exam revision sheet...'),
+                ],
+              ),
+            )
+          : _sheet == null
+              ? _buildGeneratorForm()
+              : _buildCheatSheetView(_sheet!),
+    );
+  }
+
+  Widget _buildGeneratorForm() {
+    return ListView(
+      padding: const EdgeInsets.all(20),
+      children: [
+        Container(
+          padding: const EdgeInsets.all(20),
+          decoration: BoxDecoration(
+            gradient: const LinearGradient(colors: [AppColors.deepLavender, AppColors.lavender]),
+            borderRadius: BorderRadius.circular(22),
+          ),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                'Exam-Ready 1-Page Formula & Revision PDF',
+                style: GoogleFonts.poppins(fontSize: 18, fontWeight: FontWeight.w700, color: Colors.white),
+              ),
+              const SizedBox(height: 6),
+              Text(
+                'Key formulas, NCERT definitions, board-important points & common mistakes — exportable as A4 PDF.',
+                style: GoogleFonts.inter(fontSize: 13, color: Colors.white.withOpacity(0.9)),
+              ),
+            ],
+          ),
+        ),
+        const SizedBox(height: 20),
+        Text('Subject', style: GoogleFonts.poppins(fontWeight: FontWeight.w600, color: AppColors.textDark)),
+        const SizedBox(height: 8),
+        Wrap(
+          spacing: 8,
+          runSpacing: 8,
+          children: _subjects.map((s) {
+            final sel = s == _subject;
+            return ChoiceChip(
+              label: Text(s),
+              selected: sel,
+              selectedColor: AppColors.deepLavender,
+              labelStyle: TextStyle(color: sel ? Colors.white : AppColors.textDark, fontWeight: FontWeight.w600),
+              onSelected: (_) => setState(() => _subject = s),
+            );
+          }).toList(),
+        ),
+        const SizedBox(height: 16),
+        Text('Chapter Name', style: GoogleFonts.poppins(fontWeight: FontWeight.w600, color: AppColors.textDark)),
+        const SizedBox(height: 8),
+        TextField(
+          controller: _chapterController,
+          decoration: InputDecoration(
+            hintText: 'e.g., Electrostatics, Trigonometry, Coordination Compounds...',
+            filled: true,
+            fillColor: AppColors.paperCard,
+            border: OutlineInputBorder(borderRadius: BorderRadius.circular(14)),
+          ),
+        ),
+        const SizedBox(height: 22),
+        SizedBox(
+          height: 54,
+          child: ElevatedButton.icon(
+            style: ElevatedButton.styleFrom(
+              backgroundColor: AppColors.deepLavender,
+              foregroundColor: Colors.white,
+              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+            ),
+            onPressed: _generate,
+            icon: const Icon(Icons.auto_awesome_rounded),
+            label: Text('Generate 1-Page Cheat Sheet',
+                style: GoogleFonts.poppins(fontSize: 15.5, fontWeight: FontWeight.w600)),
+          ),
+        ),
+        if (_savedSheets.isNotEmpty) ...[
+          const SizedBox(height: 28),
+          Text('Previously Saved Sheets',
+              style: GoogleFonts.poppins(fontSize: 15, fontWeight: FontWeight.w700, color: AppColors.textDark)),
+          const SizedBox(height: 10),
+          ..._savedSheets.map(
+            (s) => Card(
+              color: AppColors.paperCard,
+              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
+              child: ListTile(
+                leading: const Icon(Icons.description_rounded, color: AppColors.deepLavender),
+                title: Text(s.title, style: GoogleFonts.poppins(fontWeight: FontWeight.w600, fontSize: 13.5)),
+                subtitle: Text('${s.subject} • ${s.chapter}'),
+                trailing: const Icon(Icons.arrow_forward_ios_rounded, size: 15),
+                onTap: () => setState(() => _sheet = s),
+              ),
+            ),
+          ),
+        ],
+      ],
+    );
+  }
+
+  Widget _buildCheatSheetView(CheatSheetModel sheet) {
+    return ListView(
+      padding: const EdgeInsets.all(18),
+      children: [
+        Container(
+          padding: const EdgeInsets.all(18),
+          decoration: BoxDecoration(
+            color: AppColors.deepLavender,
+            borderRadius: BorderRadius.circular(20),
+          ),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text('Class ${sheet.studentClass} • ${sheet.subject}',
+                  style: GoogleFonts.inter(fontSize: 12, fontWeight: FontWeight.w700, color: AppColors.creamPeach)),
+              const SizedBox(height: 4),
+              Text(sheet.title,
+                  style: GoogleFonts.poppins(fontSize: 18, fontWeight: FontWeight.w700, color: Colors.white)),
+              const SizedBox(height: 14),
+              Row(
+                children: [
+                  Expanded(
+                    child: ElevatedButton.icon(
+                      style: ElevatedButton.styleFrom(
+                        backgroundColor: AppColors.creamPeach,
+                        foregroundColor: AppColors.textDark,
+                      ),
+                      onPressed: _isExporting ? null : _exportPdf,
+                      icon: const Icon(Icons.picture_as_pdf_rounded, size: 18),
+                      label: const Text('Download / Share PDF'),
+                    ),
+                  ),
+                  const SizedBox(width: 10),
+                  IconButton(
+                    style: IconButton.styleFrom(backgroundColor: Colors.white.withOpacity(0.15)),
+                    color: Colors.white,
+                    icon: const Icon(Icons.edit_note_rounded),
+                    tooltip: 'Change Chapter',
+                    onPressed: () => setState(() => _sheet = null),
+                  ),
+                ],
+              ),
+            ],
+          ),
+        ),
+        const SizedBox(height: 16),
+        if (sheet.keyFormulas.isNotEmpty)
+          _sectionCard(
+            title: 'Key Formulas',
+            icon: Icons.functions_rounded,
+            accent: AppColors.deepLavender,
+            child: Column(
+              children: sheet.keyFormulas
+                  .map(
+                    (f) => Container(
+                      width: double.infinity,
+                      margin: const EdgeInsets.only(bottom: 8),
+                      padding: const EdgeInsets.all(12),
+                      decoration: BoxDecoration(
+                        color: AppColors.lavenderSoft.withOpacity(0.55),
+                        borderRadius: BorderRadius.circular(12),
+                      ),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(f['name'] ?? '',
+                              style: GoogleFonts.poppins(fontWeight: FontWeight.w700, fontSize: 13.5, color: AppColors.deepLavender)),
+                          const SizedBox(height: 2),
+                          Text(f['formula'] ?? '',
+                              style: GoogleFonts.poppins(fontWeight: FontWeight.w600, fontSize: 15, color: AppColors.textDark)),
+                          if ((f['note'] ?? '').isNotEmpty)
+                            Text(f['note']!, style: GoogleFonts.inter(fontSize: 12, color: AppColors.textMuted)),
+                        ],
+                      ),
+                    ),
+                  )
+                  .toList(),
+            ),
+          ),
+        if (sheet.definitions.isNotEmpty)
+          _sectionCard(
+            title: 'Important Definitions',
+            icon: Icons.menu_book_rounded,
+            accent: AppColors.lavender,
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: sheet.definitions
+                  .map(
+                    (d) => Padding(
+                      padding: const EdgeInsets.only(bottom: 8),
+                      child: RichText(
+                        text: TextSpan(
+                          style: GoogleFonts.inter(fontSize: 13.5, color: AppColors.textDark),
+                          children: [
+                            TextSpan(text: '• ${d['term'] ?? ''}: ', style: const TextStyle(fontWeight: FontWeight.w700)),
+                            TextSpan(text: d['meaning'] ?? ''),
+                          ],
+                        ),
+                      ),
+                    ),
+                  )
+                  .toList(),
+            ),
+          ),
+        if (sheet.highYieldPoints.isNotEmpty)
+          _sectionCard(
+            title: 'Board-Important High-Yield Points',
+            icon: Icons.star_rounded,
+            accent: Colors.green,
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: sheet.highYieldPoints
+                  .map((p) => Padding(
+                        padding: const EdgeInsets.only(bottom: 6),
+                        child: Text('✓  $p', style: GoogleFonts.inter(fontSize: 13.5, color: AppColors.textDark)),
+                      ))
+                  .toList(),
+            ),
+          ),
+        if (sheet.commonMistakes.isNotEmpty)
+          _sectionCard(
+            title: 'Common Exam Mistakes to Avoid',
+            icon: Icons.warning_amber_rounded,
+            accent: AppColors.marigoldDeep,
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: sheet.commonMistakes
+                  .map((m) => Padding(
+                        padding: const EdgeInsets.only(bottom: 6),
+                        child: Text('!  $m', style: GoogleFonts.inter(fontSize: 13.5, color: AppColors.textDark)),
+                      ))
+                  .toList(),
+            ),
+          ),
+        if (sheet.quickMnemonics.isNotEmpty)
+          _sectionCard(
+            title: 'Memory Tricks & Mnemonics',
+            icon: Icons.lightbulb_rounded,
+            accent: AppColors.deepLavender,
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: sheet.quickMnemonics
+                  .map((m) => Padding(
+                        padding: const EdgeInsets.only(bottom: 6),
+                        child: Text('★  $m', style: GoogleFonts.inter(fontSize: 13.5, color: AppColors.textDark)),
+                      ))
+                  .toList(),
+            ),
+          ),
+      ],
+    );
+  }
+
+  Widget _sectionCard({
+    required String title,
+    required IconData icon,
+    required Color accent,
+    required Widget child,
+  }) {
+    return Container(
+      margin: const EdgeInsets.only(bottom: 14),
+      padding: const EdgeInsets.all(16),
+      decoration: BoxDecoration(
+        color: AppColors.paperCard,
+        borderRadius: BorderRadius.circular(18),
+        border: Border.all(color: AppColors.rule),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              Icon(icon, color: accent, size: 20),
+              const SizedBox(width: 8),
+              Text(title, style: GoogleFonts.poppins(fontWeight: FontWeight.w700, fontSize: 15, color: accent)),
+            ],
+          ),
+          const SizedBox(height: 10),
+          child,
+        ],
+      ),
+    );
+  }
+}

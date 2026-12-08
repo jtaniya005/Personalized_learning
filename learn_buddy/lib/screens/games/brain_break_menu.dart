@@ -1,18 +1,31 @@
+import 'dart:async';
 import 'package:flutter/material.dart';
+import 'package:google_fonts/google_fonts.dart';
 import '../../state/app_settings.dart';
 import '../../theme/app_theme.dart';
 import '../../widgets/lavender_widgets.dart';
 import '../../widgets/fade_slide_in.dart';
+import '../../services/learning_api_service.dart';
 import 'math_sprint_game.dart';
 import 'memory_match_game.dart';
 import 'tic_tac_toe_game.dart';
 
 class BrainBreakMenu extends StatefulWidget {
-  const BrainBreakMenu({super.key});
+  final bool unlockedFromFocus;
+  final int breakMinutes;
 
-  static Route route() {
+  const BrainBreakMenu({
+    super.key,
+    this.unlockedFromFocus = false,
+    this.breakMinutes = 5,
+  });
+
+  static Route route({bool unlockedFromFocus = false, int breakMinutes = 5}) {
     return PageRouteBuilder(
-      pageBuilder: (context, animation, secondaryAnimation) => const BrainBreakMenu(),
+      pageBuilder: (context, animation, secondaryAnimation) => BrainBreakMenu(
+        unlockedFromFocus: unlockedFromFocus,
+        breakMinutes: breakMinutes,
+      ),
       transitionsBuilder: (context, animation, secondaryAnimation, child) {
         final curve = CurvedAnimation(parent: animation, curve: Curves.easeOut);
         return FadeTransition(
@@ -33,11 +46,56 @@ class BrainBreakMenu extends StatefulWidget {
 
 class _BrainBreakMenuState extends State<BrainBreakMenu> {
   int? _activeGameIndex;
+  Timer? _breakTimer;
+  late int _breakSecondsLeft = widget.breakMinutes * 60;
+  bool _bonusClaimed = false;
+
+  @override
+  void initState() {
+    super.initState();
+    if (widget.unlockedFromFocus) {
+      _breakTimer = Timer.periodic(const Duration(seconds: 1), (t) {
+        if (!mounted) return;
+        if (_breakSecondsLeft <= 1) {
+          t.cancel();
+          setState(() => _breakSecondsLeft = 0);
+        } else {
+          setState(() => _breakSecondsLeft--);
+        }
+      });
+    }
+  }
+
+  @override
+  void dispose() {
+    _breakTimer?.cancel();
+    super.dispose();
+  }
 
   void _onBackToGames() {
     setState(() {
       _activeGameIndex = null;
     });
+    if (!_bonusClaimed) {
+      _bonusClaimed = true;
+      LearningApiService.logStudySession(
+        subject: 'Brain Break',
+        topic: 'Cognitive Mini-Game',
+        durationMinutes: 5,
+        sessionType: 'game',
+      );
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('Great Brain Break! +10 Focus Recharge XP awarded.')),
+        );
+      }
+    }
+  }
+
+  String _formatClock(int secs) {
+    final m = (secs ~/ 60).toString().padLeft(2, '0');
+    final s = (secs % 60).toString().padLeft(2, '0');
+    return '$m:$s';
   }
 
   @override
@@ -75,128 +133,167 @@ class _BrainBreakMenuState extends State<BrainBreakMenu> {
             constraints: const BoxConstraints(maxWidth: 600),
             child: ListView(
               padding: const EdgeInsets.all(24),
-          children: [
-            FadeSlideIn(
-              index: 0,
-              child: Text(
-                tr(context, 'brain_break_heading'),
-                style: Theme.of(context).textTheme.headlineMedium,
-                textAlign: TextAlign.center,
-              ),
-            ),
-            const SizedBox(height: 8),
-            FadeSlideIn(
-              index: 1,
-              child: Text(
-                tr(context, 'brain_break_sub'),
-                style: Theme.of(context).textTheme.bodyMedium,
-                textAlign: TextAlign.center,
-              ),
-            ),
-            const SizedBox(height: 32),
-            
-            FadeSlideIn(
-              index: 2,
-              child: LavenderCard(
-                onTap: () => setState(() => _activeGameIndex = 0),
-                child: Row(
-                  children: [
-                    Container(
-                      width: 48,
-                      height: 48,
-                      decoration: BoxDecoration(
-                        color: AppColors.lavenderTint,
-                        borderRadius: BorderRadius.circular(14),
+              children: [
+                if (widget.unlockedFromFocus) ...[
+                  Container(
+                    padding: const EdgeInsets.all(16),
+                    margin: const EdgeInsets.only(bottom: 18),
+                    decoration: BoxDecoration(
+                      gradient: const LinearGradient(
+                        colors: [AppColors.deepLavender, AppColors.lavender],
                       ),
-                      child: Icon(Icons.calculate_rounded, color: AppColors.primaryAction),
+                      borderRadius: BorderRadius.circular(18),
                     ),
-                    const SizedBox(width: 16),
-                    Expanded(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Text(tr(context, 'game_math_title'), style: Theme.of(context).textTheme.titleMedium),
-                          const SizedBox(height: 4),
-                          Text(tr(context, 'game_math_sub'), style: Theme.of(context).textTheme.bodyMedium),
-                        ],
-                      ),
+                    child: Row(
+                      children: [
+                        const Icon(Icons.emoji_events_rounded, color: AppColors.creamPeach, size: 30),
+                        const SizedBox(width: 12),
+                        Expanded(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text(
+                                'Focus Reward Unlocked!',
+                                style: GoogleFonts.poppins(
+                                  fontWeight: FontWeight.w700,
+                                  color: Colors.white,
+                                  fontSize: 15,
+                                ),
+                              ),
+                              Text(
+                                _breakSecondsLeft > 0
+                                    ? '5-Min Recharge Timer: ${_formatClock(_breakSecondsLeft)} left'
+                                    : 'Break finished — ready for your next Focus Session!',
+                                style: GoogleFonts.inter(
+                                  color: Colors.white.withOpacity(0.92),
+                                  fontSize: 12.5,
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                      ],
                     ),
-                    Icon(Icons.play_arrow_rounded, color: AppColors.primaryAction),
-                  ],
+                  ),
+                ],
+                FadeSlideIn(
+                  index: 0,
+                  child: Text(
+                    tr(context, 'brain_break_heading'),
+                    style: Theme.of(context).textTheme.headlineMedium,
+                    textAlign: TextAlign.center,
+                  ),
                 ),
-              ),
-            ),
-            const SizedBox(height: 16),
-
-            FadeSlideIn(
-              index: 3,
-              child: LavenderCard(
-                onTap: () => setState(() => _activeGameIndex = 1),
-                child: Row(
-                  children: [
-                    Container(
-                      width: 48,
-                      height: 48,
-                      decoration: BoxDecoration(
-                        color: AppColors.lavenderTint,
-                        borderRadius: BorderRadius.circular(14),
-                      ),
-                      child: const Icon(Icons.view_module_rounded, color: AppColors.lavender),
-                    ),
-                    const SizedBox(width: 16),
-                    Expanded(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Text(tr(context, 'game_memory_title'), style: Theme.of(context).textTheme.titleMedium),
-                          const SizedBox(height: 4),
-                          Text(tr(context, 'game_memory_sub'), style: Theme.of(context).textTheme.bodyMedium),
-                        ],
-                      ),
-                    ),
-                    Icon(Icons.play_arrow_rounded, color: AppColors.primaryAction),
-                  ],
+                const SizedBox(height: 8),
+                FadeSlideIn(
+                  index: 1,
+                  child: Text(
+                    tr(context, 'brain_break_sub'),
+                    style: Theme.of(context).textTheme.bodyMedium,
+                    textAlign: TextAlign.center,
+                  ),
                 ),
-              ),
-            ),
-            const SizedBox(height: 16),
-
-            FadeSlideIn(
-              index: 4,
-              child: LavenderCard(
-                onTap: () => setState(() => _activeGameIndex = 2),
-                child: Row(
-                  children: [
-                    Container(
-                      width: 48,
-                      height: 48,
-                      decoration: BoxDecoration(
-                        color: AppColors.lavenderTint,
-                        borderRadius: BorderRadius.circular(14),
-                      ),
-                      child: Icon(Icons.grid_3x3_rounded, color: AppColors.primaryAction),
+                const SizedBox(height: 28),
+                FadeSlideIn(
+                  index: 2,
+                  child: LavenderCard(
+                    onTap: () => setState(() => _activeGameIndex = 0),
+                    child: Row(
+                      children: [
+                        Container(
+                          width: 48,
+                          height: 48,
+                          decoration: BoxDecoration(
+                            color: AppColors.lavenderTint,
+                            borderRadius: BorderRadius.circular(14),
+                          ),
+                          child: Icon(Icons.calculate_rounded, color: AppColors.primaryAction),
+                        ),
+                        const SizedBox(width: 16),
+                        Expanded(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text(tr(context, 'game_math_title'), style: Theme.of(context).textTheme.titleMedium),
+                              const SizedBox(height: 4),
+                              Text(tr(context, 'game_math_sub'), style: Theme.of(context).textTheme.bodyMedium),
+                            ],
+                          ),
+                        ),
+                        Icon(Icons.play_arrow_rounded, color: AppColors.primaryAction),
+                      ],
                     ),
-                    const SizedBox(width: 16),
-                    Expanded(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Text(tr(context, 'game_ttt_title'), style: Theme.of(context).textTheme.titleMedium),
-                          const SizedBox(height: 4),
-                          Text(tr(context, 'game_ttt_sub'), style: Theme.of(context).textTheme.bodyMedium),
-                        ],
-                      ),
-                    ),
-                    Icon(Icons.play_arrow_rounded, color: AppColors.primaryAction),
-                  ],
+                  ),
                 ),
-              ),
+                const SizedBox(height: 16),
+                FadeSlideIn(
+                  index: 3,
+                  child: LavenderCard(
+                    onTap: () => setState(() => _activeGameIndex = 1),
+                    child: Row(
+                      children: [
+                        Container(
+                          width: 48,
+                          height: 48,
+                          decoration: BoxDecoration(
+                            color: AppColors.lavenderTint,
+                            borderRadius: BorderRadius.circular(14),
+                          ),
+                          child: const Icon(Icons.view_module_rounded, color: AppColors.lavender),
+                        ),
+                        const SizedBox(width: 16),
+                        Expanded(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text(tr(context, 'game_memory_title'), style: Theme.of(context).textTheme.titleMedium),
+                              const SizedBox(height: 4),
+                              Text(tr(context, 'game_memory_sub'), style: Theme.of(context).textTheme.bodyMedium),
+                            ],
+                          ),
+                        ),
+                        Icon(Icons.play_arrow_rounded, color: AppColors.primaryAction),
+                      ],
+                    ),
+                  ),
+                ),
+                const SizedBox(height: 16),
+                FadeSlideIn(
+                  index: 4,
+                  child: LavenderCard(
+                    onTap: () => setState(() => _activeGameIndex = 2),
+                    child: Row(
+                      children: [
+                        Container(
+                          width: 48,
+                          height: 48,
+                          decoration: BoxDecoration(
+                            color: AppColors.lavenderTint,
+                            borderRadius: BorderRadius.circular(14),
+                          ),
+                          child: Icon(Icons.grid_3x3_rounded, color: AppColors.primaryAction),
+                        ),
+                        const SizedBox(width: 16),
+                        Expanded(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text(tr(context, 'game_ttt_title'), style: Theme.of(context).textTheme.titleMedium),
+                              const SizedBox(height: 4),
+                              Text(tr(context, 'game_ttt_sub'), style: Theme.of(context).textTheme.bodyMedium),
+                            ],
+                          ),
+                        ),
+                        Icon(Icons.play_arrow_rounded, color: AppColors.primaryAction),
+                      ],
+                    ),
+                  ),
+                ),
+              ],
             ),
-          ],
+          ),
         ),
       ),
-    ),
-  ),
-);
-}
+    );
+  }
 }

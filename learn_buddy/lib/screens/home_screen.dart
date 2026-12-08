@@ -12,12 +12,19 @@ import '../widgets/fade_slide_in.dart';
 import '../widgets/lavender_widgets.dart';
 import '../widgets/page_transitions.dart';
 import '../services/web_audio_helper.dart';
+import '../services/learning_api_service.dart';
 import 'study_material_screen.dart';
 import 'ai_chat_screen.dart';
 import 'progress_screen.dart';
 import 'settings_screen.dart';
 import 'student_details_screen.dart';
 import 'games/brain_break_menu.dart';
+import 'pomodoro_screen.dart';
+import 'quiz_screen.dart';
+import 'flashcards_screen.dart';
+import 'cheat_sheet_screen.dart';
+import 'career_roadmap_screen.dart';
+import 'viva_screen.dart';
 
 class HomeScreen extends StatefulWidget {
   final int studentClass;
@@ -305,6 +312,29 @@ class _HomeDashboardBody extends StatefulWidget {
 
 class _HomeDashboardBodyState extends State<_HomeDashboardBody> {
   bool _hasUnreadNotifications = true;
+  ProgressSummary _summary = const ProgressSummary();
+
+  @override
+  void initState() {
+    super.initState();
+    _loadLiveStats();
+  }
+
+  Future<void> _loadLiveStats() async {
+    final s = await LearningApiService.getProgressSummary();
+    if (s != null && mounted) {
+      setState(() => _summary = s);
+    }
+  }
+
+  int _daysUntilBoardExam() {
+    if (_summary.daysToExam != null) return _summary.daysToExam!;
+    final targetStr = examTargetDateNotifier.value;
+    final parsed = DateTime.tryParse(targetStr);
+    if (parsed == null) return 60;
+    final diff = parsed.difference(DateTime.now()).inDays;
+    return diff < 0 ? 0 : diff;
+  }
 
   List<Map<String, dynamic>> _subjects() => [
         {
@@ -599,7 +629,7 @@ class _HomeDashboardBodyState extends State<_HomeDashboardBody> {
                       ),
                       const SizedBox(width: 3),
                       Text(
-                        '12',
+                        '${_summary.streakDays}',
                         style: GoogleFonts.poppins(
                           fontSize: 12.5,
                           fontWeight: FontWeight.w700,
@@ -651,6 +681,179 @@ class _HomeDashboardBodyState extends State<_HomeDashboardBody> {
                       ],
                     ),
                   ),
+                ),
+              ],
+            ),
+          ),
+
+          const SizedBox(height: 16),
+
+          // ── 1B. Live Board Exam Countdown & Daily Streak Strip ──
+          FadeSlideIn(
+            index: 1,
+            child: ValueListenableBuilder<String>(
+              valueListenable: examTargetDateNotifier,
+              builder: (context, _, __) {
+                final daysLeft = _daysUntilBoardExam();
+                return Row(
+                  children: [
+                    Expanded(
+                      child: Container(
+                        padding: const EdgeInsets.all(14),
+                        decoration: BoxDecoration(
+                          color: AppColors.paperCard,
+                          borderRadius: BorderRadius.circular(18),
+                          border: Border.all(color: AppColors.rule),
+                        ),
+                        child: Row(
+                          children: [
+                            Container(
+                              padding: const EdgeInsets.all(9),
+                              decoration: BoxDecoration(
+                                color: AppColors.lavenderTint,
+                                borderRadius: BorderRadius.circular(12),
+                              ),
+                              child: Icon(Icons.event_available_rounded,
+                                  color: AppColors.primaryAction, size: 20),
+                            ),
+                            const SizedBox(width: 10),
+                            Expanded(
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  Text('$daysLeft Days',
+                                      style: GoogleFonts.poppins(
+                                          fontWeight: FontWeight.w800,
+                                          fontSize: 15,
+                                          color: AppColors.textDark)),
+                                  Text('Board Countdown',
+                                      maxLines: 1,
+                                      overflow: TextOverflow.ellipsis,
+                                      style: GoogleFonts.inter(
+                                          fontSize: 11, color: AppColors.textMuted)),
+                                ],
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ),
+                    const SizedBox(width: 10),
+                    Expanded(
+                      child: Container(
+                        padding: const EdgeInsets.all(14),
+                        decoration: BoxDecoration(
+                          color: AppColors.paperCard,
+                          borderRadius: BorderRadius.circular(18),
+                          border: Border.all(color: AppColors.rule),
+                        ),
+                        child: Row(
+                          children: [
+                            Container(
+                              padding: const EdgeInsets.all(9),
+                              decoration: BoxDecoration(
+                                color: AppColors.marigoldDeep.withOpacity(0.14),
+                                borderRadius: BorderRadius.circular(12),
+                              ),
+                              child: const Icon(Icons.bolt_rounded,
+                                  color: AppColors.marigoldDeep, size: 20),
+                            ),
+                            const SizedBox(width: 10),
+                            Expanded(
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  Text('${_summary.xpPoints} XP',
+                                      style: GoogleFonts.poppins(
+                                          fontWeight: FontWeight.w800,
+                                          fontSize: 15,
+                                          color: AppColors.textDark)),
+                                  Text('${_summary.todayMinutes}/${_summary.dailyGoalMinutes}m Today',
+                                      maxLines: 1,
+                                      overflow: TextOverflow.ellipsis,
+                                      style: GoogleFonts.inter(
+                                          fontSize: 11, color: AppColors.textMuted)),
+                                ],
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ),
+                  ],
+                );
+              },
+            ),
+          ),
+
+          const SizedBox(height: 16),
+
+          // ── 1C. Smart AI Study Tools Grid (Pomodoro, Viva, Flashcards, Cheat Sheet, Quiz, Careers) ──
+          FadeSlideIn(
+            index: 1,
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  'Smart Study Tools',
+                  style: GoogleFonts.poppins(
+                    fontSize: 15.5,
+                    fontWeight: FontWeight.w700,
+                    color: AppColors.textDark,
+                  ),
+                ),
+                const SizedBox(height: 10),
+                GridView.count(
+                  crossAxisCount: 3,
+                  shrinkWrap: true,
+                  physics: const NeverScrollableScrollPhysics(),
+                  mainAxisSpacing: 10,
+                  crossAxisSpacing: 10,
+                  childAspectRatio: 1.08,
+                  children: [
+                    _toolTile(
+                      icon: Icons.timer_rounded,
+                      label: 'Pomodoro',
+                      color: AppColors.deepLavender,
+                      onTap: () async {
+                        await Navigator.of(context).push(FadeSlidePageRoute(page: const PomodoroScreen()));
+                        _loadLiveStats();
+                      },
+                    ),
+                    _toolTile(
+                      icon: Icons.record_voice_over_rounded,
+                      label: 'Oral Viva',
+                      color: AppColors.marigoldDeep,
+                      onTap: () => Navigator.of(context).push(FadeSlidePageRoute(page: const VivaScreen())),
+                    ),
+                    _toolTile(
+                      icon: Icons.style_rounded,
+                      label: 'Flashcards',
+                      color: AppColors.lavender,
+                      onTap: () => Navigator.of(context).push(FadeSlidePageRoute(page: const FlashcardsScreen())),
+                    ),
+                    _toolTile(
+                      icon: Icons.picture_as_pdf_rounded,
+                      label: 'Cheat Sheet',
+                      color: Colors.teal,
+                      onTap: () => Navigator.of(context).push(FadeSlidePageRoute(page: const CheatSheetScreen())),
+                    ),
+                    _toolTile(
+                      icon: Icons.quiz_rounded,
+                      label: 'AI Quiz',
+                      color: Colors.indigo,
+                      onTap: () async {
+                        await Navigator.of(context).push(FadeSlidePageRoute(page: const QuizScreen()));
+                        _loadLiveStats();
+                      },
+                    ),
+                    _toolTile(
+                      icon: Icons.explore_rounded,
+                      label: 'Careers',
+                      color: Colors.green,
+                      onTap: () => Navigator.of(context).push(FadeSlidePageRoute(page: const CareerRoadmapScreen())),
+                    ),
+                  ],
                 ),
               ],
             ),
@@ -1202,6 +1405,58 @@ class _HomeDashboardBodyState extends State<_HomeDashboardBody> {
                 style: GoogleFonts.inter(
                   fontSize: 11.5,
                   color: AppColors.textMuted,
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _toolTile({
+    required IconData icon,
+    required String label,
+    required Color color,
+    required VoidCallback onTap,
+  }) {
+    return AnimatedScalePress(
+      child: GestureDetector(
+        onTap: onTap,
+        child: Container(
+          padding: const EdgeInsets.all(10),
+          decoration: BoxDecoration(
+            color: AppColors.paperCard,
+            borderRadius: BorderRadius.circular(18),
+            border: Border.all(color: AppColors.rule),
+            boxShadow: [
+              BoxShadow(
+                color: color.withOpacity(0.06),
+                blurRadius: 10,
+                offset: const Offset(0, 3),
+              ),
+            ],
+          ),
+          child: Column(
+            mainAxisAlignment: MainAxisAlignment.center,
+            children: [
+              Container(
+                padding: const EdgeInsets.all(9),
+                decoration: BoxDecoration(
+                  color: color.withOpacity(0.13),
+                  borderRadius: BorderRadius.circular(12),
+                ),
+                child: Icon(icon, color: color, size: 22),
+              ),
+              const SizedBox(height: 7),
+              Text(
+                label,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: GoogleFonts.poppins(
+                  fontSize: 11.5,
+                  fontWeight: FontWeight.w600,
+                  color: AppColors.textDark,
                 ),
               ),
             ],

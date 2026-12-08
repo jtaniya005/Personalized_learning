@@ -2,6 +2,7 @@ from pydantic import BaseModel, EmailStr
 from typing import List, Optional, Dict, Any
 from datetime import datetime
 
+
 class UserRegister(BaseModel):
     name: str
     email: EmailStr
@@ -12,9 +13,11 @@ class UserRegister(BaseModel):
     stream: Optional[str] = None
     subjects: Optional[List[str]] = []
 
+
 class UserLogin(BaseModel):
     email: EmailStr
     password: str
+
 
 class UserDetailsUpdate(BaseModel):
     name: Optional[str] = None
@@ -26,17 +29,22 @@ class UserDetailsUpdate(BaseModel):
     avatar_index: Optional[int] = None
     profile_photo: Optional[str] = None
     daily_goal_minutes: Optional[int] = None
+    exam_target_date: Optional[str] = None
+
 
 class SubjectMark(BaseModel):
     subject: str
     marks_obtained: float
     total_marks: float = 100.0
 
+
 class MarksheetSaveRequest(BaseModel):
     marks: List[SubjectMark]
     percentage: Optional[float] = None
     detected_class: Optional[int] = None
     detected_name: Optional[str] = None
+    term_label: Optional[str] = None  # e.g., "Term 1", "Half-Yearly", "Pre-Board 1"
+
 
 class UserOut(BaseModel):
     id: str
@@ -52,12 +60,15 @@ class UserOut(BaseModel):
     profile_photo: Optional[str] = None
     daily_goal_minutes: int = 30
     streak_days: int = 0
-    
+    xp_points: int = 0
+    exam_target_date: Optional[str] = None
+
     # Categorization & AI data
     performance_category: Optional[str] = None
     weak_subjects: List[str] = []
     strong_subjects: List[str] = []
     marksheet_data: Optional[Dict[str, Any]] = {}
+    marksheet_history: Optional[List[Dict[str, Any]]] = []
     study_plan: Optional[Dict[str, Any]] = {}
     career_recommendations: Optional[List[Dict[str, Any]]] = []
 
@@ -65,14 +76,19 @@ class UserOut(BaseModel):
     dark_mode: bool = False
     language: str = "en"
     buddy_tone: str = "friendly"
+    daily_reminder_on: bool = True
+    reminder_time: str = "19:00"
+    streak_alert_on: bool = True
 
     class Config:
         from_attributes = True
+
 
 class TokenResponse(BaseModel):
     access_token: str
     token_type: str = "bearer"
     user: UserOut
+
 
 class UserProfileUpdate(BaseModel):
     name: Optional[str] = None
@@ -85,6 +101,8 @@ class UserProfileUpdate(BaseModel):
     subjects: Optional[List[str]] = None
     weak_subjects: Optional[List[str]] = None
     daily_goal_minutes: Optional[int] = None
+    exam_target_date: Optional[str] = None
+
 
 class UserSettingsUpdate(BaseModel):
     dark_mode: Optional[bool] = None
@@ -94,3 +112,4 @@ class UserSettingsUpdate(BaseModel):
     daily_reminder_on: Optional[bool] = None
     reminder_time: Optional[str] = None
     streak_alert_on: Optional[bool] = None
+    exam_target_date: Optional[str] = None

@@ -1,12 +1,16 @@
 import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:google_fonts/google_fonts.dart';
+import 'package:image_picker/image_picker.dart';
+import 'package:flutter_markdown/flutter_markdown.dart';
+import 'package:flutter_math_fork/flutter_math.dart';
 
 import '../state/app_settings.dart';
 import '../theme/app_theme.dart';
 import '../models/mock_data.dart';
 import '../services/voice_assistant_service.dart';
 import '../services/auth_service.dart';
+import '../services/learning_api_service.dart';
 import '../widgets/animated_scale_press.dart';
 import '../widgets/fade_slide_in.dart';
 
@@ -78,6 +82,88 @@ class _AiChatScreenState extends State<AiChatScreen> {
     _loadUserName();
     _initVoice();
     _injectInitialMessage();
+    _loadChatHistory();
+  }
+
+  Future<void> _loadChatHistory() async {
+    final hist = await LearningApiService.getChatHistory(limit: 25);
+    if (!mounted || hist.isEmpty) return;
+    setState(() {
+      for (final item in hist) {
+        final q = (item['query'] ?? '').toString().trim();
+        final r = (item['response'] ?? '').toString().trim();
+        if (q.isNotEmpty) _messages.add(ChatMessage(q, true));
+        if (r.isNotEmpty) _messages.add(ChatMessage(r, false));
+      }
+    });
+    _scrollToBottom();
+  }
+
+  Future<void> _snapADoubt() async {
+    final source = await showModalBottomSheet<ImageSource>(
+      context: context,
+      backgroundColor: AppColors.paperCard,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(22)),
+      ),
+      builder: (ctx) => SafeArea(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            ListTile(
+              leading: Icon(Icons.camera_alt_rounded, color: AppColors.primaryAction),
+              title: const Text('Take Photo (Camera)'),
+              onTap: () => Navigator.pop(ctx, ImageSource.camera),
+            ),
+            ListTile(
+              leading: Icon(Icons.photo_library_rounded, color: AppColors.lavender),
+              title: const Text('Pick from Gallery'),
+              onTap: () => Navigator.pop(ctx, ImageSource.gallery),
+            ),
+          ],
+        ),
+      ),
+    );
+    if (source == null) return;
+
+    final picker = ImagePicker();
+    final picked = await picker.pickImage(source: source, imageQuality: 85);
+    if (picked == null) return;
+
+    final bytes = await picked.readAsBytes();
+    final customPrompt = _controller.text.trim().isNotEmpty
+        ? _controller.text.trim()
+        : 'Please solve this question step-by-step and explain clearly.';
+
+    setState(() {
+      _messages.add(ChatMessage('📷 [Photo Doubt] $customPrompt', true, hasImage: true));
+      _controller.clear();
+      _isTyping = true;
+    });
+    _scrollToBottom();
+
+    final res = await LearningApiService.solveImageDoubt(
+      imageBytes: bytes,
+      fileName: picked.name,
+      question: customPrompt,
+      language: languageNotifier.value,
+    );
+
+    if (!mounted) return;
+    setState(() {
+      _isTyping = false;
+      _messages.add(
+        ChatMessage(
+          (res?['response'] ??
+                  'Could not process the image right now. Make sure the backend server is running and try again!')
+              .toString(),
+          false,
+          audioBase64: res?['audio_base64']?.toString(),
+          ttsProvider: res?['tts_provider']?.toString(),
+        ),
+      );
+    });
+    _scrollToBottom();
   }
 
   void _loadUserName() {
@@ -615,12 +701,10 @@ class _AiChatScreenState extends State<AiChatScreen> {
               ),
               child: Row(
                 children: [
-                  // Revision Checklist Shortcut
+                  // Snap-a-Doubt Camera / Image Picker Button
                   AnimatedScalePress(
                     child: GestureDetector(
-                      onTap: () => _sendMessage(
-                        'Can you give me a summary checklist for my exam revision?',
-                      ),
+                      onTap: _snapADoubt,
                       child: Container(
                         width: 40,
                         height: 40,
@@ -630,7 +714,7 @@ class _AiChatScreenState extends State<AiChatScreen> {
                           border: Border.all(color: AppColors.rule),
                         ),
                         child: Icon(
-                          Icons.checklist_rounded,
+                          Icons.camera_alt_rounded,
                           color: AppColors.primaryAction,
                           size: 20,
                         ),
@@ -827,15 +911,17 @@ class _AiChatScreenState extends State<AiChatScreen> {
                     ),
                     const SizedBox(height: 4),
                   ],
-                  Text(
-                    msg.text,
-                    style: GoogleFonts.inter(
-                      fontSize: 14,
-                      fontWeight: FontWeight.w400,
-                      color: isUser ? Colors.white : AppColors.textDark,
-                      height: 1.45,
-                    ),
-                  ),
+                  isUser
+                      ? Text(
+                          msg.text,
+                          style: GoogleFonts.inter(
+                            fontSize: 14,
+                            fontWeight: FontWeight.w400,
+                            color: Colors.white,
+                            height: 1.45,
+                          ),
+                        )
+                      : _buildRichAiMessage(msg.text),
                 ],
               ),
             ),
@@ -843,5 +929,76 @@ class _AiChatScreenState extends State<AiChatScreen> {
         ],
       ),
     );
+  }
+
+  /// Renders Markdown + LaTeX ($...$ and $$...$$) equations cleanly in AI replies.
+  Widget _buildRichAiMessage(String text) {
+    final mathRegex = RegExp(r'\$\$([\s\S]+?)\$\$|\$([^\n$]+?)\$');
+    if (!mathRegex.hasMatch(text)) {
+      return MarkdownBody(
+        data: text,
+        selectable: true,
+        styleSheet: MarkdownStyleSheet(
+          p: GoogleFonts.inter(fontSize: 14, color: AppColors.textDark, height: 1.45),
+          strong: GoogleFonts.inter(fontSize: 14, fontWeight: FontWeight.w700, color: AppColors.textDark),
+          listBullet: GoogleFonts.inter(fontSize: 14, color: AppColors.primaryAction),
+          code: GoogleFonts.jetBrainsMono(fontSize: 12.5, backgroundColor: AppColors.lavenderTint),
+        ),
+      );
+    }
+
+    final widgets = <Widget>[];
+    int lastEnd = 0;
+    for (final m in mathRegex.allMatches(text)) {
+      if (m.start > lastEnd) {
+        final seg = text.substring(lastEnd, m.start).trim();
+        if (seg.isNotEmpty) {
+          widgets.add(
+            MarkdownBody(
+              data: seg,
+              styleSheet: MarkdownStyleSheet(
+                p: GoogleFonts.inter(fontSize: 14, color: AppColors.textDark, height: 1.45),
+                strong: GoogleFonts.inter(fontSize: 14, fontWeight: FontWeight.w700, color: AppColors.textDark),
+              ),
+            ),
+          );
+        }
+      }
+      final blockTex = m.group(1);
+      final inlineTex = m.group(2);
+      final tex = (blockTex ?? inlineTex ?? '').trim();
+      if (tex.isNotEmpty) {
+        widgets.add(
+          Padding(
+            padding: const EdgeInsets.symmetric(vertical: 4),
+            child: SingleChildScrollView(
+              scrollDirection: Axis.horizontal,
+              child: Math.tex(
+                tex,
+                mathStyle: blockTex != null ? MathStyle.display : MathStyle.text,
+                textStyle: TextStyle(fontSize: blockTex != null ? 15.5 : 14, color: AppColors.textDark),
+                onErrorFallback: (_) => Text(tex, style: GoogleFonts.inter(fontSize: 13.5, color: AppColors.textDark)),
+              ),
+            ),
+          ),
+        );
+      }
+      lastEnd = m.end;
+    }
+    if (lastEnd < text.length) {
+      final tail = text.substring(lastEnd).trim();
+      if (tail.isNotEmpty) {
+        widgets.add(
+          MarkdownBody(
+            data: tail,
+            styleSheet: MarkdownStyleSheet(
+              p: GoogleFonts.inter(fontSize: 14, color: AppColors.textDark, height: 1.45),
+              strong: GoogleFonts.inter(fontSize: 14, fontWeight: FontWeight.w700, color: AppColors.textDark),
+            ),
+          ),
+        );
+      }
+    }
+    return Column(crossAxisAlignment: CrossAxisAlignment.start, children: widgets);
   }
 }

@@ -43,6 +43,20 @@ class PromptManager:
         return cls.load_prompt_file("demo.txt")
 
     @classmethod
+    def get_viva_rules(cls) -> str:
+        return cls.load_prompt_file("viva.txt")
+
+    @classmethod
+    def get_viva_system_prompt(cls, subject: str, topic: str, language: str = "hi") -> str:
+        parts = [
+            cls.get_base_mentor(),
+            cls.get_viva_rules(),
+            f"CURRENT VIVA SUBJECT: {subject}\nCURRENT VIVA TOPIC / CHAPTER: {topic}",
+            cls._get_language_instruction(language),
+        ]
+        return "\n\n".join(filter(None, parts))
+
+    @classmethod
     def get_unified_mentor_prompt(cls, language: str = "hi") -> str:
         """
         Assembles a single, all-in-one AI Student Mentor at Spurly.

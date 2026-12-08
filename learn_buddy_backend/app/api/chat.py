@@ -1,4 +1,4 @@
-from fastapi import APIRouter, Depends, HTTPException, status
+from fastapi import APIRouter, Depends, HTTPException, File, Form, UploadFile, status
 from pydantic import BaseModel
 from typing import Optional, List, Dict, Any
 from datetime import datetime
@@ -11,10 +11,12 @@ from app.services.ai.gemini_service import gemini_mentor_service
 
 router = APIRouter(prefix="/chat", tags=["AI Mentor Chat"])
 
+
 class ChatMessageRequest(BaseModel):
     message: str
     subject: Optional[str] = "General"
     language: Optional[str] = "hi"
+
 
 class ChatMessageResponse(BaseModel):
     response: str
@@ -27,15 +29,16 @@ class ChatMessageResponse(BaseModel):
     tts_provider: Optional[str] = None
     career_grounded: bool = False
 
+
 @router.post("/message", response_model=ChatMessageResponse)
 async def send_chat_message(
     payload: ChatMessageRequest,
-    current_user: User = Depends(get_current_user)
+    current_user: User = Depends(get_current_user),
 ):
     """
     Processes a student's question with personalized AI mentoring:
     - Generates response using Gemini 2.5 Flash (Vertex AI)
-    - Injects category-specific persona (6 tiers)
+    - Injects category-specific persona (6 tiers) + buddy_tone
     - Retrieves long-term memory from ChromaDB
     - Grounds career queries using Pinecone vector index
     - Generates speech audio with Microsoft Edge Neural TTS
@@ -45,17 +48,15 @@ async def send_chat_message(
     if not query:
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
-            detail="Message cannot be empty."
+            detail="Message cannot be empty.",
         )
 
-    # 1. Retrieve past context from ChromaDB
     past_context = chroma_journey_service.retrieve_past_context(
         user_id=current_user.id,
         current_query=query,
-        n_results=2
+        n_results=2,
     )
 
-    # 2. Call Gemini 2.5 Flash Service
     result = await gemini_mentor_service.generate_response(
         query=query,
         user_name=current_user.name or "Student",
@@ -64,18 +65,18 @@ async def send_chat_message(
         performance_category=current_user.performance_category or "average",
         weak_subjects=current_user.weak_subjects or [],
         past_interactions=past_context,
-        language=payload.language or "hi",
+        language=payload.language or current_user.language or "hi",
+        buddy_tone=current_user.buddy_tone or "friendly",
     )
 
     response_text = result["reply"]
 
-    # 3. Save interaction to ChromaDB Journey memory
     chroma_journey_service.log_interaction(
         user_id=current_user.id,
         query=query,
         response=response_text,
         subject=payload.subject or "General",
-        category=current_user.performance_category or "average"
+        category=current_user.performance_category or "average",
     )
 
     cat_id = current_user.performance_category or "average"
@@ -94,30 +95,73 @@ async def send_chat_message(
         career_grounded=result.get("career_grounded", False),
     )
 
+
+@router.post("/image-doubt")
+async def solve_image_doubt_endpoint(
+    file: UploadFile = File(...),
+    question: Optional[str] = Form("Please solve this question step-by-step and explain clearly."),
+    subject: Optional[str] = Form("General"),
+    language: Optional[str] = Form(None),
+    current_user: Optional[User] = Depends(get_current_user_optional),
+):
+    """Snap-a-Doubt: Multimodal photo-based doubt solving via Gemini 2.5 Flash Vision."""
+    image_bytes = await file.read()
+    if not image_bytes or len(image_bytes) < 50:
+        raise HTTPException(status_code=400, detail="Uploaded image is empty or invalid.")
+
+    mime = file.content_type or "image/jpeg"
+    user_id = current_user.id if current_user else "guest_student"
+    user_name = current_user.name if current_user else "Student"
+    student_class = current_user.student_class if current_user else 10
+    stream = current_user.stream if current_user else None
+    tone = current_user.buddy_tone if current_user else "friendly"
+    lang = language or (current_user.language if current_user else "en")
+
+    result = await gemini_mentor_service.solve_image_doubt(
+        image_bytes=image_bytes,
+        mime_type=mime,
+        question=question or "Solve this step by step.",
+        user_name=user_name,
+        student_class=student_class,
+        stream=stream,
+        buddy_tone=tone,
+        language=lang,
+    )
+
+    chroma_journey_service.log_interaction(
+        user_id=user_id,
+        query=f"[Image Doubt: {file.filename}] {question}",
+        response=result["reply"],
+        subject=subject or "General",
+        category=(current_user.performance_category if current_user else "average") or "average",
+    )
+
+    return {
+        "response": result["reply"],
+        "subject": subject or "General",
+        "timestamp": datetime.utcnow().isoformat(),
+        "audio_base64": result.get("audio_base64"),
+        "tts_provider": result.get("tts_provider"),
+    }
+
+
 @router.get("/history")
 def get_chat_history(
     limit: int = 40,
     user_id: Optional[str] = None,
-    current_user: Optional[User] = Depends(get_current_user_optional)
+    current_user: Optional[User] = Depends(get_current_user_optional),
 ):
     """Retrieves previous chat interactions stored in ChromaDB for this student."""
     uid = str(current_user.id) if (current_user and current_user.id) else (user_id or "Student")
-    history = chroma_journey_service.get_recent_history(
-        user_id=uid,
-        limit=limit
-    )
-    # Also fallback to name or generic guest if empty
+    history = chroma_journey_service.get_recent_history(user_id=uid, limit=limit)
     if not history and current_user and current_user.name:
-        history = chroma_journey_service.get_recent_history(
-            user_id=current_user.name,
-            limit=limit
-        )
+        history = chroma_journey_service.get_recent_history(user_id=current_user.name, limit=limit)
     return {"history": history, "count": len(history)}
 
-# Core handler callable both internally and via FastAPI route
+
 async def handle_voice_chat(
     payload: Dict[str, Any],
-    user: Optional[User] = None
+    user: Optional[User] = None,
 ) -> Dict[str, Any]:
     query = payload.get("message", "").strip()
     if not query:
@@ -129,6 +173,7 @@ async def handle_voice_chat(
     stream = payload.get("stream") or (user.stream if isinstance(user, User) else None)
     performance_cat = payload.get("performance_category") or (user.performance_category if isinstance(user, User) else "average")
     weak_subs = payload.get("weak_subjects") or (user.weak_subjects if isinstance(user, User) else [])
+    tone = payload.get("buddy_tone") or (user.buddy_tone if isinstance(user, User) else "friendly")
 
     past_context = chroma_journey_service.retrieve_past_context(user_id, query, n_results=2)
 
@@ -141,15 +186,15 @@ async def handle_voice_chat(
         weak_subjects=weak_subs,
         past_interactions=past_context,
         language=payload.get("language", "hi"),
+        buddy_tone=tone,
     )
 
-    # Persist in ChromaDB journey history
     chroma_journey_service.log_interaction(
         user_id,
         query,
         result["reply"],
         "General",
-        performance_cat
+        performance_cat,
     )
 
     return {
@@ -161,10 +206,10 @@ async def handle_voice_chat(
         "career_grounded": result.get("career_grounded", False),
     }
 
+
 @router.post("/voice-chat")
 async def voice_chat_compat(
     payload: Dict[str, Any],
-    current_user: Optional[User] = Depends(get_current_user_optional)
+    current_user: Optional[User] = Depends(get_current_user_optional),
 ):
     return await handle_voice_chat(payload, user=current_user)
-

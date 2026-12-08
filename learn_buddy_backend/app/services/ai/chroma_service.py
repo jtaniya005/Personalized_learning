@@ -18,7 +18,7 @@ class ChromaJourneyService:
         if self._initialized:
             return
 
-        persist_dir = settings.CHROMA_PERSIST_DIR or "./chroma_data"
+        persist_dir = settings.CHROMA_PERSIST_DIR
         os.makedirs(persist_dir, exist_ok=True)
         print(f"ChromaJourneyService: Initializing ChromaDB at {persist_dir}...")
         self.client = chromadb.PersistentClient(path=persist_dir)

@@ -1,3 +1,4 @@
+from datetime import datetime
 from fastapi import APIRouter, File, UploadFile, HTTPException, Depends, status
 from sqlalchemy.orm import Session
 from typing import Dict, Any, List
@@ -128,13 +129,27 @@ def save_marksheet(
         analysis=analysis
     )
 
-    # Persist in DB
+    # Persist in DB + append historical snapshot for Term 1 vs Term 2 comparison
+    snapshot = {
+        "term_label": payload.term_label or f"Upload #{len(current_user.marksheet_history or []) + 1}",
+        "uploaded_at": datetime.utcnow().isoformat(),
+        "percentage": analysis["overall_percentage"],
+        "category_id": analysis["overall_category"]["id"],
+        "category_title": analysis["overall_category"]["title"],
+        "marks": analysis["subject_details"],
+        "detected_class": payload.detected_class,
+        "detected_name": payload.detected_name,
+    }
+    history = list(current_user.marksheet_history or [])
+    history.append(snapshot)
+
     current_user.marksheet_data = {
         "percentage": analysis["overall_percentage"],
         "marks": analysis["subject_details"],
         "detected_class": payload.detected_class,
-        "detected_name": payload.detected_name
+        "detected_name": payload.detected_name,
     }
+    current_user.marksheet_history = history
     current_user.performance_category = analysis["overall_category"]["id"]
     current_user.weak_subjects = analysis["weak_subjects"]
     current_user.strong_subjects = analysis["strong_subjects"]
@@ -152,7 +167,24 @@ def save_marksheet(
         "strong_subjects": analysis["strong_subjects"],
         "study_plan": study_plan,
         "career_recommendations": career_recs,
-        "user": UserOut.from_orm(current_user)
+        "marksheet_history": history,
+        "user": UserOut.from_orm(current_user),
+    }
+
+
+@router.get("/me/marksheet/history")
+def get_marksheet_history(current_user: User = Depends(get_current_user)):
+    """Retrieve historical marksheet uploads for Term 1 vs Term 2 improvement tracking."""
+    history = list(current_user.marksheet_history or [])
+    delta = None
+    if len(history) >= 2:
+        prev_pct = float(history[-2].get("percentage", 0))
+        curr_pct = float(history[-1].get("percentage", 0))
+        delta = round(curr_pct - prev_pct, 1)
+    return {
+        "history": history,
+        "count": len(history),
+        "latest_improvement_delta": delta,
     }
 
 @router.get("/me/study-plan")

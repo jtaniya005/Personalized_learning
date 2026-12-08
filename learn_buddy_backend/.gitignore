@@ -1,10 +1,48 @@
+# ==========================================
+# Learn Buddy — Standalone FastAPI Backend
+# ==========================================
+
+# Python & Virtual Environments
 __pycache__/
-*.pyc
-.env
+*.py[cod]
+*$py.class
+*.so
+.Python
+env/
 venv/
 .venv/
+ENV/
+build/
+dist/
+*.egg-info/
+.pytest_cache/
+
+# Environment Variables & Secrets (NEVER commit)
+.env
+.env.*
+!.env.example
 firebase-service-account.json
+firebase-credentials.json
+*project-*.json
+service-account*.json
+*.json.secret
+
+# Local Databases & Vector Stores
 chroma_data/
 sql_app.db
-.pytest_cache/
-*.egg-info/
+*.db
+*.db.bak
+*.sqlite3
+
+# Logs & Temporary Media
+*.log
+*.mp3
+*.wav
+
+# IDEs & OS Artifacts
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db
+ehthumbs.db
+[Dd]esktop.ini

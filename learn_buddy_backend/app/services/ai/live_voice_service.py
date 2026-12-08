@@ -7,17 +7,18 @@ from fastapi import WebSocket, WebSocketDisconnect
 from google import genai
 from google.genai import types
 
-from app.services.ai.gemini_service import get_gemini_client, SA_PATH, GCP_PROJECT_ID, GCP_LOCATION
+from app.core.config import settings
+from app.services.ai.gemini_service import get_gemini_client
 from app.services.ai.rag_service import rag_service
 from app.services.ai.prompt_manager import prompt_manager
 from app.services.ai.chroma_service import chroma_journey_service
 
 class UnifiedLiveAudioSession:
     """
-    Gemini Live Audio Session for Learn Buddy Voice Mentor:
+    Gemini Live Audio Session for Learn Buddy Voice Mentor & Oral Viva ('Teach Buddy'):
     - Real-time bidirectional voice conversation
     - Pinecone Career Grounding tool access
-    - Student details & subject context aware
+    - Supports mode='mentor' and mode='viva' (with subject & topic)
     """
     def __init__(
         self,
@@ -29,6 +30,8 @@ class UnifiedLiveAudioSession:
         student_class: int = 10,
         stream: Optional[str] = None,
         category: str = "average",
+        subject: Optional[str] = None,
+        topic: Optional[str] = None,
     ):
         self.ws = websocket
         self.mode = mode
@@ -38,7 +41,9 @@ class UnifiedLiveAudioSession:
         self.student_class = student_class
         self.stream = stream
         self.category = category
-        self.live_model = "gemini-live-2.5-flash-native-audio"
+        self.subject = subject or "General Science"
+        self.topic = topic or "Core Concepts"
+        self.live_model = settings.GEMINI_LIVE_MODEL
         self.is_running = False
         self.last_user_query = ""
         self.current_ai_transcript = ""
@@ -78,7 +83,17 @@ class UnifiedLiveAudioSession:
                 f"- Past conversation: {r.get('interaction', '')}" for r in past_interactions
             ])
 
-        sys_prompt = f"""{prompt_manager.get_unified_mentor_prompt(language=self.language)}
+        if self.mode == "viva":
+            sys_prompt = f"""{prompt_manager.get_viva_system_prompt(self.subject, self.topic, language=self.language)}
+
+STUDENT PROFILE:
+- Name: {self.student_name}
+- Class: Class {self.student_class} ({self.stream or 'General'})
+- Viva Subject: {self.subject}
+- Viva Topic: {self.topic}
+Keep spoken responses short (2-3 sentences), warm, and ask one crisp cross-question per turn!"""
+        else:
+            sys_prompt = f"""{prompt_manager.get_unified_mentor_prompt(language=self.language)}
 
 STUDENT CONTEXT & PERSONAL PROFILE:
 - Student Name: {self.student_name}
@@ -121,7 +136,14 @@ Keep spoken responses warm, friendly, concise (2-3 sentences per turn), and enco
                 })
 
                 self.initial_greeting_done = False
-                if self.language == "hi":
+                if self.mode == "viva":
+                    if self.language == "hi":
+                        init_greeting_prompt = f"नमस्ते {self.student_name}! आज Teach Buddy Oral Viva में आपका स्वागत है। आज का टॉपिक है {self.subject} से {self.topic}। चलिए, इसे मुझे अपने शब्दों में समझाइए!"
+                    elif self.language == "hinglish":
+                        init_greeting_prompt = f"Namaste {self.student_name}! Welcome to Teach Buddy Oral Viva! Aaj aap mujhe {self.subject} ka topic '{self.topic}' apne words me explain kijiye. Ready? Shuru karo!"
+                    else:
+                        init_greeting_prompt = f"Hello {self.student_name}! Welcome to Teach Buddy Oral Viva. Today you are the teacher for {self.topic} in {self.subject}. Go ahead and explain the core concept in your own words!"
+                elif self.language == "hi":
                     init_greeting_prompt = f"नमस्ते {self.student_name}! मैं आपका पर्सनल मेंटर मिडनाइट स्किपर हूँ। Life is just like a race — जो कभी रुकते नहीं, वही इतिहास रचते हैं! तो चलिए शुरू करते हैं, आज हम कौन सा टॉपिक या करियर डिस्कस करें?"
                 elif self.language == "hinglish":
                     init_greeting_prompt = f"Namaste {self.student_name}! Main hoon aapka personal mentor Midnight Skipper. Life is just like a race — champions never stop, they keep moving! To chaliye shuru karte hain, kya help chahiye aaj?"

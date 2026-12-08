@@ -2,6 +2,7 @@ from sqlalchemy import Column, Integer, String, Boolean, DateTime, JSON, Text
 from datetime import datetime
 from app.db.database import Base
 
+
 class User(Base):
     __tablename__ = "users"
 
@@ -25,27 +26,30 @@ class User(Base):
     avatar_index = Column(Integer, nullable=False, default=0)
     profile_photo = Column(Text, nullable=True)                  # Avatar or base64/URL
     daily_goal_minutes = Column(Integer, nullable=False, default=30)
-    
+
     # Marksheet Analysis & Performance Categorization
-    marksheet_data = Column(JSON, nullable=False, default=dict)  # Extracted & confirmed marks
-    performance_category = Column(String, nullable=True)        # top, strong, moderate, average, struggling, weak
+    marksheet_data = Column(JSON, nullable=False, default=dict)  # Latest extracted & confirmed marks
+    marksheet_history = Column(JSON, nullable=False, default=list)  # Historical Term 1 / Term 2 uploads
+    performance_category = Column(String, nullable=True)         # top, strong, moderate, average, struggling, weak
     weak_subjects = Column(JSON, nullable=False, default=list)   # Subjects needing special attention
     strong_subjects = Column(JSON, nullable=False, default=list) # Subjects with high scores
-    
+
     # AI Generated Study Plan & Career Guidance
     study_plan = Column(JSON, nullable=False, default=dict)
     career_recommendations = Column(JSON, nullable=False, default=list)
 
     # Settings screen
     dark_mode = Column(Boolean, nullable=False, default=False)
-    language = Column(String, nullable=False, default="en")  # 'en' | 'hi'
-    buddy_tone = Column(String, nullable=False, default="friendly")  # friendly | strict | motivational
+    language = Column(String, nullable=False, default="en")         # 'en' | 'hi'
+    buddy_tone = Column(String, nullable=False, default="friendly") # friendly | strict | motivational
     daily_reminder_on = Column(Boolean, nullable=False, default=True)
     reminder_time = Column(String, nullable=False, default="19:00")
     streak_alert_on = Column(Boolean, nullable=False, default=True)
 
-    # Gamification & Progress
+    # Gamification, Progress & Board Exam Target
     streak_days = Column(Integer, nullable=False, default=0)
+    xp_points = Column(Integer, nullable=False, default=0)
+    exam_target_date = Column(String, nullable=True)  # ISO date YYYY-MM-DD (e.g. 2027-02-15)
 
     is_active = Column(Boolean, nullable=False, default=True)
     created_at = Column(DateTime, default=datetime.utcnow)

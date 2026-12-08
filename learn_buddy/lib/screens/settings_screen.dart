@@ -10,6 +10,7 @@ import '../widgets/custom_theme_switch.dart';
 import '../models/mock_data.dart';
 import 'auth_choice_screen.dart';
 import '../services/auth_service.dart';
+import '../services/learning_api_service.dart';
 
 class SettingsScreen extends StatefulWidget {
   final int studentClass;
@@ -594,7 +595,10 @@ class _SettingsScreenState extends State<SettingsScreen> {
                               ),
                               CustomThemeSwitch(
                                 value: on,
-                                onChanged: (v) => dailyReminderOn.value = v,
+                                onChanged: (v) {
+                                  dailyReminderOn.value = v;
+                                  LearningApiService.syncUserSettings({'daily_reminder_on': v});
+                                },
                               ),
                             ],
                           ),
@@ -614,7 +618,10 @@ class _SettingsScreenState extends State<SettingsScreen> {
                                         const TimeOfDay(hour: 19, minute: 0),
                                   );
                                   if (picked != null && context.mounted) {
-                                    reminderTime.value = picked.format(context);
+                                    final formatted = picked.format(context);
+                                    reminderTime.value = formatted;
+                                    LearningApiService.syncUserSettings({'reminder_time': formatted});
+                                    _showToast('Study reminder saved for $formatted');
                                   }
                                 },
                                 child: Padding(
@@ -709,7 +716,10 @@ class _SettingsScreenState extends State<SettingsScreen> {
                           ),
                           CustomThemeSwitch(
                             value: on,
-                            onChanged: (v) => streakAlertOn.value = v,
+                            onChanged: (v) {
+                              streakAlertOn.value = v;
+                              LearningApiService.syncUserSettings({'streak_alert_on': v});
+                            },
                           ),
                         ],
                       ),
@@ -748,8 +758,11 @@ class _SettingsScreenState extends State<SettingsScreen> {
                               _StepButton(
                                 icon: Icons.remove_rounded,
                                 onTap: minutes > 10
-                                    ? () =>
-                                        dailyGoalMinutes.value = minutes - 10
+                                    ? () {
+                                        final next = minutes - 10;
+                                        dailyGoalMinutes.value = next;
+                                        LearningApiService.syncUserSettings({'daily_goal_minutes': next});
+                                      }
                                     : null,
                               ),
                               Expanded(
@@ -776,8 +789,11 @@ class _SettingsScreenState extends State<SettingsScreen> {
                               _StepButton(
                                 icon: Icons.add_rounded,
                                 onTap: minutes < 180
-                                    ? () =>
-                                        dailyGoalMinutes.value = minutes + 10
+                                    ? () {
+                                        final next = minutes + 10;
+                                        dailyGoalMinutes.value = next;
+                                        LearningApiService.syncUserSettings({'daily_goal_minutes': next});
+                                      }
                                     : null,
                               ),
                             ],
@@ -807,7 +823,67 @@ class _SettingsScreenState extends State<SettingsScreen> {
                           ('motivational', tr(context, 'tone_motivational')),
                         ],
                         value: tone,
-                        onChanged: (v) => buddyTone.value = v,
+                        onChanged: (v) {
+                          buddyTone.value = v;
+                          LearningApiService.syncUserSettings({'buddy_tone': v});
+                          _showToast('Buddy tone synced: $v');
+                        },
+                      ),
+                    ),
+                    Padding(
+                      padding: const EdgeInsets.symmetric(vertical: 16),
+                      child: Divider(height: 1, color: AppColors.divider),
+                    ),
+                    ValueListenableBuilder<String>(
+                      valueListenable: examTargetDateNotifier,
+                      builder: (context, dateStr, _) => InkWell(
+                        borderRadius: BorderRadius.circular(12),
+                        onTap: () async {
+                          final now = DateTime.now();
+                          final initial = DateTime.tryParse(dateStr) ?? now.add(const Duration(days: 90));
+                          final picked = await showDatePicker(
+                            context: context,
+                            initialDate: initial.isAfter(now) ? initial : now.add(const Duration(days: 30)),
+                            firstDate: now,
+                            lastDate: now.add(const Duration(days: 730)),
+                          );
+                          if (picked != null) {
+                            final iso = '${picked.year.toString().padLeft(4, '0')}-${picked.month.toString().padLeft(2, '0')}-${picked.day.toString().padLeft(2, '0')}';
+                            examTargetDateNotifier.value = iso;
+                            LearningApiService.syncUserSettings({'exam_target_date': iso});
+                            _showToast('Board exam date set to $iso');
+                          }
+                        },
+                        child: Row(
+                          children: [
+                            Icon(Icons.event_rounded, size: 18, color: AppColors.primaryAction),
+                            const SizedBox(width: 10),
+                            Text(
+                              'Board Exam Target Date',
+                              style: GoogleFonts.poppins(
+                                fontSize: 13.5,
+                                fontWeight: FontWeight.w600,
+                                color: AppColors.textDark,
+                              ),
+                            ),
+                            const Spacer(),
+                            Container(
+                              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+                              decoration: BoxDecoration(
+                                color: AppColors.lavenderTint,
+                                borderRadius: BorderRadius.circular(10),
+                              ),
+                              child: Text(
+                                dateStr,
+                                style: GoogleFonts.poppins(
+                                  fontSize: 12,
+                                  fontWeight: FontWeight.w600,
+                                  color: AppColors.primaryText,
+                                ),
+                              ),
+                            ),
+                          ],
+                        ),
                       ),
                     ),
                   ],

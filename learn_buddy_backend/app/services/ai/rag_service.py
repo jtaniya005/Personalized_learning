@@ -1,19 +1,12 @@
 import os
+
 # Workarounds for PyTorch DLL conflict and CPU only usage
 os.environ["KMP_DUPLICATE_LIB_OK"] = "TRUE"
 os.environ["CUDA_VISIBLE_DEVICES"] = ""
 
-try:
-    from pinecone import Pinecone
-except ImportError:
-    Pinecone = None
-
-try:
-    from sentence_transformers import SentenceTransformer
-except ImportError:
-    SentenceTransformer = None
-
+from pinecone import Pinecone
 from app.core.config import settings
+
 
 class RAGService:
     _instance = None
@@ -27,14 +20,14 @@ class RAGService:
     def __init__(self):
         if self._initialized:
             return
-        
-        self.api_key = settings.PINECONE_API_KEY or "pcsk_qzvqg_45k7FnGvmyPFV7NkHpXCHCFnuRixV1Vddtt7zFSNszwpMDQK7UB2n61LfYaD5LQ"
+
+        self.api_key = settings.PINECONE_API_KEY
         self.index_name = settings.PINECONE_INDEX_NAME or "learn-buddy"
         self.pc = None
         self.index = None
         self.model = None
 
-        if Pinecone is not None:
+        if self.api_key:
             try:
                 print("RAGService: Connecting to Pinecone...")
                 self.pc = Pinecone(api_key=self.api_key)
@@ -42,51 +35,53 @@ class RAGService:
             except Exception as e:
                 print(f"[warn] RAGService Pinecone init skipped/failed: {e}")
         else:
-            print("[warn] RAGService: pinecone package not installed, skipping.")
+            print("[info] RAGService: PINECONE_API_KEY not configured; using curated fallback.")
 
-        if SentenceTransformer is not None:
-            try:
-                print("RAGService: Loading local SentenceTransformer model (all-mpnet-base-v2)...")
-                self.model = SentenceTransformer('all-mpnet-base-v2')
-            except Exception as e:
-                print(f"[warn] RAGService SentenceTransformer loading skipped/failed: {e}")
-        else:
-            print("[warn] RAGService: sentence_transformers not installed, RAG search disabled.")
-
+        self._model_attempted = False
         self._initialized = True
-        print("RAGService: Ready!")
+        print("RAGService: Ready (lazy embedding model loading enabled)!")
+
+    def _ensure_model(self):
+        if self.model is not None or self._model_attempted:
+            return self.model
+        self._model_attempted = True
+        try:
+            from sentence_transformers import SentenceTransformer
+            print("RAGService: Loading local SentenceTransformer model (all-mpnet-base-v2)...")
+            self.model = SentenceTransformer("all-mpnet-base-v2")
+        except Exception as e:
+            print(f"[warn] RAGService SentenceTransformer loading skipped/failed: {e}")
+        return self.model
 
     def query_namespace(self, query: str, namespace: str, top_k: int = 3) -> list[dict]:
         """
         Embeds the query and searches inside the specified Pinecone namespace.
         Available namespaces: 'careers', 'colleges', 'syllabus', 'faqs', 'conversations'
         """
-        if not self.index or not self.model:
+        if not self.index:
+            return []
+        model = self._ensure_model()
+        if not model:
             return []
         try:
-            # Generate embedding
-            query_vector = self.model.encode(query).tolist()
-            
-            # Query Pinecone index
+            query_vector = model.encode(query).tolist()
             results = self.index.query(
                 namespace=namespace,
                 vector=query_vector,
                 top_k=top_k,
-                include_metadata=True
+                include_metadata=True,
             )
-            
-            # Format output matches
             matches = []
             for match in results.matches:
                 matches.append({
                     "id": match.id,
                     "score": match.score,
-                    "metadata": match.metadata
+                    "metadata": match.metadata,
                 })
             return matches
         except Exception as e:
             print(f"RAGService Error querying namespace '{namespace}': {e}")
             return []
 
-# Create a singleton instance for global use
+
 rag_service = RAGService()

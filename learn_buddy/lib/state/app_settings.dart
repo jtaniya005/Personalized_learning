@@ -16,6 +16,8 @@ final ValueNotifier<String> reminderTime = ValueNotifier('7:00 PM');
 final ValueNotifier<bool> streakAlertOn = ValueNotifier(true);
 final ValueNotifier<List<String>> weakSubjectsNotifier =
     ValueNotifier<List<String>>([]);
+final ValueNotifier<String> examTargetDateNotifier =
+    ValueNotifier<String>('2027-02-15');
 
 /// Inherited wrapper around [isDarkNotifier]. Call `AppThemeScope.of(context)`
 /// in any screen's `build()` so dark-mode toggles rebuild it instantaneously.
