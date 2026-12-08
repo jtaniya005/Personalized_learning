@@ -1,38 +1,42 @@
 import 'dart:math';
 import 'package:flutter/material.dart';
 import 'package:google_fonts/google_fonts.dart';
+import '../state/app_settings.dart';
 import '../theme/app_theme.dart';
 import '../models/flashcard_model.dart';
+import '../services/auth_service.dart';
 import '../services/learning_api_service.dart';
+import '../widgets/math_text.dart';
 
 class FlashcardsScreen extends StatefulWidget {
-  final String initialSubject;
-  final String initialChapter;
+  final String? initialSubject;
+  final String? initialChapter;
 
   const FlashcardsScreen({
     super.key,
-    this.initialSubject = 'Physics',
-    this.initialChapter = 'Electric Charges & Fields',
+    this.initialSubject,
+    this.initialChapter,
   });
 
   @override
   State<FlashcardsScreen> createState() => _FlashcardsScreenState();
 }
 
-class _FlashcardsScreenState extends State<FlashcardsScreen> with SingleTickerProviderStateMixin {
-  late String _subject = widget.initialSubject;
-  late String _chapter = widget.initialChapter;
+class _FlashcardsScreenState extends State<FlashcardsScreen>
+    with SingleTickerProviderStateMixin {
+  String _subject = 'Science';
+  String _chapter = '';
   String _cardType = 'Mixed';
 
   final TextEditingController _chapterController = TextEditingController();
-  final List<String> _subjects = [
-    'Mathematics', 'Physics', 'Chemistry', 'Biology', 'Science',
-    'Social Science', 'English', 'Accountancy', 'Economics',
-  ];
+  List<String> _subjects = ['Mathematics', 'Science', 'Social Science', 'English', 'Hindi'];
+  final Map<String, List<String>> _chaptersBySubject = {};
   final List<String> _cardTypes = ['Mixed', 'Formulas', 'Definitions', 'Reactions'];
 
   bool _isLoading = false;
+  String? _errorMsg;
   FlashcardDeck? _deck;
+  List<FlashcardDeck> _savedDecks = [];
   List<Flashcard> _activeQueue = [];
   final List<Flashcard> _reviseQueue = [];
   int _mastered = 0;
@@ -40,14 +44,100 @@ class _FlashcardsScreenState extends State<FlashcardsScreen> with SingleTickerPr
 
   late final AnimationController _flipController;
 
+  static const Map<String, List<String>> _defaultChapters = {
+    'Mathematics': ['Quadratic Equations', 'Trigonometry', 'Surface Areas & Volumes', 'Calculus', 'Vectors & 3D Geometry'],
+    'Science': ['Chemical Reactions & Equations', 'Light — Reflection & Refraction', 'Electricity & Ohm\'s Law', 'Life Processes'],
+    'Physics': ['Electric Charges & Fields', 'Current Electricity', 'Ray & Wave Optics', 'Semiconductors'],
+    'Chemistry': ['Solutions & Electrochemistry', 'Chemical Kinetics', 'Coordination Compounds', 'Aldehydes & Ketones'],
+    'Biology': ['Molecular Basis of Inheritance', 'Biotechnology', 'Human Reproduction'],
+    'Social Science': ['Nationalism in India', 'Power Sharing & Federalism', 'Resources & Agriculture'],
+    'English': ['Reading Comprehension', 'Grammar & Tenses', 'Prose & Poetry Themes'],
+    'Hindi': ['Kshitij Kavya Khand', 'Vyakaran & Alankar', 'Patra Lekhan'],
+    'Sanskrit': ['Sandhi & Samas', 'Pratyaya & Vibhakti', 'Subhashitani'],
+    'Accountancy': ['Partnership Firms', 'Company Accounts', 'Cash Flow Statement'],
+    'Economics': ['National Income', 'Money & Banking', 'Indian Economic Development'],
+    'Business Studies': ['Principles of Management', 'Marketing Mix (4Ps)', 'Financial Management'],
+    'Computer Science': ['Python File Handling', 'Stacks & Queues', 'SQL Joins & Queries'],
+  };
+
   @override
   void initState() {
     super.initState();
-    _chapterController.text = _chapter;
     _flipController = AnimationController(
       vsync: this,
       duration: const Duration(milliseconds: 360),
     );
+    _initSubjectsAndDecks();
+  }
+
+  Future<void> _initSubjectsAndDecks() async {
+    final user = AuthService.currentUser;
+    final cls = (user?['student_class'] as num?)?.toInt() ?? 10;
+    final profileSubs = ((user?['subjects'] as List?) ?? [])
+        .map((e) => e.toString().trim())
+        .where((e) => e.isNotEmpty)
+        .toList();
+
+    List<String> loadedSubs = profileSubs.isNotEmpty
+        ? profileSubs
+        : (cls == 10
+            ? ['Mathematics', 'Science', 'Social Science', 'English', 'Hindi']
+            : ['Mathematics', 'Physics', 'Chemistry', 'English']);
+
+    final apiData = await LearningApiService.getSubjectsAndPlan();
+    if (apiData != null) {
+      final apiSubs = (apiData['subjects'] as List?) ?? [];
+      final names = <String>[];
+      for (final s in apiSubs.whereType<Map<String, dynamic>>()) {
+        final name = (s['name'] ?? '').toString().trim();
+        if (name.isEmpty) continue;
+        names.add(name);
+        final chaps = ((s['chapters'] as List?) ?? [])
+            .whereType<Map<String, dynamic>>()
+            .map((c) => (c['title'] ?? '').toString())
+            .where((t) => t.isNotEmpty)
+            .toList();
+        if (chaps.isNotEmpty) {
+          _chaptersBySubject[name] = chaps;
+        }
+      }
+      if (names.isNotEmpty) loadedSubs = names;
+    }
+
+    if (widget.initialSubject != null &&
+        widget.initialSubject!.trim().isNotEmpty &&
+        !loadedSubs.contains(widget.initialSubject!.trim())) {
+      loadedSubs.insert(0, widget.initialSubject!.trim());
+    }
+
+    final decks = await LearningApiService.getSavedFlashcardDecks();
+
+    if (!mounted) return;
+    setState(() {
+      _subjects = loadedSubs;
+      _subject = (widget.initialSubject != null && widget.initialSubject!.trim().isNotEmpty)
+          ? widget.initialSubject!.trim()
+          : _subjects.first;
+      final suggested = _suggestedChaptersFor(_subject);
+      _chapter = (widget.initialChapter != null && widget.initialChapter!.trim().isNotEmpty)
+          ? widget.initialChapter!.trim()
+          : (suggested.isNotEmpty ? suggested.first : '$_subject Core Revision');
+      _chapterController.text = _chapter;
+      _savedDecks = decks;
+    });
+  }
+
+  List<String> _suggestedChaptersFor(String subject) {
+    if (_chaptersBySubject.containsKey(subject) && _chaptersBySubject[subject]!.isNotEmpty) {
+      return _chaptersBySubject[subject]!;
+    }
+    for (final entry in _defaultChapters.entries) {
+      if (entry.key.toLowerCase() == subject.toLowerCase() ||
+          subject.toLowerCase().contains(entry.key.toLowerCase())) {
+        return entry.value;
+      }
+    }
+    return ['$subject Core Fundamentals', '$subject Important Formulas', '$subject Board PYQs'];
   }
 
   @override
@@ -59,10 +149,14 @@ class _FlashcardsScreenState extends State<FlashcardsScreen> with SingleTickerPr
 
   Future<void> _generateDeck({bool forceRefresh = false}) async {
     final chap = _chapterController.text.trim();
-    if (chap.isEmpty) return;
+    if (chap.isEmpty) {
+      setState(() => _errorMsg = 'Please enter or select a Chapter / Topic first.');
+      return;
+    }
     setState(() {
       _chapter = chap;
       _isLoading = true;
+      _errorMsg = null;
       _isFlipped = false;
       _flipController.reset();
     });
@@ -71,17 +165,40 @@ class _FlashcardsScreenState extends State<FlashcardsScreen> with SingleTickerPr
       subject: _subject,
       chapter: _chapter,
       cardType: _cardType,
-      count: 10,
+      count: 8,
       forceRefresh: forceRefresh,
     );
 
     if (!mounted) return;
+
+    if (deck == null || deck.cards.isEmpty) {
+      setState(() {
+        _isLoading = false;
+        _errorMsg =
+            'Could not reach backend server to generate AI flashcards. Please ensure the backend (port 8000) is running and tap Retry.';
+      });
+      return;
+    }
+
     setState(() {
       _deck = deck;
-      _activeQueue = List<Flashcard>.from(deck?.cards ?? []);
+      _activeQueue = List<Flashcard>.from(deck.cards);
       _reviseQueue.clear();
       _mastered = 0;
       _isLoading = false;
+    });
+  }
+
+  void _openSavedDeck(FlashcardDeck deck) {
+    setState(() {
+      _deck = deck;
+      _subject = deck.subject;
+      _chapter = deck.chapter;
+      _activeQueue = List<Flashcard>.from(deck.cards);
+      _reviseQueue.clear();
+      _mastered = 0;
+      _isFlipped = false;
+      _flipController.reset();
     });
   }
 
@@ -128,30 +245,42 @@ class _FlashcardsScreenState extends State<FlashcardsScreen> with SingleTickerPr
 
   @override
   Widget build(BuildContext context) {
+    AppThemeScope.of(context);
+    AppLocale.of(context);
+
     return Scaffold(
       backgroundColor: AppColors.paper,
       appBar: AppBar(
         title: Text(
-          'Swipe Flashcards',
+          _deck == null ? 'Swipe Flashcards' : '${_deck!.subject} Flashcards',
           style: GoogleFonts.poppins(fontWeight: FontWeight.w700, color: AppColors.textDark),
         ),
         actions: [
-          if (_deck != null)
+          if (_deck != null) ...[
+            IconButton(
+              tooltip: 'Change Chapter',
+              icon: const Icon(Icons.tune_rounded),
+              onPressed: () => setState(() => _deck = null),
+            ),
             IconButton(
               tooltip: 'Regenerate Deck',
               icon: const Icon(Icons.refresh_rounded),
               onPressed: () => _generateDeck(forceRefresh: true),
             ),
+          ],
         ],
       ),
       body: _isLoading
-          ? const Center(
+          ? Center(
               child: Column(
                 mainAxisSize: MainAxisSize.min,
                 children: [
-                  CircularProgressIndicator(color: AppColors.deepLavender),
-                  SizedBox(height: 12),
-                  Text('Crafting smart revision flashcards...'),
+                  CircularProgressIndicator(color: AppColors.primaryAction),
+                  const SizedBox(height: 14),
+                  Text(
+                    'Crafting flashcards for $_chapter...',
+                    style: GoogleFonts.poppins(fontWeight: FontWeight.w600, color: AppColors.textDark),
+                  ),
                 ],
               ),
             )
@@ -164,13 +293,15 @@ class _FlashcardsScreenState extends State<FlashcardsScreen> with SingleTickerPr
   }
 
   Widget _buildPickerView() {
+    final suggestedChapters = _suggestedChaptersFor(_subject);
+
     return ListView(
       padding: const EdgeInsets.all(20),
       children: [
         Container(
           padding: const EdgeInsets.all(20),
           decoration: BoxDecoration(
-            gradient: const LinearGradient(colors: [AppColors.deepLavender, AppColors.lavender]),
+            gradient: AppColors.primaryGradient,
             borderRadius: BorderRadius.circular(22),
           ),
           child: Column(
@@ -182,14 +313,16 @@ class _FlashcardsScreenState extends State<FlashcardsScreen> with SingleTickerPr
               ),
               const SizedBox(height: 6),
               Text(
-                'Tap to flip, swipe right if you "Got it", swipe left to "Revise again".',
-                style: GoogleFonts.inter(fontSize: 13, color: Colors.white.withOpacity(0.9)),
+                'Pick your subject & chapter below, tap a card to flip, swipe right if you "Got it", swipe left to "Revise again".',
+                style: GoogleFonts.inter(fontSize: 13, color: Colors.white.withOpacity(0.92), height: 1.4),
               ),
             ],
           ),
         ),
         const SizedBox(height: 20),
-        Text('Subject', style: GoogleFonts.poppins(fontWeight: FontWeight.w600, color: AppColors.textDark)),
+
+        Text('Your Subjects',
+            style: GoogleFonts.poppins(fontWeight: FontWeight.w700, fontSize: 14, color: AppColors.textDark)),
         const SizedBox(height: 8),
         Wrap(
           spacing: 8,
@@ -199,54 +332,165 @@ class _FlashcardsScreenState extends State<FlashcardsScreen> with SingleTickerPr
             return ChoiceChip(
               label: Text(s),
               selected: sel,
-              selectedColor: AppColors.deepLavender,
-              labelStyle: TextStyle(color: sel ? Colors.white : AppColors.textDark, fontWeight: FontWeight.w600),
-              onSelected: (_) => setState(() => _subject = s),
+              selectedColor: AppColors.primaryAction,
+              checkmarkColor: Colors.white,
+              backgroundColor: AppColors.paperCard,
+              side: BorderSide(color: sel ? AppColors.primaryAction : AppColors.rule),
+              labelStyle: GoogleFonts.poppins(
+                fontSize: 13,
+                color: sel ? Colors.white : AppColors.textDark,
+                fontWeight: FontWeight.w600,
+              ),
+              onSelected: (_) {
+                final nextChaps = _suggestedChaptersFor(s);
+                setState(() {
+                  _subject = s;
+                  _errorMsg = null;
+                  if (nextChaps.isNotEmpty) {
+                    _chapter = nextChaps.first;
+                    _chapterController.text = _chapter;
+                  }
+                });
+              },
             );
           }).toList(),
         ),
-        const SizedBox(height: 16),
-        Text('Chapter / Topic', style: GoogleFonts.poppins(fontWeight: FontWeight.w600, color: AppColors.textDark)),
+        const SizedBox(height: 18),
+
+        Text('Chapter / Topic',
+            style: GoogleFonts.poppins(fontWeight: FontWeight.w700, fontSize: 14, color: AppColors.textDark)),
         const SizedBox(height: 8),
         TextField(
           controller: _chapterController,
+          style: GoogleFonts.inter(fontSize: 14, color: AppColors.textDark),
           decoration: InputDecoration(
-            hintText: 'e.g., Chemical Reactions, Trigonometry, Aldehydes...',
+            hintText: 'Type or pick a suggested chapter below...',
             filled: true,
             fillColor: AppColors.paperCard,
             border: OutlineInputBorder(borderRadius: BorderRadius.circular(14)),
           ),
         ),
-        const SizedBox(height: 16),
-        Text('Card Focus', style: GoogleFonts.poppins(fontWeight: FontWeight.w600, color: AppColors.textDark)),
+        const SizedBox(height: 10),
+
+        // 1-Tap Suggested Chapters for Selected Subject
+        Wrap(
+          spacing: 6,
+          runSpacing: 6,
+          children: suggestedChapters.map((c) {
+            final isPicked = _chapterController.text.trim().toLowerCase() == c.toLowerCase();
+            return ActionChip(
+              label: Text(
+                c,
+                style: GoogleFonts.inter(
+                  fontSize: 12,
+                  fontWeight: isPicked ? FontWeight.w700 : FontWeight.w500,
+                  color: isPicked ? AppColors.primaryText : AppColors.textMuted,
+                ),
+              ),
+              backgroundColor: isPicked ? AppColors.lavenderTint : AppColors.paperCard,
+              side: BorderSide(color: isPicked ? AppColors.borderHighlight : AppColors.rule),
+              onPressed: () {
+                setState(() {
+                  _chapter = c;
+                  _chapterController.text = c;
+                  _errorMsg = null;
+                });
+              },
+            );
+          }).toList(),
+        ),
+        const SizedBox(height: 18),
+
+        Text('Card Focus',
+            style: GoogleFonts.poppins(fontWeight: FontWeight.w700, fontSize: 14, color: AppColors.textDark)),
         const SizedBox(height: 8),
         Wrap(
           spacing: 8,
+          runSpacing: 8,
           children: _cardTypes.map((t) {
             final sel = t == _cardType;
             return ChoiceChip(
               label: Text(t),
               selected: sel,
               selectedColor: AppColors.marigoldDeep,
-              labelStyle: TextStyle(color: sel ? Colors.white : AppColors.textDark, fontWeight: FontWeight.w600),
+              checkmarkColor: Colors.white,
+              backgroundColor: AppColors.paperCard,
+              side: BorderSide(color: sel ? AppColors.marigoldDeep : AppColors.rule),
+              labelStyle: GoogleFonts.poppins(
+                fontSize: 13,
+                color: sel ? Colors.white : AppColors.textDark,
+                fontWeight: FontWeight.w600,
+              ),
               onSelected: (_) => setState(() => _cardType = t),
             );
           }).toList(),
         ),
-        const SizedBox(height: 26),
+
+        if (_errorMsg != null) ...[
+          const SizedBox(height: 16),
+          Container(
+            padding: const EdgeInsets.all(12),
+            decoration: BoxDecoration(
+              color: AppColors.errorBg,
+              borderRadius: BorderRadius.circular(14),
+            ),
+            child: Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Icon(Icons.error_outline_rounded, color: AppColors.errorText, size: 18),
+                const SizedBox(width: 8),
+                Expanded(
+                  child: Text(
+                    _errorMsg!,
+                    style: GoogleFonts.inter(fontSize: 12.5, color: AppColors.errorText),
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ],
+
+        const SizedBox(height: 24),
         SizedBox(
           height: 54,
           child: ElevatedButton.icon(
             style: ElevatedButton.styleFrom(
-              backgroundColor: AppColors.deepLavender,
+              backgroundColor: AppColors.primaryAction,
               foregroundColor: Colors.white,
               shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
             ),
             onPressed: _generateDeck,
             icon: const Icon(Icons.style_rounded),
-            label: Text('Generate Flashcards', style: GoogleFonts.poppins(fontSize: 16, fontWeight: FontWeight.w600)),
+            label: Text('Generate Flashcards',
+                style: GoogleFonts.poppins(fontSize: 16, fontWeight: FontWeight.w600)),
           ),
         ),
+
+        if (_savedDecks.isNotEmpty) ...[
+          const SizedBox(height: 26),
+          Text('Your Saved Decks',
+              style: GoogleFonts.poppins(fontWeight: FontWeight.w700, fontSize: 14.5, color: AppColors.textDark)),
+          const SizedBox(height: 8),
+          ..._savedDecks.take(5).map(
+                (d) => Container(
+                  margin: const EdgeInsets.only(bottom: 8),
+                  decoration: BoxDecoration(
+                    color: AppColors.paperCard,
+                    borderRadius: BorderRadius.circular(14),
+                    border: Border.all(color: AppColors.rule),
+                  ),
+                  child: ListTile(
+                    leading: Icon(Icons.style_rounded, color: AppColors.primaryText),
+                    title: Text(d.chapter,
+                        style: GoogleFonts.poppins(fontWeight: FontWeight.w600, fontSize: 13.5, color: AppColors.textDark)),
+                    subtitle: Text('${d.subject} • ${d.cards.length} cards • ${d.masteredCount} mastered',
+                        style: GoogleFonts.inter(fontSize: 12, color: AppColors.textMuted)),
+                    trailing: const Icon(Icons.play_arrow_rounded),
+                    onTap: () => _openSavedDeck(d),
+                  ),
+                ),
+              ),
+        ],
       ],
     );
   }
@@ -265,7 +509,7 @@ class _FlashcardsScreenState extends State<FlashcardsScreen> with SingleTickerPr
             children: [
               Text(
                 'Mastered: $_mastered / $total',
-                style: GoogleFonts.poppins(fontWeight: FontWeight.w700, color: Colors.green),
+                style: GoogleFonts.poppins(fontWeight: FontWeight.w700, color: AppColors.successText),
               ),
               Text(
                 'Revise Again: ${_reviseQueue.length}',
@@ -278,8 +522,8 @@ class _FlashcardsScreenState extends State<FlashcardsScreen> with SingleTickerPr
             value: doneRatio,
             minHeight: 8,
             borderRadius: BorderRadius.circular(6),
-            color: Colors.green,
-            backgroundColor: AppColors.lavenderSoft,
+            color: AppColors.successText,
+            backgroundColor: AppColors.lavenderTint,
           ),
           const SizedBox(height: 18),
           Expanded(
@@ -383,13 +627,7 @@ class _FlashcardsScreenState extends State<FlashcardsScreen> with SingleTickerPr
         color: isBack ? AppColors.deepLavender : AppColors.paperCard,
         borderRadius: BorderRadius.circular(26),
         border: Border.all(color: isBack ? AppColors.lavender : AppColors.rule, width: 1.5),
-        boxShadow: [
-          BoxShadow(
-            color: AppColors.deepLavender.withOpacity(0.10),
-            blurRadius: 20,
-            offset: const Offset(0, 8),
-          ),
-        ],
+        boxShadow: AppColors.cardShadow,
       ),
       child: Column(
         mainAxisAlignment: MainAxisAlignment.center,
@@ -397,7 +635,7 @@ class _FlashcardsScreenState extends State<FlashcardsScreen> with SingleTickerPr
           Container(
             padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
             decoration: BoxDecoration(
-              color: isBack ? Colors.white.withOpacity(0.18) : AppColors.lavenderSoft,
+              color: isBack ? Colors.white.withOpacity(0.18) : AppColors.lavenderTint,
               borderRadius: BorderRadius.circular(20),
             ),
             child: Text(
@@ -405,19 +643,25 @@ class _FlashcardsScreenState extends State<FlashcardsScreen> with SingleTickerPr
               style: GoogleFonts.inter(
                 fontSize: 11,
                 fontWeight: FontWeight.w700,
-                color: isBack ? AppColors.creamPeach : AppColors.deepLavender,
+                color: isBack ? AppColors.creamPeach : AppColors.primaryText,
               ),
             ),
           ),
           const SizedBox(height: 24),
-          Text(
-            isBack ? card.back : card.front,
-            textAlign: TextAlign.center,
-            style: GoogleFonts.poppins(
-              fontSize: isBack ? 18 : 21,
-              fontWeight: FontWeight.w700,
-              color: isBack ? Colors.white : AppColors.textDark,
-              height: 1.4,
+          Flexible(
+            child: SingleChildScrollView(
+              child: MathText(
+                isBack ? card.back : card.front,
+                formulaMode: isBack,
+                textAlign: TextAlign.center,
+                mathFontSize: isBack ? 19 : 18,
+                style: GoogleFonts.poppins(
+                  fontSize: isBack ? 18 : 20,
+                  fontWeight: FontWeight.w700,
+                  color: isBack ? Colors.white : AppColors.textDark,
+                  height: 1.45,
+                ),
+              ),
             ),
           ),
           if (isBack && card.memoryTip.isNotEmpty) ...[
@@ -433,9 +677,9 @@ class _FlashcardsScreenState extends State<FlashcardsScreen> with SingleTickerPr
                   const Icon(Icons.tips_and_updates_rounded, color: AppColors.creamPeach, size: 20),
                   const SizedBox(width: 10),
                   Expanded(
-                    child: Text(
+                    child: MathText(
                       card.memoryTip,
-                      style: GoogleFonts.inter(fontSize: 13, color: Colors.white.withOpacity(0.95)),
+                      style: GoogleFonts.inter(fontSize: 13, color: Colors.white.withOpacity(0.95), height: 1.4),
                     ),
                   ),
                 ],
@@ -461,7 +705,7 @@ class _FlashcardsScreenState extends State<FlashcardsScreen> with SingleTickerPr
           child: Column(
             mainAxisSize: MainAxisSize.min,
             children: [
-              const Icon(Icons.auto_awesome_rounded, size: 60, color: AppColors.deepLavender),
+              Icon(Icons.auto_awesome_rounded, size: 60, color: AppColors.primaryAction),
               const SizedBox(height: 12),
               Text(
                 'Deck Round Complete!',

@@ -64,43 +64,82 @@ class _AuthChoiceScreenState extends State<AuthChoiceScreen> {
     });
 
     try {
+      Map<String, dynamic>? loggedInUser;
+
       if (_selectedTab == 0) {
-        // Login Flow
-        try {
-          await FirebaseAuth.instance.signInWithEmailAndPassword(
-            email: email,
-            password: password,
-          );
-        } on FirebaseAuthException catch (e) {
-          const fallbackCodes = {
-            'network-request-failed',
-            'operation-not-allowed',
-            'configuration-not-found',
-          };
-          if (!fallbackCodes.contains(e.code)) {
+        // 1. Primary Login: Authenticate against FastAPI Backend DB (JWT)
+        final backendRes = await AuthService.login(
+          email: email,
+          password: password,
+        );
+
+        if (backendRes['success'] == true) {
+          loggedInUser = backendRes['user'] as Map<String, dynamic>?;
+        } else {
+          // 2. Secondary Fallback: Firebase Auth (for Firebase-only accounts)
+          try {
+            await FirebaseAuth.instance.signInWithEmailAndPassword(
+              email: email,
+              password: password,
+            );
+            loggedInUser = await AuthService.getProfile();
+          } on FirebaseAuthException catch (e) {
             if (mounted) {
-              setState(() => _errorMessage = e.message ?? 'Invalid email or password.');
+              final backendMsg = (backendRes['message'] ?? '').toString();
+              final isNetworkErr = backendMsg.toLowerCase().contains('network');
+              setState(() {
+                _errorMessage = isNetworkErr
+                    ? (e.message ?? 'Invalid email or password.')
+                    : (backendMsg.isNotEmpty
+                        ? backendMsg
+                        : (e.message ?? 'Invalid email or password.'));
+              });
             }
             return;
           }
         }
       } else {
-        // Sign Up Flow
-        try {
-          final cred = await FirebaseAuth.instance.createUserWithEmailAndPassword(
-            email: email,
-            password: password,
-          );
-          if (name.isNotEmpty) {
-            await cred.user?.updateDisplayName(name);
+        // 1. Primary Sign Up: Create student directly in FastAPI Backend DB (JWT)
+        final backendRes = await AuthService.register(
+          name: name,
+          email: email,
+          password: password,
+          studentClass: 10,
+        );
+
+        if (backendRes['success'] == true) {
+          loggedInUser = backendRes['user'] as Map<String, dynamic>?;
+          // Best-effort sync with Firebase Auth (non-blocking)
+          try {
+            final cred = await FirebaseAuth.instance.createUserWithEmailAndPassword(
+              email: email,
+              password: password,
+            );
+            if (name.isNotEmpty) {
+              await cred.user?.updateDisplayName(name);
+            }
+          } catch (_) {}
+        } else {
+          final backendMsg = (backendRes['message'] ?? '').toString();
+          final isNetworkErr = backendMsg.toLowerCase().contains('network');
+          if (!isNetworkErr) {
+            if (mounted) {
+              setState(() => _errorMessage = backendMsg.isNotEmpty
+                  ? backendMsg
+                  : 'Could not create account.');
+            }
+            return;
           }
-        } on FirebaseAuthException catch (e) {
-          const fallbackCodes = {
-            'network-request-failed',
-            'operation-not-allowed',
-            'configuration-not-found',
-          };
-          if (!fallbackCodes.contains(e.code)) {
+          // Offline/backend-down fallback: Firebase Auth
+          try {
+            final cred = await FirebaseAuth.instance.createUserWithEmailAndPassword(
+              email: email,
+              password: password,
+            );
+            if (name.isNotEmpty) {
+              await cred.user?.updateDisplayName(name);
+            }
+          } on FirebaseAuthException catch (e) {
             if (mounted) {
               setState(() => _errorMessage = e.message ?? 'Could not create account.');
             }
@@ -109,15 +148,14 @@ class _AuthChoiceScreenState extends State<AuthChoiceScreen> {
         }
       }
 
-      // Check profile or direct to StudentDetails / Home
       if (!mounted) return;
-      final cached = AuthService.currentUser;
+      final cached = loggedInUser ?? AuthService.currentUser;
       if (_selectedTab == 0 && cached != null) {
         Navigator.of(context).pushAndRemoveUntil(
           FadeSlidePageRoute(
             page: HomeScreen(
               studentClass: (cached['student_class'] as num?)?.toInt() ?? 10,
-              studentName: (cached['name'] ?? 'Amit').toString(),
+              studentName: (cached['name'] ?? 'Student').toString(),
               avatarIndex: (cached['avatar_index'] as num?)?.toInt() ?? 0,
             ),
           ),
@@ -127,7 +165,7 @@ class _AuthChoiceScreenState extends State<AuthChoiceScreen> {
         Navigator.of(context).pushAndRemoveUntil(
           FadeSlidePageRoute(
             page: StudentDetailsScreen(
-              initialUser: name.isNotEmpty ? {'name': name} : null,
+              initialUser: cached ?? (name.isNotEmpty ? {'name': name} : null),
             ),
           ),
           (route) => false,

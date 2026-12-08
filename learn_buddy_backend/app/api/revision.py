@@ -1,11 +1,12 @@
 import uuid
 from datetime import datetime
+from typing import Optional
 from fastapi import APIRouter, Depends
 from pydantic import BaseModel
 from sqlalchemy.orm import Session
 
 from app.db.database import get_db
-from app.dependencies.auth_deps import get_current_user
+from app.dependencies.auth_deps import get_current_user, get_current_user_optional
 from app.models.user import User
 from app.models.learning import SavedCheatSheet
 from app.services.ai.gemini_service import gemini_mentor_service
@@ -17,18 +18,23 @@ class CheatSheetRequest(BaseModel):
     subject: str
     chapter: str
     force_refresh: bool = False
+    student_class: Optional[int] = None
 
 
 @router.post("/cheat-sheet")
 async def create_or_get_cheat_sheet(
     payload: CheatSheetRequest,
-    current_user: User = Depends(get_current_user),
+    current_user: Optional[User] = Depends(get_current_user_optional),
     db: Session = Depends(get_db),
 ):
     """Generates & saves a 1-page exam revision cheat sheet for any Class 10/12 chapter."""
-    student_class = current_user.student_class or 10
+    student_class = (
+        (current_user.student_class if current_user and current_user.student_class else None)
+        or payload.student_class
+        or 10
+    )
 
-    if not payload.force_refresh:
+    if current_user and not payload.force_refresh:
         existing = (
             db.query(SavedCheatSheet)
             .filter(
@@ -55,27 +61,28 @@ async def create_or_get_cheat_sheet(
         student_class=student_class,
     )
 
-    sheet = SavedCheatSheet(
-        id=f"cs_{uuid.uuid4().hex[:12]}",
-        user_id=current_user.id,
-        student_class=student_class,
-        subject=payload.subject,
-        chapter=payload.chapter,
-        title=content.get("title", f"{payload.subject} — {payload.chapter}"),
-        content=content,
-        created_at=datetime.utcnow(),
-    )
-    db.add(sheet)
-    current_user.xp_points = (current_user.xp_points or 0) + 15
-    db.commit()
-    db.refresh(sheet)
+    sheet_id = f"cs_{uuid.uuid4().hex[:12]}"
+    if current_user:
+        sheet = SavedCheatSheet(
+            id=sheet_id,
+            user_id=current_user.id,
+            student_class=student_class,
+            subject=payload.subject,
+            chapter=payload.chapter,
+            title=content.get("title", f"{payload.subject} — {payload.chapter}"),
+            content=content,
+            created_at=datetime.utcnow(),
+        )
+        db.add(sheet)
+        current_user.xp_points = (current_user.xp_points or 0) + 15
+        db.commit()
 
     return {
-        "id": sheet.id,
-        "subject": sheet.subject,
-        "chapter": sheet.chapter,
-        "student_class": sheet.student_class,
-        "cheat_sheet": sheet.content,
+        "id": sheet_id,
+        "subject": payload.subject,
+        "chapter": payload.chapter,
+        "student_class": student_class,
+        "cheat_sheet": content,
         "cached": False,
     }
 

@@ -32,6 +32,9 @@ class VoiceAssistantController extends ChangeNotifier {
   String _sessionId = '';
   String _baseUrl = '';
   bool _ttsEnabled = true;
+  bool _handsFreeMode = true;
+  bool _speechDetected = false;
+  DateTime? _lastSpeechAt;
 
   final List<VoiceChatMessage> _messages = [];
   double _currentAmplitude = 0.0;
@@ -75,6 +78,7 @@ class VoiceAssistantController extends ChangeNotifier {
   String get sessionId => _sessionId;
   String get baseUrl => _baseUrl;
   bool get ttsEnabled => _ttsEnabled;
+  bool get handsFreeMode => _handsFreeMode;
   List<VoiceChatMessage> get messages => List.unmodifiable(_messages);
   double get currentAmplitude => _currentAmplitude;
   String? get lastError => _lastError;
@@ -92,6 +96,14 @@ class VoiceAssistantController extends ChangeNotifier {
     _speakingSub = playbackService.speakingStream.listen((isSpeaking) {
       if (!isSpeaking && _state == AssistantState.speaking) {
         _setState(AssistantState.idle);
+        // Natural human turn-taking: auto-reopen mic after AI finishes speaking
+        if (_handsFreeMode && !_disposed) {
+          Future.delayed(const Duration(milliseconds: 450), () {
+            if (!_disposed && _handsFreeMode && _state == AssistantState.idle) {
+              startListening();
+            }
+          });
+        }
       }
     });
 
@@ -153,6 +165,11 @@ class VoiceAssistantController extends ChangeNotifier {
 
   Future<void> setTtsEnabled(bool enabled) => toggleTts(enabled);
 
+  void toggleHandsFree(bool enabled) {
+    _handsFreeMode = enabled;
+    _safeNotify();
+  }
+
   Future<void> clearHistory() => resetSession();
 
   void dismissError() {
@@ -189,12 +206,27 @@ class VoiceAssistantController extends ChangeNotifier {
 
     try {
       await recordingService.startRecording();
+      _speechDetected = false;
+      _lastSpeechAt = null;
       _setState(AssistantState.listening);
 
       _amplitudeSub?.cancel();
       _amplitudeSub = recordingService.amplitudeStream?.listen((amp) {
         _currentAmplitude = amp;
-        notifyListeners();
+        _safeNotify();
+
+        // Hands-free Voice Activity Detection (VAD): auto-send 1.5s after user stops speaking
+        if (_handsFreeMode && _state == AssistantState.listening) {
+          final now = DateTime.now();
+          if (amp > 0.22) {
+            _speechDetected = true;
+            _lastSpeechAt = now;
+          } else if (_speechDetected &&
+              _lastSpeechAt != null &&
+              now.difference(_lastSpeechAt!) >= const Duration(milliseconds: 1500)) {
+            stopListeningAndSend();
+          }
+        }
       });
     } catch (e) {
       _lastError = 'Microphone access failed: $e';

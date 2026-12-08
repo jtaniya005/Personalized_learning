@@ -217,6 +217,9 @@
         window.liveVoiceSession.callbacks = {
           onStateChange: options.onStateChange || function() {},
           onTranscript: options.onTranscript || function() {},
+          onUserTranscript: options.onUserTranscript || function() {},
+          onTurnComplete: options.onTurnComplete || function() {},
+          onStatusHint: options.onStatusHint || function() {},
           onAudioLevel: options.onAudioLevel || function() {},
           onError: options.onError || function() {},
           onDetailsUpdated: options.onDetailsUpdated || function() {}
@@ -255,9 +258,21 @@
           source.connect(analyser);
           window.liveVoiceSession.analyser = analyser;
 
-          const lang = encodeURIComponent(options.language || 'hi');
-          const voice = encodeURIComponent(options.voice || 'Puck');
-          const name = encodeURIComponent(options.name || 'Student');
+          const params = new URLSearchParams();
+          params.set('language', options.language || 'hi');
+          params.set('voice', options.voice || 'Puck');
+          params.set('name', options.name || 'Student');
+          params.set('mode', options.mode || 'mentor');
+          if (options.userId) params.set('user_id', options.userId);
+          if (options.token) params.set('token', options.token);
+          if (options.studentClass) params.set('student_class', String(options.studentClass));
+          if (options.board) params.set('board', options.board);
+          if (options.school) params.set('school', options.school);
+          if (options.stream) params.set('stream', options.stream);
+          if (options.subjects) params.set('subjects', options.subjects);
+          if (options.subject) params.set('subject', options.subject);
+          if (options.topic) params.set('topic', options.topic);
+
           let wsBase;
           if (options.baseUrl) {
             wsBase = options.baseUrl.replace(/\/+$/, '').replace(/^http:/i, 'ws:').replace(/^https:/i, 'wss:');
@@ -266,7 +281,7 @@
             const host = window.location.hostname || 'localhost';
             wsBase = protocol + '//' + host + ':8000';
           }
-          const wsUrl = wsBase + '/ws/live?language=' + lang + '&voice=' + voice + '&name=' + name;
+          const wsUrl = wsBase + '/ws/live?' + params.toString();
 
           console.log('[LiveVoice] Connecting to WebSocket:', wsUrl);
           const ws = new WebSocket(wsUrl);
@@ -368,19 +383,35 @@
             try {
               const msg = JSON.parse(event.data);
               if (msg.type === 'audio_out' && msg.data) {
+                // Stop any reassuring filler clip cleanly before streaming live answer
+                window.voiceAiAudio.stop();
+                try { window.liveVoiceSession.callbacks.onStatusHint(''); } catch (_) {}
                 window.liveVoiceSession.isAiSpeaking = true;
                 window.liveVoiceSession.turnCompleteReceived = false;
                 notifyState('speaking');
                 window.liveVoiceSession.playPcmChunk(msg.data, 24000);
+              } else if (msg.type === 'fetching_info') {
+                const hintText = msg.text || 'Main aapke liye behtar jankari juta raha hoon...';
+                try { window.liveVoiceSession.callbacks.onStatusHint(hintText); } catch (_) {}
+                window.liveVoiceSession.isAiSpeaking = true;
+                notifyState('connecting');
+                if (msg.audio_base64) {
+                  window.voiceAiAudio.playBase64Mp3(msg.audio_base64, function() {});
+                }
+              } else if (msg.type === 'user_transcript' && msg.text) {
+                try { window.liveVoiceSession.callbacks.onUserTranscript(msg.text); } catch (_) {}
               } else if (msg.type === 'transcript' && msg.text) {
                 try { window.liveVoiceSession.callbacks.onTranscript(msg.text); } catch (_) {}
               } else if (msg.type === 'turn_complete') {
                 console.log('[LiveVoice] Turn complete received from Gemini');
                 window.liveVoiceSession.turnCompleteReceived = true;
+                try { window.liveVoiceSession.callbacks.onTurnComplete(); } catch (_) {}
                 // Check if all scheduled audio has also finished playing
                 window.liveVoiceSession.checkTurnFinished();
               } else if (msg.type === 'interrupted') {
                 window.liveVoiceSession.interruptPlayback();
+              } else if (msg.type === 'error') {
+                try { window.liveVoiceSession.callbacks.onError(msg.message || 'Voice session error'); } catch (_) {}
               } else if (msg.type === 'details_updated' && msg.details) {
                 try { window.liveVoiceSession.callbacks.onDetailsUpdated(JSON.stringify(msg.details)); } catch (_) {}
               }

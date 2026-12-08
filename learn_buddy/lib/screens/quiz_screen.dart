@@ -5,15 +5,16 @@ import '../theme/app_theme.dart';
 import '../services/learning_api_service.dart';
 import '../models/mock_data.dart';
 import '../widgets/confetti_overlay.dart';
+import '../widgets/math_text.dart';
 
 class QuizScreen extends StatefulWidget {
-  final String initialSubject;
-  final String initialChapter;
+  final String? initialSubject;
+  final String? initialChapter;
 
   const QuizScreen({
     super.key,
-    this.initialSubject = 'Physics',
-    this.initialChapter = 'Electric Charges & Fields',
+    this.initialSubject,
+    this.initialChapter,
   });
 
   @override
@@ -21,17 +22,16 @@ class QuizScreen extends StatefulWidget {
 }
 
 class _QuizScreenState extends State<QuizScreen> {
-  late String _subject = widget.initialSubject;
-  late String _chapter = widget.initialChapter;
+  String _subject = 'Science';
+  String _chapter = '';
   String _difficulty = 'medium';
 
   final TextEditingController _chapterController = TextEditingController();
-  final List<String> _subjects = [
-    'Mathematics', 'Physics', 'Chemistry', 'Biology', 'Science',
-    'Social Science', 'English', 'Accountancy', 'Economics', 'Computer Science',
-  ];
+  List<String> _subjects = ['Mathematics', 'Science', 'Social Science', 'English', 'Hindi'];
+  Map<String, List<String>> _chaptersBySubject = {};
 
   bool _isLoading = false;
+  String? _errorMsg;
   bool _quizStarted = false;
   bool _quizFinished = false;
   bool _showConfetti = false;
@@ -49,7 +49,30 @@ class _QuizScreenState extends State<QuizScreen> {
   @override
   void initState() {
     super.initState();
-    _chapterController.text = _chapter;
+    _loadStudentCurriculum();
+  }
+
+  Future<void> _loadStudentCurriculum() async {
+    final data = await LearningApiService.loadStudentSubjectsAndChapters();
+    if (!mounted) return;
+    final subs = List<String>.from(data.subjects);
+    if (widget.initialSubject != null &&
+        widget.initialSubject!.trim().isNotEmpty &&
+        !subs.contains(widget.initialSubject!.trim())) {
+      subs.insert(0, widget.initialSubject!.trim());
+    }
+    setState(() {
+      _subjects = subs;
+      _chaptersBySubject = data.chaptersBySubject;
+      _subject = (widget.initialSubject != null && widget.initialSubject!.trim().isNotEmpty)
+          ? widget.initialSubject!.trim()
+          : _subjects.first;
+      final chaps = _chaptersBySubject[_subject] ?? [];
+      _chapter = (widget.initialChapter != null && widget.initialChapter!.trim().isNotEmpty)
+          ? widget.initialChapter!.trim()
+          : (chaps.isNotEmpty ? chaps.first : '$_subject Board Practice');
+      _chapterController.text = _chapter;
+    });
   }
 
   @override
@@ -61,10 +84,14 @@ class _QuizScreenState extends State<QuizScreen> {
 
   Future<void> _startQuiz() async {
     final chap = _chapterController.text.trim();
-    if (chap.isEmpty) return;
+    if (chap.isEmpty) {
+      setState(() => _errorMsg = 'Please enter or tap a chapter first.');
+      return;
+    }
     setState(() {
       _chapter = chap;
       _isLoading = true;
+      _errorMsg = null;
       _quizStarted = false;
       _quizFinished = false;
       _showConfetti = false;
@@ -87,6 +114,9 @@ class _QuizScreenState extends State<QuizScreen> {
       _isLoading = false;
       _quizStarted = qs.isNotEmpty;
       _secondsRemaining = qs.length * 60;
+      if (qs.isEmpty) {
+        _errorMsg = 'Could not connect to backend server to generate quiz. Ensure backend (port 8000) is running and retry.';
+      }
     });
 
     if (qs.isNotEmpty) {
@@ -277,11 +307,22 @@ class _QuizScreenState extends State<QuizScreen> {
               label: Text(s),
               selected: selected,
               selectedColor: AppColors.deepLavender,
+              checkmarkColor: Colors.white,
               labelStyle: TextStyle(
                 color: selected ? Colors.white : AppColors.textDark,
                 fontWeight: FontWeight.w600,
               ),
-              onSelected: (_) => setState(() => _subject = s),
+              onSelected: (_) {
+                final chaps = _chaptersBySubject[s] ?? [];
+                setState(() {
+                  _subject = s;
+                  _errorMsg = null;
+                  if (chaps.isNotEmpty) {
+                    _chapter = chaps.first;
+                    _chapterController.text = _chapter;
+                  }
+                });
+              },
             );
           }).toList(),
         ),
@@ -297,6 +338,35 @@ class _QuizScreenState extends State<QuizScreen> {
             border: OutlineInputBorder(borderRadius: BorderRadius.circular(14)),
           ),
         ),
+        if ((_chaptersBySubject[_subject] ?? []).isNotEmpty) ...[
+          const SizedBox(height: 8),
+          Wrap(
+            spacing: 6,
+            runSpacing: 6,
+            children: (_chaptersBySubject[_subject] ?? []).map((c) {
+              return ActionChip(
+                label: Text(c, style: GoogleFonts.inter(fontSize: 12, color: AppColors.textDark)),
+                backgroundColor: AppColors.lavenderTint,
+                onPressed: () => setState(() {
+                  _chapter = c;
+                  _chapterController.text = c;
+                  _errorMsg = null;
+                }),
+              );
+            }).toList(),
+          ),
+        ],
+        if (_errorMsg != null) ...[
+          const SizedBox(height: 14),
+          Container(
+            padding: const EdgeInsets.all(12),
+            decoration: BoxDecoration(
+              color: AppColors.errorBg,
+              borderRadius: BorderRadius.circular(12),
+            ),
+            child: Text(_errorMsg!, style: GoogleFonts.inter(fontSize: 12.5, color: AppColors.errorText)),
+          ),
+        ],
         const SizedBox(height: 18),
         Text('Difficulty', style: GoogleFonts.poppins(fontWeight: FontWeight.w600, color: AppColors.textDark)),
         const SizedBox(height: 8),
@@ -374,7 +444,7 @@ class _QuizScreenState extends State<QuizScreen> {
             borderRadius: BorderRadius.circular(20),
             border: Border.all(color: AppColors.rule),
           ),
-          child: Text(
+          child: MathText(
             q.question,
             style: GoogleFonts.poppins(
               fontSize: 16.5,
@@ -423,7 +493,7 @@ class _QuizScreenState extends State<QuizScreen> {
                   ),
                   const SizedBox(width: 12),
                   Expanded(
-                    child: Text(
+                    child: MathText(
                       q.options[i],
                       style: GoogleFonts.inter(fontSize: 14.5, color: AppColors.textDark),
                     ),
@@ -447,7 +517,7 @@ class _QuizScreenState extends State<QuizScreen> {
                 const Icon(Icons.lightbulb_outline_rounded, color: AppColors.deepLavender),
                 const SizedBox(width: 10),
                 Expanded(
-                  child: Text(
+                  child: MathText(
                     q.explanation,
                     style: GoogleFonts.inter(fontSize: 13.5, color: AppColors.textDark),
                   ),

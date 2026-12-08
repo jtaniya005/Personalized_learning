@@ -14,6 +14,7 @@ import 'package:uuid/uuid.dart';
 import 'auth_service.dart';
 import 'web_audio_helper.dart';
 import '../config/api_config.dart';
+import '../state/app_settings.dart';
 
 class VoiceResponse {
   final String question;
@@ -196,6 +197,18 @@ class VoiceAssistantService {
     final request = http.MultipartRequest('POST', uri);
     request.headers['Accept'] = 'application/json';
     request.headers['X-Session-ID'] = _sessionId;
+    final token = await AuthService.getAccessToken();
+    if (token != null && token.isNotEmpty) {
+      request.headers['Authorization'] = 'Bearer $token';
+    }
+    final user = AuthService.currentUser;
+    request.fields['language'] = languageNotifier.value == 'hi' ? 'hi' : 'hinglish';
+    if (user?['id'] != null) request.fields['user_id'] = user!['id'].toString();
+    if (user?['name'] != null) request.fields['name'] = user!['name'].toString();
+    if (user?['student_class'] != null) {
+      request.fields['student_class'] = user!['student_class'].toString();
+    }
+    if (user?['stream'] != null) request.fields['stream'] = user!['stream'].toString();
 
     final isWav = path.toLowerCase().endsWith('.wav');
     final mediaType = isWav ? MediaType('audio', 'wav') : MediaType('audio', 'm4a');
@@ -234,20 +247,28 @@ class VoiceAssistantService {
     _isRecording = false;
   }
 
-  /// Sends text prompt to POST /api/chat
-  Future<VoiceResponse> sendTextMessage(String message) async {
+  /// Sends text prompt to POST /api/chat (routed through server-side LangGraph)
+  Future<VoiceResponse> sendTextMessage(String message, {String channel = 'chat'}) async {
     if (_isSpeaking) await stopSpeaking();
 
     final user = AuthService.currentUser;
+    final token = await AuthService.getAccessToken();
+    final lang = languageNotifier.value == 'hi' ? 'hi' : 'hinglish';
     final payload = {
       'message': message,
       'user_id': user?['id'] ?? _sessionId,
       'name': user?['name'] ?? 'Student',
       'student_class': user?['student_class'] ?? 10,
+      'board': user?['board'] ?? 'CBSE',
+      'school': user?['school'],
       'stream': user?['stream'],
+      'subjects': user?['subjects'] ?? [],
       'performance_category': user?['performance_category'] ?? 'average',
       'weak_subjects': user?['weak_subjects'] ?? [],
-      'language': 'hi',
+      'strong_subjects': user?['strong_subjects'] ?? [],
+      'buddy_tone': buddyTone.value,
+      'language': lang,
+      'channel': channel,
     };
 
     // Try primary base URL, then fallback port if needed
@@ -266,6 +287,7 @@ class VoiceAssistantService {
                 'Content-Type': 'application/json',
                 'Accept': 'application/json',
                 'X-Session-ID': _sessionId,
+                if (token != null && token.isNotEmpty) 'Authorization': 'Bearer $token',
               },
               body: jsonEncode(payload),
             )

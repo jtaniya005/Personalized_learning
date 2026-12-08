@@ -30,6 +30,8 @@ class AuthService {
 
   static Map<String, dynamic>? get currentUser => _cachedUser;
 
+  static Future<String?> getAccessToken() => _getToken();
+
   static Future<String?> _getToken() async {
     if (_cachedToken != null) return _cachedToken;
     final prefs = await SharedPreferences.getInstance();

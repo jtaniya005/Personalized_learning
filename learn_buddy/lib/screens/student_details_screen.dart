@@ -1,5 +1,5 @@
-import 'dart:typed_data';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:google_fonts/google_fonts.dart';
 import 'package:file_picker/file_picker.dart';
 import 'package:image_picker/image_picker.dart';
@@ -7,38 +7,81 @@ import 'package:dotted_border/dotted_border.dart';
 
 import '../state/app_settings.dart';
 import '../theme/app_theme.dart';
+import '../models/mock_data.dart';
 import '../widgets/lavender_widgets.dart';
 import '../widgets/page_transitions.dart';
 import '../services/auth_service.dart';
 import 'home_screen.dart';
 
+class _ManualMarkRow {
+  final TextEditingController subjectCtrl;
+  final TextEditingController obtainedCtrl;
+  final TextEditingController totalCtrl;
+
+  _ManualMarkRow({
+    String subject = '',
+    String obtained = '',
+    String total = '100',
+  })  : subjectCtrl = TextEditingController(text: subject),
+        obtainedCtrl = TextEditingController(text: obtained),
+        totalCtrl = TextEditingController(text: total);
+
+  void dispose() {
+    subjectCtrl.dispose();
+    obtainedCtrl.dispose();
+    totalCtrl.dispose();
+  }
+}
+
 class StudentDetailsScreen extends StatefulWidget {
   final Map<String, dynamic>? initialUser;
+  final bool startAtMarksheet;
 
-  const StudentDetailsScreen({super.key, this.initialUser});
+  const StudentDetailsScreen({
+    super.key,
+    this.initialUser,
+    this.startAtMarksheet = false,
+  });
 
   @override
   State<StudentDetailsScreen> createState() => _StudentDetailsScreenState();
 }
 
-enum OnboardingStep { details, marksheetUpload, marksheetReview, planReveal }
+enum OnboardingStep { details, marksheetUpload, manualEntry, marksheetReview, planReveal }
 
 class _StudentDetailsScreenState extends State<StudentDetailsScreen> {
-  OnboardingStep currentStep = OnboardingStep.marksheetUpload;
+  late OnboardingStep currentStep =
+      widget.startAtMarksheet ? OnboardingStep.marksheetUpload : OnboardingStep.details;
 
-  // Step 1: Details
-  final nameController = TextEditingController(text: 'Amit');
-  final schoolController = TextEditingController(text: 'Delhi Public School');
+  // Step 1: Student Profile Details
+  final nameController = TextEditingController();
+  final schoolController = TextEditingController();
   int selectedClass = 10;
   int selectedAvatarIndex = 0;
   String selectedBoard = 'CBSE';
-  String selectedStream = 'Science';
+  String selectedStream = 'Science (PCM)';
+  List<String> selectedSubjects = ['Mathematics', 'Science', 'Social Science', 'English', 'Hindi'];
+  bool isSavingProfile = false;
+  String? profileError;
+
+  static const List<String> _boards = ['CBSE', 'ICSE', 'State Board'];
+  static const List<String> _streams = [
+    'Science (PCM)',
+    'Science (PCB)',
+    'Commerce',
+    'Humanities',
+  ];
 
   // Step 2 & 3: Marksheet (Screen 5 & 6)
   bool isUploading = false;
+  bool isSavingMarks = false;
   String? uploadedFileName;
   String? ocrError;
+  String? saveError;
   List<String> ocrWarnings = [];
+  String selectedTermLabel = 'Term 1';
+  final List<String> _termLabels = const ['Term 1', 'Half-Yearly', 'Pre-Board', 'Annual'];
+  final List<_ManualMarkRow> _manualRows = [];
 
   List<Map<String, dynamic>> extractedMarks = [
     {'subject': 'Physics', 'icon': Icons.science_outlined, 'obtained': 72, 'total': 100, 'percent': 72},
@@ -53,19 +96,134 @@ class _StudentDetailsScreenState extends State<StudentDetailsScreen> {
     final user = widget.initialUser ?? AuthService.currentUser;
     if (user != null) {
       if (user['name'] != null) nameController.text = user['name'].toString();
+      if (user['school'] != null) schoolController.text = user['school'].toString();
       if (user['student_class'] != null) {
         selectedClass = (user['student_class'] as num?)?.toInt() ?? 10;
       }
       if (user['avatar_index'] != null) {
         selectedAvatarIndex = (user['avatar_index'] as num?)?.toInt() ?? 0;
       }
+      if (user['board'] != null && _boards.contains(user['board'].toString())) {
+        selectedBoard = user['board'].toString();
+      }
+      if (user['stream'] != null && user['stream'].toString().trim().isNotEmpty) {
+        final s = user['stream'].toString();
+        selectedStream = _streams.contains(s) ? s : _streams.first;
+      }
+      final existingSubs = ((user['subjects'] as List?) ?? [])
+          .map((e) => e.toString().trim())
+          .where((e) => e.isNotEmpty)
+          .toList();
+      if (existingSubs.isNotEmpty) {
+        selectedSubjects = existingSubs;
+      } else {
+        selectedSubjects = _defaultSubjectsForClassAndStream(selectedClass, selectedStream);
+      }
+    } else {
+      selectedSubjects = _defaultSubjectsForClassAndStream(selectedClass, selectedStream);
     }
+    _seedDefaultManualRows();
+  }
+
+  List<String> _defaultSubjectsForClassAndStream(int cls, String stream) {
+    if (cls == 10) {
+      return ['Mathematics', 'Science', 'Social Science', 'English', 'Hindi'];
+    }
+    if (stream.contains('PCB')) {
+      return ['Physics', 'Chemistry', 'Biology', 'English'];
+    }
+    if (stream.contains('Commerce')) {
+      return ['Accountancy', 'Business Studies', 'Economics', 'English'];
+    }
+    if (stream.contains('Humanities')) {
+      return ['History', 'Political Science', 'Economics', 'English'];
+    }
+    return ['Mathematics', 'Physics', 'Chemistry', 'English'];
+  }
+
+  Future<void> _saveStudentProfileAndContinue({bool skipMarksheet = false}) async {
+    final trimmedName = nameController.text.trim();
+    if (trimmedName.isEmpty) {
+      setState(() => profileError = 'Please enter your name so Buddy knows you.');
+      return;
+    }
+
+    setState(() {
+      isSavingProfile = true;
+      profileError = null;
+    });
+
+    final subjectsToSave = selectedSubjects.isNotEmpty
+        ? selectedSubjects
+        : _defaultSubjectsForClassAndStream(selectedClass, selectedStream);
+
+    await AuthService.updateDetails(
+      name: trimmedName,
+      studentClass: selectedClass,
+      board: selectedBoard,
+      school: schoolController.text.trim().isNotEmpty ? schoolController.text.trim() : null,
+      stream: selectedClass == 12 ? selectedStream : 'General',
+      subjects: subjectsToSave,
+      avatarIndex: selectedAvatarIndex,
+    );
+
+    if (!mounted) return;
+    _seedDefaultManualRows();
+    setState(() => isSavingProfile = false);
+
+    if (skipMarksheet) {
+      _finishToHome();
+    } else {
+      setState(() => currentStep = OnboardingStep.marksheetUpload);
+    }
+  }
+
+  void _seedDefaultManualRows({bool fromExtracted = false}) {
+    for (final r in _manualRows) {
+      r.dispose();
+    }
+    _manualRows.clear();
+
+    if (fromExtracted && extractedMarks.isNotEmpty) {
+      for (final m in extractedMarks) {
+        _manualRows.add(_ManualMarkRow(
+          subject: (m['subject'] ?? '').toString(),
+          obtained: (m['obtained'] ?? '').toString(),
+          total: (m['total'] ?? 100).toString(),
+        ));
+      }
+      return;
+    }
+
+    final defaults = selectedClass == 10
+        ? ['Mathematics', 'Science', 'Social Science', 'English', 'Hindi']
+        : ['Mathematics', 'Physics', 'Chemistry', 'English'];
+    for (final sub in defaults) {
+      _manualRows.add(_ManualMarkRow(subject: sub, obtained: '', total: '100'));
+    }
+  }
+
+  List<String> _quickSubjectSuggestions() {
+    if (selectedClass == 10) {
+      return [
+        'Mathematics', 'Science', 'Social Science', 'English',
+        'Hindi', 'Computer Applications', 'Information Technology',
+      ];
+    }
+    return [
+      'Mathematics', 'Physics', 'Chemistry', 'Biology', 'English',
+      'Computer Science', 'Accountancy', 'Business Studies', 'Economics',
+      'History', 'Political Science', 'Geography',
+    ];
   }
 
   @override
   void dispose() {
     nameController.dispose();
     schoolController.dispose();
+    for (final r in _manualRows) {
+      r.dispose();
+    }
     super.dispose();
   }
 
@@ -166,6 +324,129 @@ class _StudentDetailsScreenState extends State<StudentDetailsScreen> {
     return Icons.menu_book_rounded;
   }
 
+  /// Saves either manually entered or OCR-reviewed marks to the user's DB record
+  /// via POST /api/v1/students/me/marksheet/save.
+  Future<void> _saveMarksToDatabase({bool goToPlanReveal = true}) async {
+    if (extractedMarks.isEmpty) {
+      setState(() => saveError = 'Please add at least one subject with marks.');
+      return;
+    }
+
+    setState(() {
+      isSavingMarks = true;
+      saveError = null;
+    });
+
+    double totalObt = 0;
+    double totalMax = 0;
+    final marksPayload = <Map<String, dynamic>>[];
+
+    for (final m in extractedMarks) {
+      final sub = (m['subject'] ?? '').toString().trim();
+      final obt = (m['obtained'] as num?)?.toDouble() ?? 0.0;
+      final tot = (m['total'] as num?)?.toDouble() ?? 100.0;
+      if (sub.isEmpty || tot <= 0) continue;
+      totalObt += obt;
+      totalMax += tot;
+      marksPayload.add({
+        'subject': sub,
+        'marks_obtained': obt,
+        'total_marks': tot,
+      });
+    }
+
+    if (marksPayload.isEmpty) {
+      setState(() {
+        isSavingMarks = false;
+        saveError = 'Please enter valid subject names and marks.';
+      });
+      return;
+    }
+
+    final overallPct = totalMax > 0
+        ? double.parse(((totalObt / totalMax) * 100).toStringAsFixed(1))
+        : 0.0;
+
+    final res = await AuthService.saveMarksheet({
+      'marks': marksPayload,
+      'percentage': overallPct,
+      'detected_class': selectedClass,
+      'detected_name': nameController.text.trim().isNotEmpty ? nameController.text.trim() : null,
+      'term_label': selectedTermLabel,
+    });
+
+    if (!mounted) return;
+    setState(() => isSavingMarks = false);
+
+    if (res['success'] == true) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          backgroundColor: AppColors.deepLavender,
+          content: Text(
+            'Marks saved to your profile ($overallPct% • $selectedTermLabel)!',
+            style: const TextStyle(color: Colors.white),
+          ),
+        ),
+      );
+      setState(() {
+        currentStep = goToPlanReveal ? OnboardingStep.planReveal : OnboardingStep.marksheetReview;
+      });
+    } else {
+      setState(() {
+        saveError = (res['message'] ?? 'Could not save marks to database. Please login or check backend.').toString();
+      });
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          backgroundColor: AppColors.errorAction,
+          content: Text(saveError!, style: const TextStyle(color: Colors.white)),
+        ),
+      );
+    }
+  }
+
+  /// Validates manual input rows, updates `extractedMarks`, and saves to DB.
+  Future<void> _submitManualMarks() async {
+    final parsed = <Map<String, dynamic>>[];
+
+    for (final row in _manualRows) {
+      final sub = row.subjectCtrl.text.trim();
+      final obtStr = row.obtainedCtrl.text.trim();
+      final totStr = row.totalCtrl.text.trim();
+      if (sub.isEmpty && obtStr.isEmpty) continue;
+
+      if (sub.isEmpty) {
+        setState(() => saveError = 'Please enter a subject name for every row with marks.');
+        return;
+      }
+      final obt = double.tryParse(obtStr);
+      final tot = double.tryParse(totStr.isEmpty ? '100' : totStr);
+      if (obt == null || tot == null || tot <= 0 || obt < 0 || obt > tot) {
+        setState(() => saveError = 'Invalid marks for "$sub". Obtained marks must be between 0 and $tot.');
+        return;
+      }
+      final pct = ((obt / tot) * 100).round();
+      parsed.add({
+        'subject': sub,
+        'icon': _getSubjectIcon(sub),
+        'obtained': obt == obt.roundToDouble() ? obt.toInt() : obt,
+        'total': tot == tot.roundToDouble() ? tot.toInt() : tot,
+        'percent': pct,
+      });
+    }
+
+    if (parsed.isEmpty) {
+      setState(() => saveError = 'Please enter marks for at least one subject.');
+      return;
+    }
+
+    setState(() {
+      extractedMarks = parsed;
+      saveError = null;
+    });
+
+    await _saveMarksToDatabase(goToPlanReveal: false);
+  }
+
   void _finishToHome() {
     Navigator.of(context).pushAndRemoveUntil(
       FadeSlidePageRoute(
@@ -188,7 +469,7 @@ class _StudentDetailsScreenState extends State<StudentDetailsScreen> {
 
     final canPop = Navigator.of(context).canPop();
     final showBackButton =
-        currentStep != OnboardingStep.marksheetUpload || canPop;
+        currentStep != OnboardingStep.details || canPop;
 
     return Scaffold(
       backgroundColor: AppColors.paper,
@@ -207,8 +488,12 @@ class _StudentDetailsScreenState extends State<StudentDetailsScreen> {
                       onPressed: () {
                         if (currentStep == OnboardingStep.planReveal) {
                           setState(() => currentStep = OnboardingStep.marksheetReview);
-                        } else if (currentStep == OnboardingStep.marksheetReview) {
+                        } else if (currentStep == OnboardingStep.marksheetReview ||
+                            currentStep == OnboardingStep.manualEntry) {
                           setState(() => currentStep = OnboardingStep.marksheetUpload);
+                        } else if (currentStep == OnboardingStep.marksheetUpload &&
+                            !widget.startAtMarksheet) {
+                          setState(() => currentStep = OnboardingStep.details);
                         } else if (Navigator.of(context).canPop()) {
                           Navigator.of(context).pop();
                         }
@@ -218,7 +503,7 @@ class _StudentDetailsScreenState extends State<StudentDetailsScreen> {
                     const SizedBox(width: 48),
                   StepProgressIndicator(
                     currentStep: _getStepNumber(),
-                    totalSteps: 3,
+                    totalSteps: widget.startAtMarksheet ? 3 : 4,
                   ),
                   const SizedBox(width: 48), // balance back arrow
                 ],
@@ -256,27 +541,325 @@ class _StudentDetailsScreenState extends State<StudentDetailsScreen> {
   }
 
   int _getStepNumber() {
+    if (widget.startAtMarksheet) {
+      switch (currentStep) {
+        case OnboardingStep.details:
+        case OnboardingStep.marksheetUpload:
+        case OnboardingStep.manualEntry:
+          return 1;
+        case OnboardingStep.marksheetReview:
+          return 2;
+        case OnboardingStep.planReveal:
+          return 3;
+      }
+    }
     switch (currentStep) {
       case OnboardingStep.details:
-      case OnboardingStep.marksheetUpload:
         return 1;
-      case OnboardingStep.marksheetReview:
+      case OnboardingStep.marksheetUpload:
+      case OnboardingStep.manualEntry:
         return 2;
-      case OnboardingStep.planReveal:
+      case OnboardingStep.marksheetReview:
         return 3;
+      case OnboardingStep.planReveal:
+        return 4;
     }
   }
 
   Widget _buildCurrentStepContent() {
     switch (currentStep) {
       case OnboardingStep.details:
+        return _buildStudentProfileStep();
       case OnboardingStep.marksheetUpload:
         return _buildUploadMarksheetScreen();
+      case OnboardingStep.manualEntry:
+        return _buildManualMarksEntryScreen();
       case OnboardingStep.marksheetReview:
         return _buildExtractedResultsScreen();
       case OnboardingStep.planReveal:
         return _buildPersonalizedRoadmapScreen();
     }
+  }
+
+  // ══════════════════════════════════════════════════════════════
+  // Step 1: Complete Student Profile (Shared directly with AI Buddy)
+  // ══════════════════════════════════════════════════════════════
+  Widget _buildStudentProfileStep() {
+    final availableSubjects = _quickSubjectSuggestions();
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        const SizedBox(height: 6),
+        Text(
+          'Create Your Student Profile',
+          style: GoogleFonts.poppins(
+            fontSize: 22,
+            fontWeight: FontWeight.w700,
+            color: AppColors.textDark,
+          ),
+        ),
+        const SizedBox(height: 6),
+        Text(
+          'Buddy will remember your class, board, stream & subjects automatically — so you never have to repeat them!',
+          style: GoogleFonts.inter(
+            fontSize: 13,
+            color: AppColors.textMuted,
+            height: 1.4,
+          ),
+        ),
+        const SizedBox(height: 20),
+
+        // Avatar Picker
+        Text(
+          tr(context, 'pick_avatar'),
+          style: GoogleFonts.poppins(
+            fontSize: 12.5,
+            fontWeight: FontWeight.w600,
+            color: AppColors.textMuted,
+          ),
+        ),
+        const SizedBox(height: 10),
+        SizedBox(
+          height: 58,
+          child: ListView.separated(
+            scrollDirection: Axis.horizontal,
+            itemCount: avatarOptions.length,
+            separatorBuilder: (_, __) => const SizedBox(width: 10),
+            itemBuilder: (context, i) {
+              final a = avatarOptions[i];
+              final isSel = selectedAvatarIndex == i;
+              return GestureDetector(
+                onTap: () => setState(() => selectedAvatarIndex = i),
+                child: AnimatedContainer(
+                  duration: const Duration(milliseconds: 180),
+                  width: 52,
+                  height: 52,
+                  decoration: BoxDecoration(
+                    gradient: LinearGradient(colors: a.gradient),
+                    shape: BoxShape.circle,
+                    border: Border.all(
+                      color: isSel ? AppColors.primaryAction : Colors.transparent,
+                      width: 3,
+                    ),
+                  ),
+                  alignment: Alignment.center,
+                  child: Icon(a.icon, color: Colors.white, size: 22),
+                ),
+              );
+            },
+          ),
+        ),
+        const SizedBox(height: 18),
+
+        // Full Name
+        TextField(
+          controller: nameController,
+          style: GoogleFonts.inter(fontSize: 14.5, color: AppColors.textDark),
+          decoration: InputDecoration(
+            labelText: 'Full Name',
+            hintText: tr(context, 'full_name_hint'),
+            prefixIcon: const Icon(Icons.person_outline_rounded, size: 20),
+          ),
+        ),
+        const SizedBox(height: 16),
+
+        // Class 10 / Class 12 selector
+        Text(
+          tr(context, 'which_class'),
+          style: GoogleFonts.poppins(
+            fontSize: 12.5,
+            fontWeight: FontWeight.w600,
+            color: AppColors.textMuted,
+          ),
+        ),
+        const SizedBox(height: 8),
+        Row(
+          children: [10, 12].map((c) {
+            final sel = selectedClass == c;
+            return Expanded(
+              child: GestureDetector(
+                onTap: () {
+                  setState(() {
+                    selectedClass = c;
+                    selectedSubjects = _defaultSubjectsForClassAndStream(c, selectedStream);
+                  });
+                },
+                child: AnimatedContainer(
+                  duration: const Duration(milliseconds: 180),
+                  margin: EdgeInsets.only(right: c == 10 ? 12 : 0),
+                  padding: const EdgeInsets.symmetric(vertical: 13),
+                  alignment: Alignment.center,
+                  decoration: BoxDecoration(
+                    color: sel ? AppColors.primaryAction : AppColors.paperCard,
+                    borderRadius: BorderRadius.circular(14),
+                    border: Border.all(
+                      color: sel ? AppColors.primaryAction : AppColors.rule,
+                    ),
+                  ),
+                  child: Text(
+                    c == 10 ? tr(context, 'class_10_title') : tr(context, 'class_12_title'),
+                    style: GoogleFonts.poppins(
+                      fontSize: 14,
+                      fontWeight: FontWeight.w600,
+                      color: sel ? Colors.white : AppColors.textDark,
+                    ),
+                  ),
+                ),
+              ),
+            );
+          }).toList(),
+        ),
+        const SizedBox(height: 16),
+
+        // Board selector
+        Text(
+          'Education Board',
+          style: GoogleFonts.poppins(
+            fontSize: 12.5,
+            fontWeight: FontWeight.w600,
+            color: AppColors.textMuted,
+          ),
+        ),
+        const SizedBox(height: 8),
+        Wrap(
+          spacing: 8,
+          runSpacing: 8,
+          children: _boards.map((b) {
+            final sel = selectedBoard == b;
+            return ChoiceChip(
+              label: Text(b),
+              selected: sel,
+              selectedColor: AppColors.primaryAction,
+              labelStyle: GoogleFonts.poppins(
+                fontSize: 12.5,
+                fontWeight: FontWeight.w600,
+                color: sel ? Colors.white : AppColors.textDark,
+              ),
+              onSelected: (_) => setState(() => selectedBoard = b),
+            );
+          }).toList(),
+        ),
+
+        // Stream selector for Class 12
+        if (selectedClass == 12) ...[
+          const SizedBox(height: 16),
+          Text(
+            'Stream',
+            style: GoogleFonts.poppins(
+              fontSize: 12.5,
+              fontWeight: FontWeight.w600,
+              color: AppColors.textMuted,
+            ),
+          ),
+          const SizedBox(height: 8),
+          Wrap(
+            spacing: 8,
+            runSpacing: 8,
+            children: _streams.map((st) {
+              final sel = selectedStream == st;
+              return ChoiceChip(
+                label: Text(st),
+                selected: sel,
+                selectedColor: AppColors.primaryAction,
+                labelStyle: GoogleFonts.poppins(
+                  fontSize: 12,
+                  fontWeight: FontWeight.w600,
+                  color: sel ? Colors.white : AppColors.textDark,
+                ),
+                onSelected: (_) {
+                  setState(() {
+                    selectedStream = st;
+                    selectedSubjects = _defaultSubjectsForClassAndStream(12, st);
+                  });
+                },
+              );
+            }).toList(),
+          ),
+        ],
+
+        const SizedBox(height: 16),
+        TextField(
+          controller: schoolController,
+          style: GoogleFonts.inter(fontSize: 14, color: AppColors.textDark),
+          decoration: const InputDecoration(
+            labelText: 'School Name (Optional)',
+            hintText: 'e.g. Delhi Public School',
+            prefixIcon: Icon(Icons.school_outlined, size: 20),
+          ),
+        ),
+
+        const SizedBox(height: 16),
+        Text(
+          'Your Subjects',
+          style: GoogleFonts.poppins(
+            fontSize: 12.5,
+            fontWeight: FontWeight.w600,
+            color: AppColors.textMuted,
+          ),
+        ),
+        const SizedBox(height: 8),
+        Wrap(
+          spacing: 8,
+          runSpacing: 8,
+          children: availableSubjects.map((sub) {
+            final sel = selectedSubjects.contains(sub);
+            return FilterChip(
+              label: Text(sub),
+              selected: sel,
+              selectedColor: AppColors.lavenderSoft,
+              checkmarkColor: AppColors.deepLavender,
+              labelStyle: GoogleFonts.inter(
+                fontSize: 12,
+                fontWeight: sel ? FontWeight.w600 : FontWeight.w500,
+                color: AppColors.textDark,
+              ),
+              onSelected: (v) {
+                setState(() {
+                  if (v && !selectedSubjects.contains(sub)) {
+                    selectedSubjects.add(sub);
+                  } else if (!v && selectedSubjects.length > 1) {
+                    selectedSubjects.remove(sub);
+                  }
+                });
+              },
+            );
+          }).toList(),
+        ),
+
+        if (profileError != null) ...[
+          const SizedBox(height: 12),
+          Text(
+            profileError!,
+            style: GoogleFonts.inter(fontSize: 12.5, color: AppColors.errorText),
+          ),
+        ],
+
+        const SizedBox(height: 24),
+        isSavingProfile
+            ? Center(child: CircularProgressIndicator(color: AppColors.primaryAction))
+            : LavenderButton(
+                label: 'Save Profile & Continue',
+                height: 52,
+                onTap: () => _saveStudentProfileAndContinue(skipMarksheet: false),
+              ),
+        const SizedBox(height: 10),
+        Center(
+          child: TextButton(
+            onPressed: isSavingProfile
+                ? null
+                : () => _saveStudentProfileAndContinue(skipMarksheet: true),
+            child: Text(
+              'Save Profile & Go to Dashboard →',
+              style: GoogleFonts.poppins(
+                fontSize: 13,
+                fontWeight: FontWeight.w600,
+                color: AppColors.primaryText,
+              ),
+            ),
+          ),
+        ),
+      ],
+    );
   }
 
   // ══════════════════════════════════════════════════════════════
@@ -449,7 +1032,44 @@ class _StudentDetailsScreenState extends State<StudentDetailsScreen> {
           ],
         ),
 
-        const SizedBox(height: 32),
+        const SizedBox(height: 14),
+
+        // ── Enter Marks Manually Button ──
+        SizedBox(
+          width: double.infinity,
+          height: 50,
+          child: ElevatedButton.icon(
+            style: ElevatedButton.styleFrom(
+              backgroundColor: AppColors.primaryAction,
+              foregroundColor: Colors.white,
+              elevation: 0,
+              shape: RoundedRectangleBorder(
+                borderRadius: BorderRadius.circular(16),
+              ),
+            ),
+            onPressed: isUploading
+                ? null
+                : () {
+                    setState(() {
+                      saveError = null;
+                      if (_manualRows.isEmpty) {
+                        _seedDefaultManualRows();
+                      }
+                      currentStep = OnboardingStep.manualEntry;
+                    });
+                  },
+            icon: const Icon(Icons.edit_note_rounded, size: 22),
+            label: Text(
+              'Enter Marks Manually',
+              style: GoogleFonts.poppins(
+                fontSize: 14.5,
+                fontWeight: FontWeight.w600,
+              ),
+            ),
+          ),
+        ),
+
+        const SizedBox(height: 24),
 
         // ── Security Note ──
         Row(
@@ -526,6 +1146,317 @@ class _StudentDetailsScreenState extends State<StudentDetailsScreen> {
           ],
         ),
       ),
+    );
+  }
+
+  // ══════════════════════════════════════════════════════════════
+  // Screen 5B: Enter Subject Marks Manually (Saves to User DB)
+  // ══════════════════════════════════════════════════════════════
+  Widget _buildManualMarksEntryScreen() {
+    double liveObt = 0;
+    double liveMax = 0;
+    int validCount = 0;
+    for (final r in _manualRows) {
+      final o = double.tryParse(r.obtainedCtrl.text.trim());
+      final t = double.tryParse(r.totalCtrl.text.trim().isEmpty ? '100' : r.totalCtrl.text.trim());
+      if (r.subjectCtrl.text.trim().isNotEmpty && o != null && t != null && t > 0 && o >= 0 && o <= t) {
+        liveObt += o;
+        liveMax += t;
+        validCount++;
+      }
+    }
+    final livePct = liveMax > 0 ? (liveObt / liveMax) * 100 : 0.0;
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Center(
+          child: Text(
+            'Enter Marks Manually',
+            textAlign: TextAlign.center,
+            style: GoogleFonts.poppins(
+              fontSize: 22,
+              fontWeight: FontWeight.w700,
+              color: AppColors.textDark,
+            ),
+          ),
+        ),
+        const SizedBox(height: 6),
+        Center(
+          child: Text(
+            'Add your Class $selectedClass subjects & marks to save directly in your profile.',
+            textAlign: TextAlign.center,
+            style: GoogleFonts.inter(
+              fontSize: 13,
+              color: AppColors.textMuted,
+              height: 1.4,
+            ),
+          ),
+        ),
+        const SizedBox(height: 18),
+
+        Text(
+          'Exam / Term',
+          style: GoogleFonts.poppins(
+            fontSize: 12.5,
+            fontWeight: FontWeight.w600,
+            color: AppColors.textMuted,
+          ),
+        ),
+        const SizedBox(height: 8),
+        Wrap(
+          spacing: 8,
+          runSpacing: 8,
+          children: _termLabels.map((term) {
+            final active = selectedTermLabel == term;
+            return ChoiceChip(
+              label: Text(term),
+              selected: active,
+              selectedColor: AppColors.primaryAction,
+              labelStyle: GoogleFonts.poppins(
+                fontSize: 12,
+                fontWeight: FontWeight.w600,
+                color: active ? Colors.white : AppColors.textDark,
+              ),
+              onSelected: (_) => setState(() => selectedTermLabel = term),
+            );
+          }).toList(),
+        ),
+        const SizedBox(height: 16),
+
+        // Live Percentage Preview Banner
+        Container(
+          width: double.infinity,
+          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+          decoration: BoxDecoration(
+            color: AppColors.lavenderTint,
+            borderRadius: BorderRadius.circular(16),
+            border: Border.all(color: AppColors.borderHighlight),
+          ),
+          child: Row(
+            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+            children: [
+              Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    'Live Aggregate ($validCount subjects)',
+                    style: GoogleFonts.inter(
+                      fontSize: 12,
+                      fontWeight: FontWeight.w600,
+                      color: AppColors.textMuted,
+                    ),
+                  ),
+                  Text(
+                    '${liveObt.toStringAsFixed(liveObt == liveObt.roundToDouble() ? 0 : 1)} / ${liveMax.toStringAsFixed(0)} Marks',
+                    style: GoogleFonts.poppins(
+                      fontSize: 14,
+                      fontWeight: FontWeight.w700,
+                      color: AppColors.textDark,
+                    ),
+                  ),
+                ],
+              ),
+              Text(
+                '${livePct.toStringAsFixed(1)}%',
+                style: GoogleFonts.poppins(
+                  fontSize: 22,
+                  fontWeight: FontWeight.w800,
+                  color: AppColors.primaryText,
+                ),
+              ),
+            ],
+          ),
+        ),
+        const SizedBox(height: 16),
+
+        // Editable Subject Rows
+        ...List.generate(_manualRows.length, (i) {
+          final row = _manualRows[i];
+          final o = double.tryParse(row.obtainedCtrl.text.trim());
+          final t = double.tryParse(row.totalCtrl.text.trim().isEmpty ? '100' : row.totalCtrl.text.trim());
+          final pctText = (o != null && t != null && t > 0 && o >= 0 && o <= t)
+              ? '${((o / t) * 100).round()}%'
+              : '--';
+
+          return Container(
+            margin: const EdgeInsets.only(bottom: 10),
+            padding: const EdgeInsets.all(12),
+            decoration: BoxDecoration(
+              color: AppColors.paperCard,
+              borderRadius: BorderRadius.circular(16),
+              border: Border.all(color: AppColors.rule),
+            ),
+            child: Column(
+              children: [
+                Row(
+                  children: [
+                    Expanded(
+                      flex: 5,
+                      child: TextField(
+                        controller: row.subjectCtrl,
+                        onChanged: (_) => setState(() {}),
+                        style: GoogleFonts.poppins(
+                          fontSize: 13.5,
+                          fontWeight: FontWeight.w600,
+                          color: AppColors.textDark,
+                        ),
+                        decoration: InputDecoration(
+                          labelText: 'Subject',
+                          hintText: 'e.g. Physics',
+                          isDense: true,
+                          contentPadding: const EdgeInsets.symmetric(horizontal: 10, vertical: 10),
+                          border: OutlineInputBorder(borderRadius: BorderRadius.circular(10)),
+                        ),
+                      ),
+                    ),
+                    const SizedBox(width: 8),
+                    Expanded(
+                      flex: 3,
+                      child: TextField(
+                        controller: row.obtainedCtrl,
+                        keyboardType: const TextInputType.numberWithOptions(decimal: true),
+                        inputFormatters: [FilteringTextInputFormatter.allow(RegExp(r'^\d*\.?\d{0,2}'))],
+                        onChanged: (_) => setState(() {}),
+                        textAlign: TextAlign.center,
+                        style: GoogleFonts.poppins(
+                          fontSize: 13.5,
+                          fontWeight: FontWeight.w700,
+                          color: AppColors.primaryText,
+                        ),
+                        decoration: InputDecoration(
+                          labelText: 'Marks',
+                          hintText: '85',
+                          isDense: true,
+                          contentPadding: const EdgeInsets.symmetric(horizontal: 8, vertical: 10),
+                          border: OutlineInputBorder(borderRadius: BorderRadius.circular(10)),
+                        ),
+                      ),
+                    ),
+                    const SizedBox(width: 6),
+                    Expanded(
+                      flex: 2,
+                      child: TextField(
+                        controller: row.totalCtrl,
+                        keyboardType: TextInputType.number,
+                        inputFormatters: [FilteringTextInputFormatter.digitsOnly],
+                        onChanged: (_) => setState(() {}),
+                        textAlign: TextAlign.center,
+                        style: GoogleFonts.inter(
+                          fontSize: 13,
+                          fontWeight: FontWeight.w600,
+                          color: AppColors.textMuted,
+                        ),
+                        decoration: InputDecoration(
+                          labelText: 'Out of',
+                          isDense: true,
+                          contentPadding: const EdgeInsets.symmetric(horizontal: 6, vertical: 10),
+                          border: OutlineInputBorder(borderRadius: BorderRadius.circular(10)),
+                        ),
+                      ),
+                    ),
+                    IconButton(
+                      tooltip: 'Remove Subject',
+                      visualDensity: VisualDensity.compact,
+                      icon: Icon(Icons.close_rounded, size: 18, color: AppColors.textMuted),
+                      onPressed: _manualRows.length <= 1
+                          ? null
+                          : () {
+                              setState(() {
+                                final removed = _manualRows.removeAt(i);
+                                removed.dispose();
+                              });
+                            },
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 4),
+                Align(
+                  alignment: Alignment.centerRight,
+                  child: Text(
+                    'Score: $pctText',
+                    style: GoogleFonts.inter(
+                      fontSize: 11.5,
+                      fontWeight: FontWeight.w600,
+                      color: AppColors.primaryText,
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          );
+        }),
+
+        // Add Subject Button + Quick Subject Chips
+        Row(
+          children: [
+            OutlinedButton.icon(
+              style: OutlinedButton.styleFrom(
+                foregroundColor: AppColors.primaryText,
+                side: BorderSide(color: AppColors.borderHighlight),
+                shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+              ),
+              onPressed: () {
+                setState(() {
+                  _manualRows.add(_ManualMarkRow(subject: '', obtained: '', total: '100'));
+                });
+              },
+              icon: const Icon(Icons.add_rounded, size: 18),
+              label: const Text('Add Subject'),
+            ),
+          ],
+        ),
+        const SizedBox(height: 10),
+
+        Wrap(
+          spacing: 6,
+          runSpacing: 6,
+          children: _quickSubjectSuggestions()
+              .where((s) => !_manualRows.any((r) => r.subjectCtrl.text.trim().toLowerCase() == s.toLowerCase()))
+              .take(6)
+              .map(
+                (s) => ActionChip(
+                  label: Text('+ $s', style: GoogleFonts.inter(fontSize: 11.5)),
+                  backgroundColor: AppColors.paperCard,
+                  side: BorderSide(color: AppColors.rule),
+                  onPressed: () {
+                    setState(() {
+                      _manualRows.add(_ManualMarkRow(subject: s, obtained: '', total: '100'));
+                    });
+                  },
+                ),
+              )
+              .toList(),
+        ),
+
+        if (saveError != null) ...[
+          const SizedBox(height: 14),
+          Container(
+            width: double.infinity,
+            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+            decoration: BoxDecoration(
+              color: AppColors.errorBg,
+              borderRadius: BorderRadius.circular(14),
+            ),
+            child: Text(
+              saveError!,
+              style: GoogleFonts.inter(fontSize: 12.5, color: AppColors.errorText),
+            ),
+          ),
+        ],
+
+        const SizedBox(height: 22),
+
+        LavenderButton(
+          label: isSavingMarks ? 'Saving Marks to Profile...' : 'Save Marks & Review →',
+          showArrow: !isSavingMarks,
+          onTap: () {
+            if (!isSavingMarks) {
+              _submitManualMarks();
+            }
+          },
+        ),
+      ],
     );
   }
 
@@ -782,13 +1713,60 @@ class _StudentDetailsScreenState extends State<StudentDetailsScreen> {
             ],
           ),
         ),
-        const SizedBox(height: 28),
+        const SizedBox(height: 18),
 
-        // ── Action Button: Generate Study Plan → ──
+        if (saveError != null) ...[
+          Container(
+            width: double.infinity,
+            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+            margin: const EdgeInsets.only(bottom: 12),
+            decoration: BoxDecoration(
+              color: AppColors.errorBg,
+              borderRadius: BorderRadius.circular(14),
+            ),
+            child: Text(
+              saveError!,
+              style: GoogleFonts.inter(fontSize: 12.5, color: AppColors.errorText),
+            ),
+          ),
+        ],
+
+        // ── Edit / Add Marks Manually Button ──
+        SizedBox(
+          width: double.infinity,
+          height: 46,
+          child: OutlinedButton.icon(
+            style: OutlinedButton.styleFrom(
+              foregroundColor: AppColors.primaryText,
+              side: BorderSide(color: AppColors.borderHighlight),
+              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
+            ),
+            onPressed: isSavingMarks
+                ? null
+                : () {
+                    setState(() {
+                      saveError = null;
+                      _seedDefaultManualRows(fromExtracted: true);
+                      currentStep = OnboardingStep.manualEntry;
+                    });
+                  },
+            icon: const Icon(Icons.edit_outlined, size: 18),
+            label: Text(
+              'Edit / Add Subjects Manually',
+              style: GoogleFonts.poppins(fontSize: 13.5, fontWeight: FontWeight.w600),
+            ),
+          ),
+        ),
+        const SizedBox(height: 12),
+
+        // ── Action Button: Save to DB & Generate Study Plan → ──
         LavenderButton(
-          label: tr(context, 'generate_study_plan'),
+          label: isSavingMarks ? 'Saving to Profile...' : tr(context, 'generate_study_plan'),
+          showArrow: !isSavingMarks,
           onTap: () {
-            setState(() => currentStep = OnboardingStep.planReveal);
+            if (!isSavingMarks) {
+              _saveMarksToDatabase(goToPlanReveal: true);
+            }
           },
         ),
       ],

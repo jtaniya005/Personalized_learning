@@ -1,127 +1,131 @@
 import os
 from functools import lru_cache
+from app.core.config import settings
 
-PROMPTS_DIR = os.path.join(os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))), "prompts_data")
+SKILL_DIR = settings.SKILL_DIR
+LEGACY_PROMPTS_DIR = os.path.join(
+    os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))),
+    "prompts_data",
+)
+
+# Maps every LangGraph node / intent to its dedicated .txt skill prompt file
+NODE_SKILL_FILES = {
+    "base": "base_persona.txt",
+    "intent": "intent_node.txt",
+    "doubt": "doubt_node.txt",
+    "career": "career_node.txt",
+    "study_plan": "study_plan_node.txt",
+    "motivation": "motivation_node.txt",
+    "viva": "viva_node.txt",
+    "conversation": "conversation_node.txt",
+    "voice_live": "voice_live.txt",
+}
+
 
 class PromptManager:
     """
-    Manages modular prompt loading, caching, and intent-based dynamic assembly.
-    Files stored in app/prompts_data/:
-      - base_mentor.txt: Name, creator, core tone & empathy
-      - doubt.txt: Academic & technical doubts solving rules
-      - conversation.txt: Spurly onboarding & student details collection
-      - motivation.txt: 20 motivational quotes & demotivation handling
-      - demo.txt: Showcase & demo presentation rules
+    Loads modular node skill prompts (.txt) from `app/skill/` (with graceful fallback
+    to `app/prompts_data/` if needed) for LangGraph nodes and Gemini Live Voice.
     """
 
     @staticmethod
-    def load_prompt_file(filename: str) -> str:
-        filepath = os.path.join(PROMPTS_DIR, filename)
-        if not os.path.exists(filepath):
-            return ""
-        with open(filepath, "r", encoding="utf-8") as f:
-            return f.read().strip()
+    @lru_cache(maxsize=32)
+    def load_skill_file(filename: str) -> str:
+        for base_dir in (SKILL_DIR, LEGACY_PROMPTS_DIR):
+            filepath = os.path.join(base_dir, filename)
+            if os.path.isfile(filepath):
+                with open(filepath, "r", encoding="utf-8") as f:
+                    return f.read().strip()
+        return ""
 
     @classmethod
-    def get_base_mentor(cls) -> str:
-        return cls.load_prompt_file("base_mentor.txt")
+    def reload_skills(cls) -> None:
+        cls.load_skill_file.cache_clear()
 
     @classmethod
-    def get_doubt_rules(cls) -> str:
-        return cls.load_prompt_file("doubt.txt")
+    def list_available_skills(cls) -> list[str]:
+        if not os.path.isdir(SKILL_DIR):
+            return []
+        return sorted(f for f in os.listdir(SKILL_DIR) if f.endswith(".txt"))
 
     @classmethod
-    def get_conversation_rules(cls) -> str:
-        return cls.load_prompt_file("conversation.txt")
+    def get_base_persona(cls) -> str:
+        return cls.load_skill_file(NODE_SKILL_FILES["base"])
 
     @classmethod
-    def get_motivation_rules(cls) -> str:
-        return cls.load_prompt_file("motivation.txt")
+    def get_intent_classifier_prompt(cls) -> str:
+        return cls.load_skill_file(NODE_SKILL_FILES["intent"])
 
     @classmethod
-    def get_demo_rules(cls) -> str:
-        return cls.load_prompt_file("demo.txt")
+    def get_node_skill(cls, intent: str) -> str:
+        key = (intent or "conversation").strip().lower()
+        filename = NODE_SKILL_FILES.get(key, NODE_SKILL_FILES["conversation"])
+        return cls.load_skill_file(filename)
 
     @classmethod
-    def get_viva_rules(cls) -> str:
-        return cls.load_prompt_file("viva.txt")
-
-    @classmethod
-    def get_viva_system_prompt(cls, subject: str, topic: str, language: str = "hi") -> str:
+    def get_viva_system_prompt(cls, subject: str, topic: str, language: str = "hinglish") -> str:
         parts = [
-            cls.get_base_mentor(),
-            cls.get_viva_rules(),
+            cls.get_base_persona(),
+            cls.get_node_skill("viva"),
             f"CURRENT VIVA SUBJECT: {subject}\nCURRENT VIVA TOPIC / CHAPTER: {topic}",
             cls._get_language_instruction(language),
         ]
         return "\n\n".join(filter(None, parts))
 
     @classmethod
+    def get_voice_live_prompt(cls, language: str = "hi") -> str:
+        parts = [
+            cls.get_base_persona(),
+            cls.load_skill_file(NODE_SKILL_FILES["voice_live"]),
+            cls._get_language_instruction(language),
+        ]
+        return "\n\n".join(filter(None, parts))
+
+    @classmethod
     def get_unified_mentor_prompt(cls, language: str = "hi") -> str:
-        """
-        Assembles a single, all-in-one AI Student Mentor at Spurly.
-        Dynamically handles:
-        - Welcoming & collecting Name, Class, Course
-        - Solving academic & technical doubts
-        - Boosting confidence with 20 motivational quotes
-        - Adapting automatically based on user's intent
-        """
+        """Backward-compatible helper assembling base persona + general mentorship."""
         parts = [
-            cls.get_base_mentor(),
-            cls.get_conversation_rules(),
-            cls.get_doubt_rules(),
-            cls.get_motivation_rules(),
+            cls.get_base_persona(),
+            cls.get_node_skill("conversation"),
+            cls.get_node_skill("doubt"),
+            cls._get_language_instruction(language),
         ]
-        lang_note = cls._get_language_instruction(language)
-        if lang_note:
-            parts.append(lang_note)
         return "\n\n".join(filter(None, parts))
 
     @classmethod
-    def get_mentor_system_prompt(cls, language: str = "hi") -> str:
-        return cls.get_unified_mentor_prompt(language)
-
-    @classmethod
-    def get_details_agent_prompt(cls, language: str = "hi") -> str:
-        """
-        Assembles Details Agent prompt for Spurly onboarding.
-        """
+    def get_prompt_for_node(
+        cls,
+        intent: str,
+        language: str = "hi",
+        channel: str = "chat",
+    ) -> str:
+        """Assembles base persona + specialist node skill + channel/language rules."""
         parts = [
-            cls.get_base_mentor(),
-            cls.get_conversation_rules(),
-            cls.get_motivation_rules(),
+            cls.get_base_persona(),
+            cls.get_node_skill(intent),
         ]
-        lang_note = cls._get_language_instruction(language)
-        if lang_note:
-            parts.append(lang_note)
+        if channel == "voice":
+            parts.append(
+                "CHANNEL MODE: VOICE REPLY. Keep your response crisp, natural, and spoken-friendly (2–4 sentences). "
+                "Do not output raw Markdown bullets, asterisks, or raw LaTeX backslashes."
+            )
+        parts.append(cls._get_language_instruction(language))
         return "\n\n".join(filter(None, parts))
-
-    @classmethod
-    def get_prompt_by_intent(cls, intent: str, language: str = "hi") -> str:
-        """
-        Dynamic prompt assembly based on detected user intent:
-        - 'doubt': academic/coding questions
-        - 'conversation': onboarding / details collection
-        - 'motivation': student feeling low, needs quote/boost
-        - 'demo': presentation / evaluator mode
-        """
-        intent = intent.lower()
-        if intent == "conversation" or intent == "onboarding":
-            return cls.get_details_agent_prompt(language)
-        elif intent == "demo":
-            return "\n\n".join([cls.get_base_mentor(), cls.get_demo_rules(), cls._get_language_instruction(language)])
-        elif intent == "motivation":
-            return "\n\n".join([cls.get_base_mentor(), cls.get_motivation_rules(), cls._get_language_instruction(language)])
-        else: # default doubt solving mentor
-            return cls.get_mentor_system_prompt(language)
 
     @staticmethod
     def _get_language_instruction(language: str) -> str:
-        if language == "hi":
-            return "Please converse and reply in natural, polite Hindi."
-        elif language == "hinglish":
-            return "Please converse and reply in natural, conversational Hinglish (blend of Hindi and English)."
-        else:
-            return "Please converse and reply in natural, clear English."
+        lang = (language or "en").strip().lower()
+        if lang == "hi":
+            return (
+                "LANGUAGE RULE: Reply naturally in warm, polite Hindi (Devanagari or natural Hindi/Hinglish "
+                "keeping scientific/technical terms clear and easy for Indian Class 10/12 students)."
+            )
+        if lang == "hinglish":
+            return (
+                "LANGUAGE RULE: Reply in natural, conversational Hinglish (friendly blend of Hindi and English) "
+                "just like an Indian mentor."
+            )
+        return "LANGUAGE RULE: Reply in clear, natural, warm English (if the student writes in Hindi/Hinglish, mirror their language naturally)."
+
 
 prompt_manager = PromptManager()

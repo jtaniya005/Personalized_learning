@@ -6,6 +6,7 @@ import '../config/api_config.dart';
 import '../services/auth_service.dart';
 import '../services/voice_assistant_service.dart';
 import '../services/web_audio_helper.dart';
+import '../state/app_settings.dart';
 import '../theme/app_theme.dart';
 import 'voice_orb.dart';
 
@@ -70,18 +71,28 @@ class _VoiceAssistantModalState extends State<VoiceAssistantModal> {
     });
   }
 
-  void _startLiveSession() {
+  Future<void> _startLiveSession() async {
     final user = AuthService.currentUser;
-    final name = user?['name'] ?? 'Amit';
+    final token = await AuthService.getAccessToken();
+    final name = (user?['name'] ?? 'Student').toString();
+    final userId = user?['id']?.toString();
+    final studentClass = (user?['student_class'] as num?)?.toInt() ?? 10;
+    final stream = user?['stream']?.toString();
+    final lang = languageNotifier.value == 'hi' ? 'hi' : 'hinglish';
+    if (!mounted) return;
     setState(() {
       _state = AssistantState.thinking;
       _assistantReply = '';
     });
 
     startLiveVoiceSession(
-      language: 'hi',
+      language: lang,
       voice: 'Puck',
       name: name,
+      userId: userId,
+      token: token,
+      studentClass: studentClass,
+      stream: stream,
       baseUrl: ApiConfig.baseUrl,
       onStateChange: (stateStr) {
         if (!mounted) return;
@@ -97,11 +108,25 @@ class _VoiceAssistantModalState extends State<VoiceAssistantModal> {
           }
         });
       },
+      onUserTranscript: (chunk) {
+        if (!mounted) return;
+        setState(() {
+          _userSpeech += chunk;
+        });
+      },
       onTranscript: (chunk) {
         if (!mounted) return;
         setState(() {
           _assistantReply += chunk;
         });
+      },
+      onTurnComplete: () {
+        if (!mounted) return;
+        final u = _userSpeech.trim();
+        final a = _assistantReply.trim();
+        if (u.isNotEmpty && a.isNotEmpty) {
+          widget.onInteractionComplete?.call(u, a);
+        }
       },
       onAudioLevel: (lvl) {
         if (!mounted) return;

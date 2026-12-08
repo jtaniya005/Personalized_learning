@@ -8,6 +8,7 @@ import 'package:firebase_auth/firebase_auth.dart';
 import '../config/api_config.dart';
 import '../models/mock_data.dart';
 import '../models/flashcard_model.dart';
+import 'auth_service.dart';
 
 /// Unified API client for Study Plan, Subjects/Chapters, Progress & Pomodoro,
 /// AI Quizzes, Career Pathways, Swipe Flashcards, 1-Tap Cheat Sheets,
@@ -43,6 +44,47 @@ class LearningApiService {
       }
     } catch (_) {}
     return null;
+  }
+
+  /// Loads the logged-in student's real enrolled subjects & chapter suggestions
+  /// from backend `/api/v1/subjects`, falling back cleanly to `AuthService.currentUser`.
+  static Future<({List<String> subjects, Map<String, List<String>> chaptersBySubject})>
+      loadStudentSubjectsAndChapters() async {
+    final user = AuthService.currentUser;
+    final cls = (user?['student_class'] as num?)?.toInt() ?? 10;
+    final profileSubs = ((user?['subjects'] as List?) ?? [])
+        .map((e) => e.toString().trim())
+        .where((e) => e.isNotEmpty)
+        .toList();
+
+    List<String> subjects = profileSubs.isNotEmpty
+        ? profileSubs
+        : (cls == 10
+            ? ['Mathematics', 'Science', 'Social Science', 'English', 'Hindi']
+            : ['Mathematics', 'Physics', 'Chemistry', 'English']);
+    final chaptersBySubject = <String, List<String>>{};
+
+    final apiData = await getSubjectsAndPlan();
+    if (apiData != null) {
+      final apiSubs = (apiData['subjects'] as List?) ?? [];
+      final names = <String>[];
+      for (final s in apiSubs.whereType<Map<String, dynamic>>()) {
+        final name = (s['name'] ?? '').toString().trim();
+        if (name.isEmpty) continue;
+        names.add(name);
+        final chaps = ((s['chapters'] as List?) ?? [])
+            .whereType<Map<String, dynamic>>()
+            .map((c) => (c['title'] ?? '').toString().trim())
+            .where((t) => t.isNotEmpty)
+            .toList();
+        if (chaps.isNotEmpty) {
+          chaptersBySubject[name] = chaps;
+        }
+      }
+      if (names.isNotEmpty) subjects = names;
+    }
+
+    return (subjects: subjects, chaptersBySubject: chaptersBySubject);
   }
 
   static Future<bool> updateChapterProgress({
@@ -338,6 +380,22 @@ class LearningApiService {
       }
     } catch (_) {}
     return null;
+  }
+
+  static Future<List<FlashcardDeck>> getSavedFlashcardDecks() async {
+    try {
+      final res = await http
+          .get(Uri.parse('$_v1/flashcards/decks'), headers: await _headers())
+          .timeout(const Duration(seconds: 10));
+      if (res.statusCode == 200) {
+        final data = jsonDecode(res.body) as Map<String, dynamic>;
+        return ((data['decks'] as List?) ?? [])
+            .whereType<Map<String, dynamic>>()
+            .map(FlashcardDeck.fromJson)
+            .toList();
+      }
+    } catch (_) {}
+    return [];
   }
 
   static Future<bool> saveFlashcardProgress({

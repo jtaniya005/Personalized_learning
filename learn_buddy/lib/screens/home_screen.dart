@@ -11,6 +11,7 @@ import '../widgets/animated_scale_press.dart';
 import '../widgets/fade_slide_in.dart';
 import '../widgets/lavender_widgets.dart';
 import '../widgets/page_transitions.dart';
+import '../services/auth_service.dart';
 import '../services/web_audio_helper.dart';
 import '../services/learning_api_service.dart';
 import 'study_material_screen.dart';
@@ -52,6 +53,18 @@ class _HomeScreenState extends State<HomeScreen> {
   void initState() {
     super.initState();
     _prewarmBackend();
+    _refreshUserProfile();
+  }
+
+  Future<void> _refreshUserProfile() async {
+    final profile = await AuthService.getProfile();
+    if (!mounted || profile == null) return;
+    setState(() {
+      studentClass = (profile['student_class'] as num?)?.toInt() ?? studentClass;
+      final name = (profile['name'] ?? '').toString().trim();
+      if (name.isNotEmpty) studentName = name;
+      avatarIndex = (profile['avatar_index'] as num?)?.toInt() ?? avatarIndex;
+    });
   }
 
   void _prewarmBackend() {
@@ -90,12 +103,188 @@ class _HomeScreenState extends State<HomeScreen> {
     }
   }
 
-  void _openAiChat() {
+  void _openAiChat({bool startInVoice = false}) {
     Navigator.of(context).push(
       FadeSlidePageRoute(
         page: AiChatScreen(
           studentClass: studentClass,
           studentName: studentName,
+          startInVoiceMode: startInVoice,
+        ),
+      ),
+    );
+  }
+
+  void _showAskBuddyModePicker() {
+    showModalBottomSheet(
+      context: context,
+      backgroundColor: Colors.transparent,
+      builder: (ctx) => Container(
+        decoration: BoxDecoration(
+          color: AppColors.paperCard,
+          borderRadius: const BorderRadius.vertical(top: Radius.circular(28)),
+          border: Border(top: BorderSide(color: AppColors.rule)),
+        ),
+        padding: const EdgeInsets.fromLTRB(22, 12, 22, 26),
+        child: SafeArea(
+          top: false,
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Center(
+                child: Container(
+                  width: 42,
+                  height: 4.5,
+                  decoration: BoxDecoration(
+                    color: AppColors.dotInactive,
+                    borderRadius: BorderRadius.circular(3),
+                  ),
+                ),
+              ),
+              const SizedBox(height: 18),
+              Text(
+                tr(context, 'ask_buddy'),
+                style: GoogleFonts.poppins(
+                  fontSize: 19,
+                  fontWeight: FontWeight.w700,
+                  color: AppColors.textDark,
+                ),
+              ),
+              const SizedBox(height: 4),
+              Text(
+                'Choose how you want to connect with your AI Mentor',
+                style: GoogleFonts.inter(
+                  fontSize: 12.5,
+                  color: AppColors.textMuted,
+                ),
+              ),
+              const SizedBox(height: 18),
+              Row(
+                children: [
+                  Expanded(
+                    child: AnimatedScalePress(
+                      child: GestureDetector(
+                        onTap: () {
+                          Navigator.of(ctx).pop();
+                          _openAiChat(startInVoice: true);
+                        },
+                        child: Container(
+                          padding: const EdgeInsets.all(16),
+                          decoration: BoxDecoration(
+                            gradient: AppColors.primaryGradient,
+                            borderRadius: BorderRadius.circular(20),
+                            boxShadow: [
+                              BoxShadow(
+                                color: AppColors.primaryAction.withOpacity(0.28),
+                                blurRadius: 16,
+                                offset: const Offset(0, 6),
+                              ),
+                            ],
+                          ),
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Container(
+                                width: 44,
+                                height: 44,
+                                decoration: BoxDecoration(
+                                  color: Colors.white.withOpacity(0.2),
+                                  borderRadius: BorderRadius.circular(14),
+                                ),
+                                child: const Icon(
+                                  Icons.mic_rounded,
+                                  color: Colors.white,
+                                  size: 24,
+                                ),
+                              ),
+                              const SizedBox(height: 14),
+                              Text(
+                                tr(context, 'voice'),
+                                style: GoogleFonts.poppins(
+                                  fontSize: 15.5,
+                                  fontWeight: FontWeight.w700,
+                                  color: Colors.white,
+                                ),
+                              ),
+                              const SizedBox(height: 3),
+                              Text(
+                                'Talk live for doubts, careers & colleges',
+                                style: GoogleFonts.inter(
+                                  fontSize: 11.5,
+                                  color: Colors.white.withOpacity(0.86),
+                                  height: 1.3,
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                      ),
+                    ),
+                  ),
+                  const SizedBox(width: 12),
+                  Expanded(
+                    child: AnimatedScalePress(
+                      child: GestureDetector(
+                        onTap: () {
+                          Navigator.of(ctx).pop();
+                          _openAiChat(startInVoice: false);
+                        },
+                        child: Container(
+                          padding: const EdgeInsets.all(16),
+                          decoration: BoxDecoration(
+                            color: AppColors.paper,
+                            borderRadius: BorderRadius.circular(20),
+                            border: Border.all(
+                              color: AppColors.borderHighlight,
+                              width: 1.4,
+                            ),
+                            boxShadow: AppColors.cardShadow,
+                          ),
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Container(
+                                width: 44,
+                                height: 44,
+                                decoration: BoxDecoration(
+                                  color: AppColors.lavenderTint,
+                                  borderRadius: BorderRadius.circular(14),
+                                ),
+                                child: Icon(
+                                  Icons.chat_bubble_rounded,
+                                  color: AppColors.primaryText,
+                                  size: 22,
+                                ),
+                              ),
+                              const SizedBox(height: 14),
+                              Text(
+                                'Chat',
+                                style: GoogleFonts.poppins(
+                                  fontSize: 15.5,
+                                  fontWeight: FontWeight.w700,
+                                  color: AppColors.textDark,
+                                ),
+                              ),
+                              const SizedBox(height: 3),
+                              Text(
+                                'Type doubts, formulas & snap photos',
+                                style: GoogleFonts.inter(
+                                  fontSize: 11.5,
+                                  color: AppColors.textMuted,
+                                  height: 1.3,
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            ],
+          ),
         ),
       ),
     );
@@ -115,7 +304,7 @@ class _HomeScreenState extends State<HomeScreen> {
         avatarIndex: avatarIndex,
         onSelectTab: (idx) => setState(() => navIndex = idx),
         onOpenSettings: _openSettings,
-        onOpenAiChat: _openAiChat,
+        onOpenAiChat: _showAskBuddyModePicker,
       ),
       const ProgressScreen(),
       StudyMaterialScreen(
@@ -187,7 +376,7 @@ class _HomeScreenState extends State<HomeScreen> {
                   child: Material(
                     color: Colors.transparent,
                     child: InkWell(
-                      onTap: _openAiChat,
+                      onTap: _showAskBuddyModePicker,
                       borderRadius: BorderRadius.circular(16),
                       child: Padding(
                         padding: const EdgeInsets.symmetric(horizontal: 16),
@@ -195,7 +384,7 @@ class _HomeScreenState extends State<HomeScreen> {
                           mainAxisSize: MainAxisSize.min,
                           children: [
                             const Icon(
-                              Icons.chat_bubble_rounded,
+                              Icons.auto_awesome_rounded,
                               color: Colors.white,
                               size: 18,
                             ),
@@ -341,18 +530,154 @@ class _HomeDashboardBody extends StatefulWidget {
 class _HomeDashboardBodyState extends State<_HomeDashboardBody> {
   bool _hasUnreadNotifications = true;
   ProgressSummary _summary = const ProgressSummary();
+  List<Map<String, dynamic>> _liveSubjects = [];
+  Map<String, dynamic>? _nextChapter;
+  List<Map<String, dynamic>> _focusGoals = [];
 
   @override
   void initState() {
     super.initState();
+    _initDefaultSubjects();
     _loadLiveStats();
   }
 
-  Future<void> _loadLiveStats() async {
-    final s = await LearningApiService.getProgressSummary();
-    if (s != null && mounted) {
-      setState(() => _summary = s);
+  void _initDefaultSubjects() {
+    final user = AuthService.currentUser;
+    final profileSubs = ((user?['subjects'] as List?) ?? [])
+        .map((e) => e.toString().trim())
+        .where((e) => e.isNotEmpty)
+        .toList();
+    final names = profileSubs.isNotEmpty
+        ? profileSubs
+        : (widget.studentClass == 10
+            ? ['Mathematics', 'Science', 'Social Science', 'English', 'Hindi']
+            : ['Mathematics', 'Physics', 'Chemistry', 'English']);
+
+    _liveSubjects = names.map((n) {
+      final style = _styleForSubject(n);
+      return {
+        'name': n,
+        'chapters': '4 chapters',
+        'accuracy': 0.0,
+        'icon': style['icon'],
+        'color': style['color'],
+        'bg': style['bg'],
+      };
+    }).toList();
+    _focusGoals = names.take(3).map((n) => {'label': n, 'done': false}).toList();
+  }
+
+  Map<String, dynamic> _styleForSubject(String name) {
+    final lower = name.toLowerCase();
+    if (lower.contains('math')) {
+      return {
+        'icon': Icons.calculate_rounded,
+        'color': AppColors.subjectMath,
+        'bg': AppColors.subjectMathBg,
+      };
     }
+    if (lower.contains('phys') || lower.contains('sci')) {
+      return {
+        'icon': Icons.science_rounded,
+        'color': AppColors.subjectPhysics,
+        'bg': AppColors.subjectPhysicsBg,
+      };
+    }
+    if (lower.contains('chem') || lower.contains('bio')) {
+      return {
+        'icon': Icons.biotech_rounded,
+        'color': AppColors.subjectChemistry,
+        'bg': AppColors.subjectChemistryBg,
+      };
+    }
+    if (lower.contains('social') || lower.contains('hist') || lower.contains('econ')) {
+      return {
+        'icon': Icons.public_rounded,
+        'color': AppColors.marigoldDeep,
+        'bg': AppColors.lavenderTint,
+      };
+    }
+    return {
+      'icon': Icons.menu_book_rounded,
+      'color': AppColors.subjectEnglish,
+      'bg': AppColors.subjectEnglishBg,
+    };
+  }
+
+  Future<void> _loadLiveStats() async {
+    final results = await Future.wait([
+      LearningApiService.getProgressSummary(),
+      LearningApiService.getSubjectsAndPlan(),
+      LearningApiService.getSubjectProgress(),
+    ]);
+
+    if (!mounted) return;
+    final summary = results[0] as ProgressSummary?;
+    final planData = results[1] as Map<String, dynamic>?;
+    final subjProgData = results[2] as Map<String, dynamic>?;
+
+    final masteryBySubj = <String, double>{};
+    if (subjProgData != null) {
+      for (final item in ((subjProgData['subjects'] as List?) ?? []).whereType<Map<String, dynamic>>()) {
+        final sName = (item['subject'] ?? '').toString().toLowerCase();
+        final m = (item['mastery_percent'] as num?)?.toDouble() ?? 0.0;
+        if (sName.isNotEmpty) masteryBySubj[sName] = (m / 100.0).clamp(0.0, 1.0);
+      }
+    }
+
+    final parsedSubjects = <Map<String, dynamic>>[];
+    Map<String, dynamic>? pickedChapter;
+    final goals = <Map<String, dynamic>>[];
+
+    if (planData != null) {
+      final apiSubs = ((planData['subjects'] as List?) ?? []).whereType<Map<String, dynamic>>().toList();
+      for (final s in apiSubs) {
+        final name = (s['name'] ?? '').toString().trim();
+        if (name.isEmpty) continue;
+        final chapters = ((s['chapters'] as List?) ?? []).whereType<Map<String, dynamic>>().toList();
+        final avgProg = ((s['progress_percent'] as num?)?.toDouble() ?? 0.0) / 100.0;
+        final mastery = masteryBySubj[name.toLowerCase()] ?? avgProg;
+        final style = _styleForSubject(name);
+
+        parsedSubjects.add({
+          'name': name,
+          'chapters': '${chapters.length} ${chapters.length == 1 ? 'chapter' : 'chapters'}',
+          'accuracy': mastery.clamp(0.0, 1.0),
+          'is_weak': s['is_weak'] == true,
+          'icon': style['icon'],
+          'color': style['color'],
+          'bg': style['bg'],
+        });
+
+        if (goals.length < 3) {
+          goals.add({
+            'label': name,
+            'done': mastery >= 0.75 || avgProg >= 0.75,
+          });
+        }
+
+        for (final ch in chapters) {
+          final chProg = (ch['progress'] as num?)?.toDouble() ?? 0.0;
+          if (pickedChapter == null ||
+              (ch['is_weak'] == true && pickedChapter['is_weak'] != true && chProg < 1.0)) {
+            pickedChapter = {
+              'title': (ch['title'] ?? '$name Fundamentals').toString(),
+              'subject': name,
+              'hours': (ch['hours'] ?? '1.5h').toString(),
+              'progress': chProg.clamp(0.0, 1.0),
+              'is_weak': ch['is_weak'] == true,
+            };
+          }
+        }
+      }
+    }
+
+    setState(() {
+      if (summary != null) _summary = summary;
+      if (parsedSubjects.isNotEmpty) _liveSubjects = parsedSubjects;
+      if (pickedChapter != null) _nextChapter = pickedChapter;
+      if (goals.isNotEmpty) _focusGoals = goals;
+    });
   }
 
   int _daysUntilBoardExam() {
@@ -364,40 +689,7 @@ class _HomeDashboardBodyState extends State<_HomeDashboardBody> {
     return diff < 0 ? 0 : diff;
   }
 
-  List<Map<String, dynamic>> _subjects() => [
-        {
-          'name': 'Maths',
-          'chapters': '12 chapters',
-          'accuracy': 0.95,
-          'icon': Icons.calculate_rounded,
-          'color': AppColors.subjectMath,
-          'bg': AppColors.subjectMathBg,
-        },
-        {
-          'name': 'Physics',
-          'chapters': '10 chapters',
-          'accuracy': 0.72,
-          'icon': Icons.science_rounded,
-          'color': AppColors.subjectPhysics,
-          'bg': AppColors.subjectPhysicsBg,
-        },
-        {
-          'name': 'Chemistry',
-          'chapters': '9 chapters',
-          'accuracy': 0.68,
-          'icon': Icons.biotech_rounded,
-          'color': AppColors.subjectChemistry,
-          'bg': AppColors.subjectChemistryBg,
-        },
-        {
-          'name': 'English',
-          'chapters': '8 chapters',
-          'accuracy': 0.78,
-          'icon': Icons.menu_book_rounded,
-          'color': AppColors.subjectEnglish,
-          'bg': AppColors.subjectEnglishBg,
-        },
-      ];
+  List<Map<String, dynamic>> _subjects() => _liveSubjects;
 
   void _showNotificationsSheet() {
     setState(() => _hasUnreadNotifications = false);
@@ -467,18 +759,22 @@ class _HomeDashboardBodyState extends State<_HomeDashboardBody> {
                   icon: Icons.local_fire_department_rounded,
                   iconColor: AppColors.primaryText,
                   bg: AppColors.lavenderTint,
-                  title: '12-Day Streak Active',
-                  subtitle: 'Finish 1 more task today to keep your streak going.',
-                  time: '2h ago',
+                  title: _summary.streakDays > 0
+                      ? '${_summary.streakDays}-Day Study Streak Active'
+                      : 'Start Your Study Streak Today!',
+                  subtitle: _summary.todayMinutes >= _summary.dailyGoalMinutes
+                      ? 'Daily goal of ${_summary.dailyGoalMinutes}m completed! Keep crushing it.'
+                      : 'Complete ${_summary.dailyGoalMinutes - _summary.todayMinutes} more focus mins today to reach your goal.',
+                  time: 'Live',
                 ),
                 const SizedBox(height: 10),
                 _buildNotificationItem(
                   icon: Icons.menu_book_rounded,
                   iconColor: AppColors.primaryText,
                   bg: AppColors.lavenderTint,
-                  title: 'Chemistry Revision Ready',
-                  subtitle: 'Quick flashcards are ready for Electrochemistry.',
-                  time: '5h ago',
+                  title: '${_nextChapter?['subject'] ?? (_liveSubjects.isNotEmpty ? _liveSubjects.first['name'] : 'Subject')} Revision Ready',
+                  subtitle: 'Quick flashcards & cheat sheet ready for ${_nextChapter?['title'] ?? 'your next chapter'}.',
+                  time: 'Today',
                 ),
               ],
             ),
@@ -581,9 +877,11 @@ class _HomeDashboardBodyState extends State<_HomeDashboardBody> {
 
     return Container(
       color: AppColors.paper,
-      child: ListView(
-        padding: const EdgeInsets.fromLTRB(20, 14, 20, 92),
-        children: [
+      child: RefreshIndicator(
+        onRefresh: _loadLiveStats,
+        child: ListView(
+          padding: const EdgeInsets.fromLTRB(20, 14, 20, 92),
+          children: [
           // ── 1. Compact Editorial Header ──
           FadeSlideIn(
             index: 0,
@@ -856,19 +1154,28 @@ class _HomeDashboardBodyState extends State<_HomeDashboardBody> {
                       icon: Icons.record_voice_over_rounded,
                       label: 'Oral Viva',
                       color: AppColors.marigoldDeep,
-                      onTap: () => Navigator.of(context).push(FadeSlidePageRoute(page: const VivaScreen())),
+                      onTap: () async {
+                        await Navigator.of(context).push(FadeSlidePageRoute(page: const VivaScreen()));
+                        _loadLiveStats();
+                      },
                     ),
                     _toolTile(
                       icon: Icons.style_rounded,
                       label: 'Flashcards',
                       color: AppColors.lavender,
-                      onTap: () => Navigator.of(context).push(FadeSlidePageRoute(page: const FlashcardsScreen())),
+                      onTap: () async {
+                        await Navigator.of(context).push(FadeSlidePageRoute(page: const FlashcardsScreen()));
+                        _loadLiveStats();
+                      },
                     ),
                     _toolTile(
                       icon: Icons.picture_as_pdf_rounded,
                       label: 'Cheat Sheet',
                       color: Colors.teal,
-                      onTap: () => Navigator.of(context).push(FadeSlidePageRoute(page: const CheatSheetScreen())),
+                      onTap: () async {
+                        await Navigator.of(context).push(FadeSlidePageRoute(page: const CheatSheetScreen()));
+                        _loadLiveStats();
+                      },
                     ),
                     _toolTile(
                       icon: Icons.quiz_rounded,
@@ -959,9 +1266,9 @@ class _HomeDashboardBodyState extends State<_HomeDashboardBody> {
                                 ),
                                 const SizedBox(height: 4),
                                 Text(
-                                  tr(context, 'goals_done'),
+                                  '${_summary.todayMinutes} of ${_summary.dailyGoalMinutes} min today',
                                   style: GoogleFonts.poppins(
-                                    fontSize: 20,
+                                    fontSize: 19,
                                     fontWeight: FontWeight.w700,
                                     color: Colors.white,
                                     letterSpacing: -0.3,
@@ -969,7 +1276,7 @@ class _HomeDashboardBodyState extends State<_HomeDashboardBody> {
                                 ),
                                 const SizedBox(height: 6),
                                 Text(
-                                  tr(context, 'xp_level'),
+                                  '${_summary.xpPoints} XP · Level ${(_summary.xpPoints ~/ 250) + 1} · ${_summary.quizzesTaken} Quizzes',
                                   style: GoogleFonts.inter(
                                     fontSize: 12,
                                     fontWeight: FontWeight.w500,
@@ -980,13 +1287,13 @@ class _HomeDashboardBodyState extends State<_HomeDashboardBody> {
                             ),
                           ),
                           AnimatedProgressRing(
-                            progress: 0.75,
+                            progress: (_summary.dailyGoalPercent / 100.0).clamp(0.0, 1.0),
                             size: 74,
                             strokeWidth: 7,
                             progressColor: AppColors.lavenderSoft,
                             trackColor: Colors.white.withOpacity(0.18),
                             child: Text(
-                              '75%',
+                              '${_summary.dailyGoalPercent}%',
                               style: GoogleFonts.poppins(
                                 fontSize: 16.5,
                                 fontWeight: FontWeight.w700,
@@ -1004,11 +1311,13 @@ class _HomeDashboardBodyState extends State<_HomeDashboardBody> {
                       const SizedBox(height: 13),
                       Row(
                         children: [
-                          _buildGoalChip('Vectors', true),
-                          const SizedBox(width: 8),
-                          _buildGoalChip('Gauss Law', true),
-                          const SizedBox(width: 8),
-                          _buildGoalChip('Chemistry', false),
+                          for (int i = 0; i < _focusGoals.take(3).length; i++) ...[
+                            if (i > 0) const SizedBox(width: 8),
+                            _buildGoalChip(
+                              (_focusGoals[i]['label'] ?? '').toString(),
+                              _focusGoals[i]['done'] == true,
+                            ),
+                          ],
                         ],
                       ),
                     ],
@@ -1213,7 +1522,13 @@ class _HomeDashboardBodyState extends State<_HomeDashboardBody> {
                                   crossAxisAlignment: CrossAxisAlignment.start,
                                   children: [
                                     Text(
-                                      'Vector & 3D Geometry',
+                                      (_nextChapter?['title'] ??
+                                              (widget.studentClass == 10
+                                                  ? 'Chemical Reactions & Equations'
+                                                  : 'Electric Charges & Fields'))
+                                          .toString(),
+                                      maxLines: 1,
+                                      overflow: TextOverflow.ellipsis,
                                       style: GoogleFonts.poppins(
                                         fontSize: 15,
                                         fontWeight: FontWeight.w700,
@@ -1222,7 +1537,7 @@ class _HomeDashboardBodyState extends State<_HomeDashboardBody> {
                                     ),
                                     const SizedBox(height: 2),
                                     Text(
-                                      'Maths · Chapter 10 · 64%',
+                                      '${_nextChapter?['subject'] ?? (_liveSubjects.isNotEmpty ? _liveSubjects.first['name'] : 'Science')} · ${_nextChapter?['hours'] ?? '1.5h'} · ${(((_nextChapter?['progress'] as num?)?.toDouble() ?? 0.0) * 100).round()}%',
                                       style: GoogleFonts.inter(
                                         fontSize: 12,
                                         color: AppColors.textMuted,
@@ -1259,7 +1574,7 @@ class _HomeDashboardBodyState extends State<_HomeDashboardBody> {
                           ClipRRect(
                             borderRadius: BorderRadius.circular(5),
                             child: LinearProgressIndicator(
-                              value: 0.64,
+                              value: ((_nextChapter?['progress'] as num?)?.toDouble() ?? 0.0).clamp(0.0, 1.0),
                               minHeight: 6,
                               backgroundColor: AppColors.lavenderTint,
                               valueColor: AlwaysStoppedAnimation(
@@ -1304,18 +1619,21 @@ class _HomeDashboardBodyState extends State<_HomeDashboardBody> {
                           iconBg: AppColors.subjectPhysicsBg,
                           title: tr(context, 'marksheet_scan'),
                           subtitle: tr(context, 'score_breakdown'),
-                          onTap: () {
-                            Navigator.of(context).push(
+                          onTap: () async {
+                            await Navigator.of(context).push(
                               FadeSlidePageRoute(
                                 page: StudentDetailsScreen(
-                                  initialUser: {
-                                    'name': widget.studentName,
-                                    'student_class': widget.studentClass,
-                                    'avatar_index': widget.avatarIndex,
-                                  },
+                                  startAtMarksheet: true,
+                                  initialUser: AuthService.currentUser ??
+                                      {
+                                        'name': widget.studentName,
+                                        'student_class': widget.studentClass,
+                                        'avatar_index': widget.avatarIndex,
+                                      },
                                 ),
                               ),
                             );
+                            _loadLiveStats();
                           },
                         ),
                       ),
@@ -1327,8 +1645,9 @@ class _HomeDashboardBodyState extends State<_HomeDashboardBody> {
                           iconBg: AppColors.subjectMathBg,
                           title: tr(context, 'brain_break'),
                           subtitle: tr(context, 'focus_games'),
-                          onTap: () {
-                            Navigator.of(context).push(BrainBreakMenu.route());
+                          onTap: () async {
+                            await Navigator.of(context).push(BrainBreakMenu.route());
+                            _loadLiveStats();
                           },
                         ),
                       ),
@@ -1339,6 +1658,7 @@ class _HomeDashboardBodyState extends State<_HomeDashboardBody> {
             ),
           ),
         ],
+      ),
       ),
     );
   }

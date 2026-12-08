@@ -1,8 +1,11 @@
+import glob
+import json
 import os
 from dotenv import load_dotenv
 
 # Always resolve paths relative to learn_buddy_backend/ regardless of CWD
 BACKEND_DIR = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", ".."))
+WORKSPACE_ROOT = os.path.abspath(os.path.join(BACKEND_DIR, ".."))
 
 # Load environment variables strictly from learn_buddy_backend/.env
 load_dotenv(os.path.join(BACKEND_DIR, ".env"))
@@ -15,12 +18,64 @@ def _resolve_backend_path(raw_path: str, default_rel: str) -> str:
     return os.path.abspath(os.path.join(BACKEND_DIR, val))
 
 
+def _discover_gcp_service_account() -> tuple[str, str]:
+    """
+    Auto-discovers the Google Cloud / Vertex AI service account JSON file.
+    Checks:
+      1. GCP_SERVICE_ACCOUNT_PATH env var (relative to backend dir or workspace root)
+      2. Default project-*.json in backend dir or workspace root
+      3. Any service_account JSON (excluding Firebase Admin JSON) in backend dir or root
+    Returns (resolved_path, project_id_from_json_or_env).
+    """
+    env_sa = os.getenv("GCP_SERVICE_ACCOUNT_PATH", "").strip()
+    candidates: list[str] = []
+
+    if env_sa:
+        if os.path.isabs(env_sa):
+            candidates.append(env_sa)
+        else:
+            candidates.append(os.path.abspath(os.path.join(BACKEND_DIR, env_sa)))
+            candidates.append(os.path.abspath(os.path.join(WORKSPACE_ROOT, env_sa)))
+
+    default_name = "project-534aac59-9682-41a2-b0d-0ccc0840f05c.json"
+    candidates.append(os.path.join(BACKEND_DIR, default_name))
+    candidates.append(os.path.join(WORKSPACE_ROOT, default_name))
+
+    # Scan for any GCP Vertex AI service account JSON in backend dir or workspace root
+    for folder in (BACKEND_DIR, WORKSPACE_ROOT):
+        for path in sorted(glob.glob(os.path.join(folder, "*.json"))):
+            fname = os.path.basename(path).lower()
+            if "firebase" in fname or "package" in fname or "tsconfig" in fname:
+                continue
+            if path not in candidates:
+                candidates.append(path)
+
+    for path in candidates:
+        if os.path.isfile(path):
+            try:
+                with open(path, "r", encoding="utf-8") as f:
+                    data = json.load(f)
+                if data.get("type") == "service_account" and data.get("project_id"):
+                    proj = os.getenv("GCP_PROJECT_ID", "").strip() or str(data["project_id"])
+                    return path, proj
+            except Exception:
+                continue
+
+    fallback_path = os.path.join(BACKEND_DIR, default_name)
+    return fallback_path, os.getenv("GCP_PROJECT_ID", "freekey-2026")
+
+
+_SA_PATH, _SA_PROJECT_ID = _discover_gcp_service_account()
+
+
 class Settings:
     BACKEND_DIR: str = BACKEND_DIR
+    WORKSPACE_ROOT: str = WORKSPACE_ROOT
+    SKILL_DIR: str = os.path.join(BACKEND_DIR, "app", "skill")
     PROJECT_NAME: str = "Learn Buddy API"
     API_V1_STR: str = "/api/v1"
 
-    # Database (Defaults to local SQLite inside learn_buddy_backend/, or Supabase Postgres via .env)
+    # Database (Supabase Postgres via .env, auto-fallback to local SQLite in database.py)
     DATABASE_URL: str = os.getenv(
         "DATABASE_URL",
         f"sqlite:///{os.path.join(BACKEND_DIR, 'sql_app.db').replace(os.sep, '/')}",
@@ -39,20 +94,19 @@ class Settings:
 
     # Supabase credentials (for storage — avatars, future content uploads)
     SUPABASE_URL: str = os.getenv("SUPABASE_URL", "")
-    SUPABASE_KEY: str = os.getenv("SUPABASE_KEY", "")  # Use service_role key for admin actions
+    SUPABASE_KEY: str = os.getenv("SUPABASE_KEY", "")
     SUPABASE_BUCKET: str = os.getenv("SUPABASE_BUCKET", "avatars")
 
-    # Firebase (Google sign-in ID token verification)
+    # Firebase (Google sign-in / Phone OTP / Email ID token verification)
+    FIREBASE_PROJECT_ID: str = os.getenv("FIREBASE_PROJECT_ID", "learnbuddy-63a40")
     FIREBASE_CREDENTIALS_PATH: str = _resolve_backend_path(
         os.getenv("FIREBASE_CREDENTIALS_PATH", ""), "./firebase-service-account.json"
     )
 
-    # Google Vertex AI / Gemini Configuration (moved out of hardcoded service values)
+    # Google Vertex AI / Gemini Configuration (auto-discovered from SA JSON)
     GEMINI_API_KEY: str = os.getenv("GEMINI_API_KEY", "")
-    GCP_SERVICE_ACCOUNT_PATH: str = _resolve_backend_path(
-        os.getenv("GCP_SERVICE_ACCOUNT_PATH", ""), "./project-534aac59-9682-41a2-b0d-0ccc0840f05c.json"
-    )
-    GCP_PROJECT_ID: str = os.getenv("GCP_PROJECT_ID", "freekey-2026")
+    GCP_SERVICE_ACCOUNT_PATH: str = _SA_PATH
+    GCP_PROJECT_ID: str = _SA_PROJECT_ID
     GCP_LOCATION: str = os.getenv("GCP_LOCATION", "us-central1")
     GEMINI_MODEL: str = os.getenv("GEMINI_MODEL", "gemini-2.5-flash")
     GEMINI_LIVE_MODEL: str = os.getenv(

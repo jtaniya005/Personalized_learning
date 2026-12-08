@@ -270,6 +270,7 @@ class _CareerRoadmapScreenState extends State<CareerRoadmapScreen> {
                   label: Text(s),
                   selected: active,
                   selectedColor: AppColors.deepLavender,
+                  checkmarkColor: Colors.white,
                   labelStyle: TextStyle(
                     color: active ? Colors.white : AppColors.textDark,
                     fontWeight: FontWeight.w600,
@@ -286,7 +287,31 @@ class _CareerRoadmapScreenState extends State<CareerRoadmapScreen> {
           Expanded(
             child: _isLoading
                 ? const Center(child: CircularProgressIndicator(color: AppColors.deepLavender))
-                : ListView.builder(
+                : _careers.isEmpty
+                    ? Center(
+                        child: Padding(
+                          padding: const EdgeInsets.all(24),
+                          child: Column(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              Icon(Icons.explore_off_rounded, size: 48, color: AppColors.textMuted),
+                              const SizedBox(height: 10),
+                              Text(
+                                'Could not load career roadmaps from backend.',
+                                textAlign: TextAlign.center,
+                                style: GoogleFonts.poppins(fontWeight: FontWeight.w600, color: AppColors.textDark),
+                              ),
+                              const SizedBox(height: 12),
+                              ElevatedButton.icon(
+                                onPressed: () => _loadCareers(stream: _selectedStream),
+                                icon: const Icon(Icons.refresh_rounded),
+                                label: const Text('Retry'),
+                              ),
+                            ],
+                          ),
+                        ),
+                      )
+                    : ListView.builder(
                     padding: const EdgeInsets.all(16),
                     itemCount: _careers.length,
                     itemBuilder: (ctx, i) {

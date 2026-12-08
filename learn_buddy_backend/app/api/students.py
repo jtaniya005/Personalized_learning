@@ -156,6 +156,16 @@ def save_marksheet(
     current_user.study_plan = study_plan
     current_user.career_recommendations = career_recs
 
+    # Keep user's enrolled subjects synced with manually entered / confirmed marksheet subjects
+    saved_subjects = [
+        item["subject"].strip()
+        for item in analysis["subject_details"]
+        if item.get("subject") and str(item["subject"]).strip()
+    ]
+    if saved_subjects:
+        merged_subjects = list(dict.fromkeys(saved_subjects + list(current_user.subjects or [])))
+        current_user.subjects = merged_subjects
+
     db.commit()
     db.refresh(current_user)
 

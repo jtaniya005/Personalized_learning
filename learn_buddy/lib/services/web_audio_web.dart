@@ -55,14 +55,27 @@ bool speakWebAudioText(String text, String lang, void Function() onEnded) {
   }
 }
 
-// ── Live WebSocket Voice-to-Voice Manager (Exact Voice_AI match) ──
+// ── Real-Time Gemini Live WebSocket Voice-to-Voice Manager ──
 void startLiveVoiceSession({
   required String language,
   required String voice,
   required String name,
+  String? userId,
+  String? token,
+  int? studentClass,
+  String? board,
+  String? school,
+  String? stream,
+  String? subjects,
+  String mode = 'mentor',
+  String? subject,
+  String? topic,
   String? baseUrl,
   required void Function(String state) onStateChange,
   required void Function(String text) onTranscript,
+  void Function(String text)? onUserTranscript,
+  void Function()? onTurnComplete,
+  void Function(String text)? onStatusHint,
   required void Function(double level) onAudioLevel,
   required void Function(String error) onError,
   required void Function(String detailsJson) onDetailsUpdated,
@@ -74,12 +87,31 @@ void startLiveVoiceSession({
         'language': language,
         'voice': voice,
         'name': name,
+        'mode': mode,
+        if (userId != null && userId.isNotEmpty) 'userId': userId,
+        if (token != null && token.isNotEmpty) 'token': token,
+        if (studentClass != null) 'studentClass': studentClass,
+        if (board != null && board.isNotEmpty) 'board': board,
+        if (school != null && school.isNotEmpty) 'school': school,
+        if (stream != null && stream.isNotEmpty) 'stream': stream,
+        if (subjects != null && subjects.isNotEmpty) 'subjects': subjects,
+        if (subject != null && subject.isNotEmpty) 'subject': subject,
+        if (topic != null && topic.isNotEmpty) 'topic': topic,
         if (baseUrl != null && baseUrl.isNotEmpty) 'baseUrl': baseUrl,
         'onStateChange': (dynamic state) {
           onStateChange(state.toString());
         },
         'onTranscript': (dynamic text) {
           onTranscript(text.toString());
+        },
+        'onUserTranscript': (dynamic text) {
+          onUserTranscript?.call(text.toString());
+        },
+        'onTurnComplete': () {
+          onTurnComplete?.call();
+        },
+        'onStatusHint': (dynamic text) {
+          onStatusHint?.call(text.toString());
         },
         'onAudioLevel': (dynamic lvl) {
           if (lvl is num) {
@@ -98,6 +130,17 @@ void startLiveVoiceSession({
     }
   } catch (e) {
     onError(e.toString());
+  }
+}
+
+void interruptLiveVoiceSession() {
+  try {
+    final session = js.context['liveVoiceSession'];
+    if (session != null) {
+      session.callMethod('interruptPlayback');
+    }
+  } catch (e) {
+    // ignore
   }
 }
 

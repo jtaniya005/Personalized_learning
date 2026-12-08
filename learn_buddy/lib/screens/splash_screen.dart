@@ -74,7 +74,10 @@ class _SplashScreenState extends State<SplashScreen>
 
   Future<void> _autoAdvance() async {
     await Future.wait<dynamic>([
-      AuthService.restoreSession().catchError((_) => false),
+      AuthService.restoreSession().then((ok) async {
+        if (ok) await AuthService.getProfile();
+        return ok;
+      }).catchError((_) => false),
       Future.delayed(const Duration(milliseconds: 2200)),
     ]);
 

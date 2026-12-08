@@ -1,12 +1,14 @@
 import os
 from typing import Optional
-from fastapi import FastAPI, WebSocket, File, Form, UploadFile
+from fastapi import Depends, FastAPI, File, Form, UploadFile, WebSocket
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import Response
 from sqlalchemy import inspect, text
 
 from app.core.config import settings
-from app.db.database import engine, Base
+from app.core.security import decode_access_token
+from app.db.database import ACTIVE_DB_BACKEND, Base, SessionLocal, engine
+from app.dependencies.auth_deps import _verify_firebase_token, get_current_user_optional
 from app.models.user import User
 from app.models.learning import (
     StudySession,
@@ -34,6 +36,7 @@ from app.middleware.logging import RequestLoggingMiddleware
 from app.middleware.error_handler import register_error_handlers
 from app.services.ai.live_voice_service import UnifiedLiveAudioSession
 from app.services.ai.gemini_service import gemini_mentor_service
+from app.services.ai.prompt_manager import prompt_manager
 
 
 def _ensure_user_columns():
@@ -74,8 +77,12 @@ except Exception:
 
 app = FastAPI(
     title=settings.PROJECT_NAME,
-    description="Backend for Learn Buddy — personalized learning ecosystem for Class 10 & 12 with Gemini 2.5 Flash, Oral Viva, Flashcards, Cheat Sheets, Quizzes, Progress Analytics & Pinecone Career RAG.",
-    version="2.0.0",
+    description=(
+        "Backend for Learn Buddy — personalized Class 10 & 12 AI learning ecosystem powered by "
+        "LangGraph multi-node intent orchestration, Gemini 2.5 Flash, Gemini Live Native Audio Voice AI, "
+        "ChromaDB journey memory, Pinecone Career RAG, Oral Viva, Flashcards, Cheat Sheets & Quizzes."
+    ),
+    version="2.1.0",
 )
 
 # Tightened CORS configuration driven by environment settings
@@ -109,13 +116,27 @@ app.include_router(notifications_router, prefix=settings.API_V1_STR)
 
 @app.on_event("startup")
 async def warmup_client():
+    import asyncio
     try:
         from app.services.ai.gemini_service import get_gemini_client
+        from app.services.ai.mentor_graph import mentor_graph_service
+        from app.services.ai.rag_service import rag_service
+        from app.services.ai.live_voice_service import preload_voice_fillers
 
         get_gemini_client()
-        print("[INIT] Gemini client successfully pre-warmed for instant voice connections.")
+        _ = mentor_graph_service.graph
+        # Warm up Pinecone embeddings & voice filler clips in background (non-blocking)
+        asyncio.create_task(asyncio.to_thread(rag_service.warmup))
+        asyncio.create_task(preload_voice_fillers())
+        skills = prompt_manager.list_available_skills()
+        print(
+            f"[INIT] Learn Buddy ready | DB={ACTIVE_DB_BACKEND} | "
+            f"Pinecone={'connected' if rag_service.index else 'fallback'} | "
+            f"Chat={settings.GEMINI_MODEL} | Voice={settings.GEMINI_LIVE_MODEL} | "
+            f"Skills={len(skills)} files loaded from app/skill/"
+        )
     except Exception as e:
-        print(f"[WARN] Failed to pre-warm Gemini client: {e}")
+        print(f"[WARN] Startup warmup note: {e}")
 
 
 @app.get("/health", tags=["Health"])
@@ -123,22 +144,32 @@ async def warmup_client():
 @app.get("/api/warmup", tags=["Health"])
 @app.get("/api/v1/warmup", tags=["Health"])
 def health_check():
+    from app.services.ai.rag_service import rag_service
+
     return {
         "status": "healthy",
         "service": settings.PROJECT_NAME,
+        "database": ACTIVE_DB_BACKEND,
+        "pinecone_ready": bool(rag_service.index),
         "gemini_model": settings.GEMINI_MODEL,
+        "gemini_live_model": settings.GEMINI_LIVE_MODEL,
+        "langgraph_ready": True,
         "voice_ready": True,
-        "version": "2.0.0",
+        "skills_loaded": len(prompt_manager.list_available_skills()),
+        "version": "2.1.0",
     }
 
 
-# ── Voice AI & Gemini 2.5 Flash Compatibility Endpoints ──
+# ── Voice AI & LangGraph Chat Endpoints ──
 @app.post("/api/chat", tags=["Voice Assistant"])
-async def legacy_chat_endpoint(payload: dict):
-    """Answers study/career questions with Gemini 2.5 Flash + Pinecone career grounding + Edge-TTS."""
+async def legacy_chat_endpoint(
+    payload: dict,
+    current_user: Optional[User] = Depends(get_current_user_optional),
+):
+    """Answers study/career/motivation questions via server-side LangGraph + Gemini 2.5 Flash + ChromaDB + Edge-TTS."""
     from app.api.chat import handle_voice_chat
 
-    return await handle_voice_chat(payload)
+    return await handle_voice_chat(payload, user=current_user, channel=payload.get("channel", "chat"))
 
 
 @app.post("/api/ask", tags=["Voice Assistant"])
@@ -146,8 +177,17 @@ async def ask_voice_endpoint(
     file: Optional[UploadFile] = File(None),
     message: Optional[str] = Form(None),
     language: Optional[str] = Form("hi"),
+    user_id: Optional[str] = Form(None),
+    name: Optional[str] = Form(None),
+    student_class: Optional[int] = Form(None),
+    stream: Optional[str] = Form(None),
+    current_user: Optional[User] = Depends(get_current_user_optional),
 ):
-    """Processes uploaded audio file (via Gemini multimodal transcription) or text query and returns AI reply + TTS."""
+    """
+    Voice audio-upload fallback endpoint (Mobile/Desktop/Non-WS):
+    Transcribes uploaded audio via Gemini 2.5 Flash, routes silently through LangGraph
+    (`channel="voice"`), persists to ChromaDB journey memory, and returns AI reply + Edge-TTS audio.
+    """
     from app.api.chat import handle_voice_chat
 
     query = (message or "").strip()
@@ -166,7 +206,16 @@ async def ask_voice_endpoint(
     if not query:
         query = "Can you guide me on my board exam study plan and career pathways?"
 
-    res = await handle_voice_chat({"message": query, "language": language or "hi"})
+    payload = {
+        "message": query,
+        "language": language or (current_user.language if current_user else "hi"),
+        "user_id": user_id or (current_user.id if current_user else None),
+        "name": name or (current_user.name if current_user else None),
+        "student_class": student_class or (current_user.student_class if current_user else 10),
+        "stream": stream or (current_user.stream if current_user else None),
+        "channel": "voice",
+    }
+    res = await handle_voice_chat(payload, user=current_user, channel="voice")
     if transcribed_text:
         res["transcript"] = transcribed_text
     return res
@@ -182,48 +231,117 @@ async def tts_endpoint(payload: dict):
 
 
 @app.post("/api/reset", tags=["Voice Assistant"])
-def legacy_reset_endpoint():
-    return {"ok": True, "message": "Session reset successfully"}
+def legacy_reset_endpoint(
+    payload: Optional[dict] = None,
+    current_user: Optional[User] = Depends(get_current_user_optional),
+):
+    from app.services.ai.chroma_service import chroma_journey_service
+
+    uid = (current_user.id if current_user else None) or ((payload or {}).get("user_id"))
+    cleared = chroma_journey_service.clear_user_history(uid) if uid else 0
+    return {"ok": True, "message": "Session reset successfully", "cleared_records": cleared}
 
 
 @app.get("/api/chat/history", tags=["Voice Assistant"])
 @app.get("/api/history", tags=["Voice Assistant"])
-def api_chat_history(limit: int = 40, user_id: Optional[str] = None):
-    """Retrieves stored ChromaDB chat interactions."""
+def api_chat_history(
+    limit: int = 40,
+    user_id: Optional[str] = None,
+    current_user: Optional[User] = Depends(get_current_user_optional),
+):
+    """Retrieves stored ChromaDB chat & voice journey interactions."""
     from app.services.ai.chroma_service import chroma_journey_service
 
-    uid = user_id or "Student"
+    uid = (current_user.id if current_user else None) or user_id or "Student"
     history = chroma_journey_service.get_recent_history(user_id=uid, limit=limit)
     return {"history": history, "count": len(history)}
 
 
-# ── Real-Time WebSocket Voice-to-Voice (Gemini Live: Mentor & Oral Viva) ──
+def _load_user_for_ws(user_id: Optional[str], token: Optional[str]) -> Optional[User]:
+    """Resolves the authenticated User record from DB for a WebSocket Voice Live session."""
+    db = SessionLocal()
+    try:
+        resolved_uid = None
+        if token:
+            jwt_payload = decode_access_token(token)
+            if jwt_payload and jwt_payload.get("sub"):
+                resolved_uid = jwt_payload["sub"]
+            else:
+                try:
+                    decoded = _verify_firebase_token(token)
+                    resolved_uid = decoded.get("uid") or decoded.get("sub")
+                except Exception:
+                    pass
+
+        lookup_id = resolved_uid or user_id
+        if lookup_id:
+            user = db.query(User).filter(User.id == lookup_id).first()
+            if user:
+                db.expunge(user)
+                return user
+        return None
+    except Exception:
+        return None
+    finally:
+        db.close()
+
+
+# ── Real-Time WebSocket Voice-to-Voice (Gemini Live Native Audio: Mentor & Oral Viva) ──
 @app.websocket("/ws/live")
 async def websocket_live_endpoint(
     websocket: WebSocket,
     mode: str = "mentor",
     language: str = "hi",
     voice: str = "Puck",
+    user_id: Optional[str] = None,
+    token: Optional[str] = None,
     name: str = "Student",
     student_class: int = 10,
+    board: Optional[str] = None,
+    school: Optional[str] = None,
     stream: Optional[str] = None,
+    subjects: Optional[str] = None,
     subject: Optional[str] = None,
     topic: Optional[str] = None,
 ):
     """
-    Real-Time Gemini Live WebSocket endpoint:
-    - mode='mentor': Personal AI Study & Career Mentor + Silent Pinecone Career Tool
+    Real-Time Gemini Live WebSocket endpoint (`gemini-live-2.5-flash-native-audio`):
+    - mode='mentor': Personal AI Study & Career Voice Mentor + Silent Pinecone RAG + ChromaDB Journey Memory + LangGraph Specialist Brain
     - mode='viva': 'Teach Buddy' Oral Viva Examiner (Feynman Technique) for selected subject & topic
     """
     await websocket.accept()
+    db_user = _load_user_for_ws(user_id=user_id, token=token)
+
+    effective_uid = (db_user.id if db_user else None) or user_id or name or "guest_student"
+    effective_name = (db_user.name if db_user and db_user.name else None) or name or "Student"
+    effective_class = (db_user.student_class if db_user and db_user.student_class else None) or student_class or 10
+    effective_board = (db_user.board if db_user and db_user.board else None) or board or "CBSE"
+    effective_school = (db_user.school if db_user and db_user.school else None) or school
+    effective_stream = (db_user.stream if db_user and db_user.stream else None) or stream
+    parsed_subjects = [s.strip() for s in (subjects or "").split(",") if s.strip()]
+    effective_subjects = list(db_user.subjects or []) if (db_user and db_user.subjects) else parsed_subjects
+    effective_cat = (db_user.performance_category if db_user and db_user.performance_category else None) or "average"
+    effective_weak = list(db_user.weak_subjects or []) if db_user else []
+    effective_strong = list(db_user.strong_subjects or []) if db_user else []
+    effective_tone = (db_user.buddy_tone if db_user and db_user.buddy_tone else None) or "friendly"
+    effective_lang = language or (db_user.language if db_user and db_user.language else "hi")
+
     session = UnifiedLiveAudioSession(
         websocket=websocket,
         mode=mode,
-        language=language,
+        language=effective_lang,
         voice=voice,
-        student_name=name,
-        student_class=student_class,
-        stream=stream,
+        user_id=effective_uid,
+        student_name=effective_name,
+        student_class=effective_class,
+        board=effective_board,
+        school=effective_school,
+        stream=effective_stream,
+        subjects=effective_subjects,
+        category=effective_cat,
+        weak_subjects=effective_weak,
+        strong_subjects=effective_strong,
+        buddy_tone=effective_tone,
         subject=subject,
         topic=topic,
     )

@@ -3,6 +3,7 @@ import io
 import re
 import json
 import base64
+import asyncio
 from typing import List, Dict, Any, Optional, AsyncGenerator
 
 from google import genai
@@ -77,7 +78,35 @@ def _extract_json_block(text: str) -> Any:
     fence_match = re.search(r"```(?:json)?\s*([\s\S]*?)```", cleaned, re.IGNORECASE)
     if fence_match:
         cleaned = fence_match.group(1).strip()
-    return json.loads(cleaned)
+    try:
+        return json.loads(cleaned)
+    except json.JSONDecodeError:
+        # Try finding outermost JSON array or object
+        arr_match = re.search(r"(\[[\s\S]*\])", cleaned)
+        if arr_match:
+            try:
+                return json.loads(arr_match.group(1))
+            except json.JSONDecodeError:
+                pass
+        obj_match = re.search(r"(\{[\s\S]*\})", cleaned)
+        if obj_match:
+            return json.loads(obj_match.group(1))
+        raise
+
+
+def _unwrap_json_list(data: Any, preferred_keys: tuple[str, ...]) -> List[Dict[str, Any]]:
+    """Unwraps either a direct JSON list or a dict wrapping a list under common keys."""
+    if isinstance(data, list):
+        return [item for item in data if isinstance(item, dict)]
+    if isinstance(data, dict):
+        for k in preferred_keys:
+            val = data.get(k)
+            if isinstance(val, list):
+                return [item for item in val if isinstance(item, dict)]
+        for val in data.values():
+            if isinstance(val, list) and val and isinstance(val[0], dict):
+                return [item for item in val if isinstance(item, dict)]
+    return []
 
 
 class GeminiStudyMentorService:
@@ -326,17 +355,21 @@ Return ONLY a valid JSON array (no markdown outside JSON) where each element has
 - "difficulty": "easy" | "medium" | "hard"
 """
         try:
-            res = client.models.generate_content(
-                model=self.model_name,
-                contents=[types.Content(role="user", parts=[types.Part.from_text(text=prompt)])],
-                config=types.GenerateContentConfig(
-                    temperature=0.5,
-                    max_output_tokens=1800,
-                    response_mime_type="application/json",
+            res = await asyncio.wait_for(
+                asyncio.to_thread(
+                    client.models.generate_content,
+                    model=self.model_name,
+                    contents=[types.Content(role="user", parts=[types.Part.from_text(text=prompt)])],
+                    config=types.GenerateContentConfig(
+                        temperature=0.5,
+                        max_output_tokens=1800,
+                        response_mime_type="application/json",
+                    ),
                 ),
+                timeout=25.0,
             )
-            data = _extract_json_block(res.text)
-            if isinstance(data, list) and len(data) > 0:
+            data = _unwrap_json_list(_extract_json_block(res.text), ("questions", "quiz", "mcqs"))
+            if data:
                 return data
         except Exception as e:
             print(f"[GeminiService] generate_quiz fallback triggered: {e}")
@@ -394,56 +427,223 @@ Return ONLY a valid JSON array (no markdown outside JSON) where each element has
     ) -> List[Dict[str, Any]]:
         """Generates concise flip flashcards for 5-minute revision."""
         client = get_gemini_client()
-        prompt = f"""Generate {count} concise revision flashcards for an Indian Class {student_class} student.
+        prompt = f"""Generate {count} high-yield exam revision flashcards for an Indian Class {student_class} board student.
 Subject: {subject}
 Chapter: {chapter}
 Focus Type: {card_type} (Formulas / Definitions / Reactions / Dates / Mixed)
 
+Make every card super practical for last-minute board revision:
+- Wrap mathematical formulas and equations in clean LaTeX `$ ... $` (e.g., `$\\sin^2\\theta + \\cos^2\\theta = 1$`, `$x = \\frac{{-b \\pm \\sqrt{{b^2 - 4ac}}}}{{2a}}$`, `$\\frac{{1}}{{f}} = \\frac{{1}}{{v}} + \\frac{{1}}{{u}}$`).
+- Separate multiple formulas on the same card using newline `\\n` instead of `|`.
+- Always include a catchy, easy-to-remember memory trick / mnemonic / exam shortcut in "memory_tip".
+
 Return ONLY a valid JSON array of objects, each with:
-- "front": string (short question, term, reaction prompt, or formula name)
-- "back": string (crisp answer, exact formula, balanced reaction, or key date)
-- "memory_tip": string (short mnemonic or 1-line board memory trick)
+- "front": string (short question, formula prompt, reaction prompt, or term)
+- "back": string (crisp answer with exact formula / equation / units / key date)
+- "memory_tip": string (short mnemonic, Hindi/English memory trick, or exam shortcut)
 - "difficulty": "easy" | "medium" | "hard"
 """
         try:
-            res = client.models.generate_content(
-                model=self.model_name,
-                contents=[types.Content(role="user", parts=[types.Part.from_text(text=prompt)])],
-                config=types.GenerateContentConfig(
-                    temperature=0.5,
-                    max_output_tokens=2000,
-                    response_mime_type="application/json",
+            res = await asyncio.wait_for(
+                asyncio.to_thread(
+                    client.models.generate_content,
+                    model=self.model_name,
+                    contents=[types.Content(role="user", parts=[types.Part.from_text(text=prompt)])],
+                    config=types.GenerateContentConfig(
+                        temperature=0.5,
+                        max_output_tokens=2000,
+                        response_mime_type="application/json",
+                    ),
                 ),
+                timeout=25.0,
             )
-            data = _extract_json_block(res.text)
-            if isinstance(data, list) and len(data) > 0:
-                return data
+            raw_cards = _unwrap_json_list(_extract_json_block(res.text), ("cards", "flashcards", "items"))
+            normalized = []
+            for c in raw_cards:
+                front = str(c.get("front") or c.get("question") or c.get("term") or "").strip()
+                back = str(c.get("back") or c.get("answer") or c.get("definition") or "").strip()
+                if front and back:
+                    normalized.append({
+                        "front": front,
+                        "back": back,
+                        "memory_tip": str(c.get("memory_tip") or c.get("tip") or "").strip(),
+                        "difficulty": str(c.get("difficulty") or "medium").lower(),
+                    })
+            if normalized:
+                return normalized
         except Exception as e:
             print(f"[GeminiService] generate_flashcards fallback triggered: {e}")
 
+        return self._curated_fallback_flashcards(subject, chapter, student_class)[:count]
+
+    def _curated_fallback_flashcards(
+        self, subject: str, chapter: str, student_class: int
+    ) -> List[Dict[str, Any]]:
+        sub = (subject or "").lower()
+        ch = (chapter or "").lower()
+
+        if "phys" in sub or "electric" in ch or "ohm" in ch or "light" in ch or "optic" in ch:
+            if "light" in ch or "optic" in ch or "lens" in ch or "mirror" in ch:
+                return [
+                    {
+                        "front": "Mirror Formula & Magnification",
+                        "back": r"$\frac{1}{f} = \frac{1}{v} + \frac{1}{u}$" + "\n" + r"$m = \frac{h'}{h} = -\frac{v}{u}, \quad f = \frac{R}{2}$",
+                        "memory_tip": "Mirror has '+' in formula and '-' in magnification (opposite signs!).",
+                        "difficulty": "easy",
+                    },
+                    {
+                        "front": "Lens Formula & Power of Lens",
+                        "back": r"$\frac{1}{f} = \frac{1}{v} - \frac{1}{u}$" + "\n" + r"$m = \frac{v}{u}, \quad P = \frac{1}{f\text{ (m)}}\text{ (Dioptre)}$",
+                        "memory_tip": "Lens = Less ('-' sign in 1/v - 1/u); Convex lens power is always +ve.",
+                        "difficulty": "easy",
+                    },
+                    {
+                        "front": "Snell's Law & Refractive Index",
+                        "back": r"$\frac{\sin i}{\sin r} = n_{21} = \frac{c}{v}$" + "\n" + r"$c = 3 \times 10^8\text{ m/s}$",
+                        "memory_tip": "Rarer to Denser → bends TOWARDS normal (RDT); Denser to Rarer → AWAY (DRA).",
+                        "difficulty": "medium",
+                    },
+                    {
+                        "front": "New Cartesian Sign Convention",
+                        "back": r"Object distance $u < 0$ (always)" + "\n" + r"Concave: $f < 0$   |   Convex: $f > 0$",
+                        "memory_tip": "ConCAVE = Cave is dark (-ve f); ConVEX = Victory (+ve f).",
+                        "difficulty": "medium",
+                    },
+                ]
+            return [
+                {
+                    "front": "Coulomb's Law & Electric Field",
+                    "back": r"$F = \frac{k q_1 q_2}{r^2}, \quad E = \frac{F}{q} = \frac{k Q}{r^2}$" + "\n" + r"$k = \frac{1}{4\pi\varepsilon_0} = 9 \times 10^9\text{ N}\cdot\text{m}^2/\text{C}^2$",
+                    "memory_tip": "Force & Electric Field both follow inverse-square law ($1/r^2$).",
+                    "difficulty": "easy",
+                },
+                {
+                    "front": "Ohm's Law & Electrical Power",
+                    "back": r"$V = IR$" + "\n" + r"$P = VI = I^2 R = \frac{V^2}{R}, \quad H = I^2 R t$",
+                    "memory_tip": "VIR triangle: cover V → I×R; cover I → V/R; cover R → V/I.",
+                    "difficulty": "easy",
+                },
+                {
+                    "front": "Resistors in Series vs Parallel",
+                    "back": r"Series: $R_{\text{eq}} = R_1 + R_2 + \dots$" + "\n" + r"Parallel: $\frac{1}{R_{\text{eq}}} = \frac{1}{R_1} + \frac{1}{R_2} + \dots$",
+                    "memory_tip": "Series = Same Current (S-I); Parallel = Same Potential (P-V).",
+                    "difficulty": "medium",
+                },
+                {
+                    "front": "Gauss's Law & Electric Flux",
+                    "back": r"$\Phi = \oint \vec{E} \cdot d\vec{A} = \frac{q_{\text{enc}}}{\varepsilon_0}$" + "\n" + r"$\varepsilon_0 = 8.854 \times 10^{-12}\text{ C}^2/\text{N}\cdot\text{m}^2$",
+                    "memory_tip": "Flux depends ONLY on charge INSIDE the closed surface, never on shape!",
+                    "difficulty": "hard",
+                },
+            ]
+
+        if "chem" in sub or "reaction" in ch or "acid" in ch or "carbon" in ch:
+            return [
+                {
+                    "front": "Redox Reaction — Oxidation vs Reduction",
+                    "back": r"Oxidation: Loss of $e^-$ / Gain of $\text{O}$" + "\n" + r"Reduction: Gain of $e^-$ / Loss of $\text{O}$",
+                    "memory_tip": "OIL RIG: Oxidation Is Loss (of electrons), Reduction Is Gain!",
+                    "difficulty": "easy",
+                },
+                {
+                    "front": "Neutralisation & Metal-Acid Reaction",
+                    "back": r"$\text{Acid} + \text{Base} \rightarrow \text{Salt} + \text{H}_2\text{O}$" + "\n" + r"$\text{Metal} + \text{Acid} \rightarrow \text{Salt} + \text{H}_2\uparrow$",
+                    "memory_tip": "Pop sound test = Hydrogen gas ($H_2$); Lime water milky = $CO_2$ gas.",
+                    "difficulty": "easy",
+                },
+                {
+                    "front": "Plaster of Paris (POP) Formula & Setting",
+                    "back": r"$\text{CaSO}_4 \cdot \frac{1}{2}\text{H}_2\text{O} + 1\frac{1}{2}\text{H}_2\text{O} \rightarrow \text{CaSO}_4 \cdot 2\text{H}_2\text{O}$",
+                    "memory_tip": "POP has HALF water (½ H₂O); Gypsum is FULL (2 H₂O).",
+                    "difficulty": "medium",
+                },
+                {
+                    "front": "General Formulas of Hydrocarbons",
+                    "back": r"Alkane: $\text{C}_n\text{H}_{2n+2}$" + "\n" + r"Alkene: $\text{C}_n\text{H}_{2n}$" + "\n" + r"Alkyne: $\text{C}_n\text{H}_{2n-2}$",
+                    "memory_tip": "A-E-Y alphabetical order → +2, 0, -2 (subtract 2 hydrogens each step!).",
+                    "difficulty": "medium",
+                },
+            ]
+
+        if "math" in sub or "quad" in ch or "trig" in ch or "calc" in ch:
+            return [
+                {
+                    "front": "Quadratic Formula & Discriminant",
+                    "back": r"$x = \frac{-b \pm \sqrt{b^2 - 4ac}}{2a}$" + "\n" + r"$D = b^2 - 4ac$",
+                    "memory_tip": "D > 0: 2 real distinct roots | D = 0: equal roots | D < 0: no real roots.",
+                    "difficulty": "easy",
+                },
+                {
+                    "front": "Core Trigonometric Identities",
+                    "back": r"$\sin^2\theta + \cos^2\theta = 1$" + "\n" + r"$1 + \tan^2\theta = \sec^2\theta$" + "\n" + r"$1 + \cot^2\theta = \csc^2\theta$",
+                    "memory_tip": "SOH-CAH-TOA: Sin = Opp/Hyp, Cos = Adj/Hyp, Tan = Opp/Adj.",
+                    "difficulty": "easy",
+                },
+                {
+                    "front": "Arithmetic Progression (AP) Formulas",
+                    "back": r"$a_n = a + (n - 1)d$" + "\n" + r"$S_n = \frac{n}{2}[2a + (n - 1)d] = \frac{n}{2}(a + l)$",
+                    "memory_tip": "Always check common difference $d = a_2 - a_1$ (can be negative too!).",
+                    "difficulty": "medium",
+                },
+                {
+                    "front": "Surface Area & Volume Quick Set",
+                    "back": r"Cylinder: $V = \pi r^2 h, \; \text{CSA} = 2\pi r h$" + "\n" + r"Cone: $V = \frac{1}{3}\pi r^2 h, \; \text{CSA} = \pi r l$" + "\n" + r"Sphere: $V = \frac{4}{3}\pi r^3, \; \text{SA} = 4\pi r^2$",
+                    "memory_tip": "Cone volume is ALWAYS 1/3rd of a cylinder with same radius & height!",
+                    "difficulty": "medium",
+                },
+            ]
+
+        if "sci" in sub or "bio" in sub or "life" in ch:
+            return [
+                {
+                    "front": "Photosynthesis Balanced Equation",
+                    "back": r"$6\text{CO}_2 + 6\text{H}_2\text{O} \xrightarrow{\text{Sunlight}} \text{C}_6\text{H}_{12}\text{O}_6 + 6\text{O}_2$",
+                    "memory_tip": "6-6-1-6 ratio: 6 CO₂ + 6 H₂O gives 1 Glucose + 6 O₂!",
+                    "difficulty": "easy",
+                },
+                {
+                    "front": "Ohm's Law & Power (Physics Core)",
+                    "back": r"$V = IR, \quad P = VI = I^2 R = \frac{V^2}{R}$" + "\n" + r"$1\text{ kWh} = 3.6 \times 10^6\text{ J}$",
+                    "memory_tip": "1 Unit of electricity = 1 kWh = 3.6 Million Joules.",
+                    "difficulty": "easy",
+                },
+                {
+                    "front": "Aerobic vs Anaerobic Respiration",
+                    "back": r"Aerobic: $\text{Glucose} \rightarrow \text{CO}_2 + \text{H}_2\text{O} + 38\text{ ATP}$" + "\n" + r"Anaerobic: $\text{Glucose} \rightarrow \text{Ethanol} + \text{CO}_2 + 2\text{ ATP}$",
+                    "memory_tip": "Muscle cramps during sprint = Lactic Acid build-up (lack of O₂).",
+                    "difficulty": "medium",
+                },
+                {
+                    "front": "Mirror & Lens Formulas",
+                    "back": r"Mirror: $\frac{1}{f} = \frac{1}{v} + \frac{1}{u}$" + "\n" + r"Lens: $\frac{1}{f} = \frac{1}{v} - \frac{1}{u}, \quad P = \frac{1}{f\text{ (m)}}$",
+                    "memory_tip": "Lens = Less (minus sign); Mirror = More (plus sign).",
+                    "difficulty": "medium",
+                },
+            ]
+
         return [
             {
-                "front": f"Key Concept 1: Core Definition of {chapter}",
-                "back": f"Fundamental NCERT principle and governing relation for {chapter} ({subject}, Class {student_class}).",
-                "memory_tip": "Underline keywords and SI units in board answers.",
+                "front": f"Core Principle of {chapter}",
+                "back": f"Key NCERT definition, governing law, and exam keywords for {chapter} ({subject}, Class {student_class}).",
+                "memory_tip": "Underline keywords, dates, and SI units in board answers for full marks.",
                 "difficulty": "easy",
             },
             {
-                "front": f"Key Formula / Law in {chapter}",
-                "back": "Always state the symbolic relation and define every variable clearly.",
-                "memory_tip": "Write the formula in a box to secure step marks.",
+                "front": f"Key Formula / Framework in {chapter}",
+                "back": f"Standard symbolic formula / structured steps used in {chapter} numericals & case-based questions.",
+                "memory_tip": "Box your final formula & answer to secure 100% step-marking.",
                 "difficulty": "medium",
             },
             {
-                "front": f"High-Weightage Application of {chapter}",
-                "back": f"Real-world and numerical applications frequently asked in 3-mark and 5-mark {subject} questions.",
-                "memory_tip": "Practice at least 3 Previous Year Questions (PYQs) on this topic.",
+                "front": f"Most Repeated PYQ Pattern in {chapter}",
+                "back": f"3-mark comparison / derivation / application questions frequently tested from {chapter}.",
+                "memory_tip": "Write answers in numbered bullet points instead of long paragraphs.",
                 "difficulty": "medium",
             },
             {
-                "front": f"Common Board Trap in {chapter}",
-                "back": "Sign convention / unit conversion / missing conditions on boundary cases.",
-                "memory_tip": "Double-check units before boxing the final answer.",
+                "front": f"Common Exam Mistake in {chapter}",
+                "back": "Skipping unit conversions, sign conventions, or balanced conditions.",
+                "memory_tip": "Do a 10-second unit & sign check before moving to the next question.",
                 "difficulty": "hard",
             },
         ]
@@ -469,14 +669,18 @@ Return ONLY a valid JSON object with exact keys:
 - "quick_mnemonics": array of strings (2-3 memory tricks or short shortcuts)
 """
         try:
-            res = client.models.generate_content(
-                model=self.model_name,
-                contents=[types.Content(role="user", parts=[types.Part.from_text(text=prompt)])],
-                config=types.GenerateContentConfig(
-                    temperature=0.4,
-                    max_output_tokens=2000,
-                    response_mime_type="application/json",
+            res = await asyncio.wait_for(
+                asyncio.to_thread(
+                    client.models.generate_content,
+                    model=self.model_name,
+                    contents=[types.Content(role="user", parts=[types.Part.from_text(text=prompt)])],
+                    config=types.GenerateContentConfig(
+                        temperature=0.4,
+                        max_output_tokens=2000,
+                        response_mime_type="application/json",
+                    ),
                 ),
+                timeout=25.0,
             )
             data = _extract_json_block(res.text)
             if isinstance(data, dict) and "title" in data:
@@ -484,31 +688,70 @@ Return ONLY a valid JSON object with exact keys:
         except Exception as e:
             print(f"[GeminiService] generate_cheat_sheet fallback triggered: {e}")
 
+        sub = (subject or "").lower()
+        if "phys" in sub or "sci" in sub:
+            formulas = [
+                {"name": "Ohm's Law", "formula": r"$V = IR$", "note": "V in Volts, I in Amperes, R in Ohms (Ω)."},
+                {"name": "Electrical Power & Heat", "formula": r"$P = VI = I^2 R = \frac{V^2}{R}$" + "\n" + r"$H = I^2 R t$", "note": r"$1\text{ kWh} = 3.6 \times 10^6\text{ J}$."},
+                {"name": "Mirror & Lens Formula", "formula": r"Mirror: $\frac{1}{f} = \frac{1}{v} + \frac{1}{u}$" + "\n" + r"Lens: $\frac{1}{f} = \frac{1}{v} - \frac{1}{u}$", "note": r"Power $P = \frac{1}{f\text{ (m)}}$ in Dioptre (D)."},
+                {"name": "Snell's Law", "formula": r"$n = \frac{\sin i}{\sin r} = \frac{c}{v}$", "note": r"$c = 3 \times 10^8\text{ m/s}$ in vacuum."},
+            ]
+            mnemonics = [
+                "VIR Triangle: cover V → I×R, cover I → V/R, cover R → V/I.",
+                "Lens = Less ('−' sign in 1/v − 1/u); ConCAVE = Cave (−ve f), ConVEX = Victory (+ve f).",
+                "G-F-S-U Rule: Given → Formula → Substitution → SI Unit.",
+            ]
+        elif "math" in sub:
+            formulas = [
+                {"name": "Quadratic Formula", "formula": r"$x = \frac{-b \pm \sqrt{b^2 - 4ac}}{2a}$", "note": r"Discriminant $D = b^2 - 4ac$ determines nature of roots."},
+                {"name": "Trigonometric Identities", "formula": r"$\sin^2\theta + \cos^2\theta = 1$" + "\n" + r"$1 + \tan^2\theta = \sec^2\theta$", "note": "Convert everything to sin & cos when stuck in proofs."},
+                {"name": "Arithmetic Progression", "formula": r"$a_n = a + (n - 1)d$" + "\n" + r"$S_n = \frac{n}{2}[2a + (n - 1)d]$", "note": r"Also $S_n = \frac{n}{2}(a + l)$ when last term $l$ is known."},
+                {"name": "Mensuration Volumes", "formula": r"Cylinder: $\pi r^2 h$" + "\n" + r"Cone: $\frac{1}{3}\pi r^2 h$" + "\n" + r"Sphere: $\frac{4}{3}\pi r^3$", "note": "Cone volume is always 1/3 of same-base cylinder."},
+            ]
+            mnemonics = [
+                "SOH-CAH-TOA: Sin = Opp/Hyp, Cos = Adj/Hyp, Tan = Opp/Adj.",
+                "All-Silver-Tea-Cups (ASTC): Quadrants where trig ratios are positive.",
+            ]
+        elif "chem" in sub:
+            formulas = [
+                {"name": "Hydrocarbon Series", "formula": r"Alkane: $\text{C}_n\text{H}_{2n+2}$" + "\n" + r"Alkene: $\text{C}_n\text{H}_{2n}$" + "\n" + r"Alkyne: $\text{C}_n\text{H}_{2n-2}$", "note": "Subtract 2 H atoms per extra bond."},
+                {"name": "Neutralisation", "formula": r"$\text{Acid} + \text{Base} \rightarrow \text{Salt} + \text{H}_2\text{O}$", "note": "Exothermic reaction; check pH scale (0–14)."},
+                {"name": "Plaster of Paris Setting", "formula": r"$\text{CaSO}_4\cdot\frac{1}{2}\text{H}_2\text{O} + 1\frac{1}{2}\text{H}_2\text{O} \rightarrow \text{CaSO}_4\cdot 2\text{H}_2\text{O}$", "note": "POP → Gypsum on adding water."},
+                {"name": "Molarity & Ideal Gas", "formula": r"$M = \frac{n}{V\text{ (L)}}, \quad PV = nRT$", "note": r"$R = 8.314\text{ J/(mol}\cdot\text{K)}$."},
+            ]
+            mnemonics = [
+                "OIL RIG: Oxidation Is Loss (e⁻), Reduction Is Gain (e⁻).",
+                "A-E-Y alphabetical order → +2, 0, −2 for Alkane / Alkene / Alkyne.",
+            ]
+        else:
+            formulas = [
+                {"name": f"Core {chapter} Framework", "formula": f"Key Principle / Rule of {chapter}", "note": "State definition + example clearly for full marks."},
+                {"name": "Board Answer Structure", "formula": "Heading → 3 Bullet Points → Diagram/Example", "note": "CBSE examiners award marks per distinct keyword point."},
+            ]
+            mnemonics = [
+                "Underline every keyword, date, and technical term in your answer sheet.",
+                "Revise this 1-page sheet once at night and once 30 minutes before the exam.",
+            ]
+
         return {
             "title": f"Class {student_class} {subject} — {chapter} Revision Cheat Sheet",
-            "key_formulas": [
-                {"name": "Primary Governing Law", "formula": f"Core {chapter} Relation", "note": "Always write SI units and define each symbol."},
-                {"name": "Derived Shortcut", "formula": "Standard Board Form", "note": "Useful for 1-mark MCQs and quick verification."},
-            ],
+            "key_formulas": formulas,
             "definitions": [
-                {"term": chapter, "meaning": f"Key NCERT conceptual scope for Class {student_class} {subject} board examination."},
-                {"term": "Boundary Condition", "meaning": "Limiting assumptions under which standard laws hold true."},
+                {"term": chapter, "meaning": f"Core NCERT concepts, laws, and board exam scope for {chapter} in Class {student_class} {subject}."},
+                {"term": "Key Condition / Exception", "meaning": "Boundary assumptions, SI units, or sign conventions tested in 1-mark & assertion-reason MCQs."},
             ],
             "high_yield_points": [
-                f"Revise all NCERT in-text solved examples from {chapter}.",
-                "Draw neat, labeled diagrams wherever applicable for full 3/5-mark credit.",
-                "Memorize exact keyword definitions used in CBSE/ICSE marking schemes.",
-                "Practice 5-year Previous Year Questions (PYQs) on assertion-reason and case studies.",
+                f"Master all NCERT in-text solved examples and back-exercise numericals from {chapter}.",
+                "Draw neat, labeled diagrams / graphs wherever applicable for full 3-mark and 5-mark credit.",
+                "Memorize exact keyword definitions & SI units used in CBSE marking schemes.",
+                "Practice the last 5 years of Previous Year Questions (PYQs) on case-based problems.",
             ],
             "common_mistakes": [
-                "Forgetting unit conversion (cm to m, g to kg, degrees to radians).",
-                "Omitting formula statement before numerical substitution.",
-                "Skipping directional signs or chemical state symbols.",
+                "Forgetting unit conversion (cm → m, g → kg, minutes → seconds).",
+                "Omitting formula statement before substituting numerical values.",
+                "Missing sign conventions or unbalanced chemical equations.",
             ],
-            "quick_mnemonics": [
-                "G-F-S-U Rule for numericals: Given -> Formula -> Substitution -> Unit.",
-                "Revise this 1-page sheet once at night and once 30 minutes before exam.",
-            ],
+            "quick_mnemonics": mnemonics,
         }
 
     async def evaluate_viva(
@@ -534,14 +777,18 @@ Return ONLY a valid JSON object with exact keys:
 - "revision_tip": string (1 crisp actionable tip to score full marks in boards)
 """
         try:
-            res = client.models.generate_content(
-                model=self.model_name,
-                contents=[types.Content(role="user", parts=[types.Part.from_text(text=prompt)])],
-                config=types.GenerateContentConfig(
-                    temperature=0.3,
-                    max_output_tokens=800,
-                    response_mime_type="application/json",
+            res = await asyncio.wait_for(
+                asyncio.to_thread(
+                    client.models.generate_content,
+                    model=self.model_name,
+                    contents=[types.Content(role="user", parts=[types.Part.from_text(text=prompt)])],
+                    config=types.GenerateContentConfig(
+                        temperature=0.3,
+                        max_output_tokens=800,
+                        response_mime_type="application/json",
+                    ),
                 ),
+                timeout=20.0,
             )
             data = _extract_json_block(res.text)
             if isinstance(data, dict) and "score" in data:
@@ -566,14 +813,13 @@ Return ONLY a valid JSON object with exact keys:
 
     async def generate_speech_bytes(self, text: str, language: str = "hi") -> bytes:
         """Converts text to MP3 audio bytes using Microsoft Edge Neural TTS."""
-        clean_text = (
-            text.replace("*", "")
-            .replace("#", "")
-            .replace("`", "")
-            .replace("•", "")
-            .replace("$", "")
-            .strip()
-        )
+        # Clean Markdown & LaTeX syntax so spoken output sounds natural
+        clean_text = re.sub(r"```[\s\S]*?```", " ", text or "")
+        clean_text = re.sub(r"\\(?:frac|sqrt|text|vec|times|cdot|pm|leq|geq|neq)\b", " ", clean_text)
+        clean_text = re.sub(r"[\*\#`•\$_{}\\\[\]]", " ", clean_text)
+        clean_text = re.sub(r"\s+", " ", clean_text).strip()
+        if not clean_text:
+            return b""
         voice = VOICE_MAP.get(language, "hi-IN-SwaraNeural")
         communicate = edge_tts.Communicate(clean_text, voice)
         stream = io.BytesIO()

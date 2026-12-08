@@ -6,7 +6,7 @@ from pydantic import BaseModel
 from sqlalchemy.orm import Session
 
 from app.db.database import get_db
-from app.dependencies.auth_deps import get_current_user
+from app.dependencies.auth_deps import get_current_user, get_current_user_optional
 from app.models.user import User
 from app.models.learning import FlashcardDeck
 from app.services.ai.gemini_service import gemini_mentor_service
@@ -20,6 +20,7 @@ class FlashcardGenerateRequest(BaseModel):
     card_type: str = "Mixed"  # Formulas | Definitions | Reactions | Mixed
     count: int = 10
     force_refresh: bool = False
+    student_class: Optional[int] = None
 
 
 class FlashcardProgressRequest(BaseModel):
@@ -31,13 +32,17 @@ class FlashcardProgressRequest(BaseModel):
 @router.post("/generate")
 async def generate_flashcard_deck(
     payload: FlashcardGenerateRequest,
-    current_user: User = Depends(get_current_user),
+    current_user: Optional[User] = Depends(get_current_user_optional),
     db: Session = Depends(get_db),
 ):
     """Generates (or returns cached) flashcards for a Class 10/12 subject & chapter."""
-    student_class = current_user.student_class or 10
+    student_class = (
+        (current_user.student_class if current_user and current_user.student_class else None)
+        or payload.student_class
+        or 10
+    )
 
-    if not payload.force_refresh:
+    if current_user and not payload.force_refresh:
         cached = (
             db.query(FlashcardDeck)
             .filter(
@@ -71,30 +76,31 @@ async def generate_flashcard_deck(
         count=count,
     )
 
-    deck = FlashcardDeck(
-        id=f"fc_{uuid.uuid4().hex[:12]}",
-        user_id=current_user.id,
-        student_class=student_class,
-        subject=payload.subject,
-        chapter=payload.chapter,
-        card_type=payload.card_type,
-        cards=cards,
-        mastered_count=0,
-        revise_count=0,
-        created_at=datetime.utcnow(),
-        updated_at=datetime.utcnow(),
-    )
-    db.add(deck)
-    db.commit()
-    db.refresh(deck)
+    deck_id = f"fc_{uuid.uuid4().hex[:12]}"
+    if current_user:
+        deck = FlashcardDeck(
+            id=deck_id,
+            user_id=current_user.id,
+            student_class=student_class,
+            subject=payload.subject,
+            chapter=payload.chapter,
+            card_type=payload.card_type,
+            cards=cards,
+            mastered_count=0,
+            revise_count=0,
+            created_at=datetime.utcnow(),
+            updated_at=datetime.utcnow(),
+        )
+        db.add(deck)
+        db.commit()
 
     return {
-        "deck_id": deck.id,
-        "subject": deck.subject,
-        "chapter": deck.chapter,
-        "card_type": deck.card_type,
-        "student_class": deck.student_class,
-        "cards": deck.cards,
+        "deck_id": deck_id,
+        "subject": payload.subject,
+        "chapter": payload.chapter,
+        "card_type": payload.card_type,
+        "student_class": student_class,
+        "cards": cards,
         "mastered_count": 0,
         "revise_count": 0,
         "cached": False,

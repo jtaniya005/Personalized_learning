@@ -6,15 +6,16 @@ import '../theme/app_theme.dart';
 import '../models/flashcard_model.dart';
 import '../services/learning_api_service.dart';
 import '../services/pdf_export_service.dart';
+import '../widgets/math_text.dart';
 
 class CheatSheetScreen extends StatefulWidget {
-  final String initialSubject;
-  final String initialChapter;
+  final String? initialSubject;
+  final String? initialChapter;
 
   const CheatSheetScreen({
     super.key,
-    this.initialSubject = 'Physics',
-    this.initialChapter = 'Electrostatics',
+    this.initialSubject,
+    this.initialChapter,
   });
 
   @override
@@ -22,23 +23,45 @@ class CheatSheetScreen extends StatefulWidget {
 }
 
 class _CheatSheetScreenState extends State<CheatSheetScreen> {
-  late String _subject = widget.initialSubject;
+  String _subject = 'Science';
   final TextEditingController _chapterController = TextEditingController();
-  final List<String> _subjects = [
-    'Mathematics', 'Physics', 'Chemistry', 'Biology', 'Science',
-    'Social Science', 'English', 'Accountancy', 'Economics',
-  ];
+  List<String> _subjects = ['Mathematics', 'Science', 'Social Science', 'English', 'Hindi'];
+  Map<String, List<String>> _chaptersBySubject = {};
 
   bool _isLoading = false;
   bool _isExporting = false;
+  String? _errorMsg;
   CheatSheetModel? _sheet;
   List<CheatSheetModel> _savedSheets = [];
 
   @override
   void initState() {
     super.initState();
-    _chapterController.text = widget.initialChapter;
-    _loadSaved();
+    _initCurriculumAndSaved();
+  }
+
+  Future<void> _initCurriculumAndSaved() async {
+    final data = await LearningApiService.loadStudentSubjectsAndChapters();
+    final saved = await LearningApiService.getSavedCheatSheets();
+    if (!mounted) return;
+    final subs = List<String>.from(data.subjects);
+    if (widget.initialSubject != null &&
+        widget.initialSubject!.trim().isNotEmpty &&
+        !subs.contains(widget.initialSubject!.trim())) {
+      subs.insert(0, widget.initialSubject!.trim());
+    }
+    setState(() {
+      _subjects = subs;
+      _chaptersBySubject = data.chaptersBySubject;
+      _subject = (widget.initialSubject != null && widget.initialSubject!.trim().isNotEmpty)
+          ? widget.initialSubject!.trim()
+          : _subjects.first;
+      final chaps = _chaptersBySubject[_subject] ?? [];
+      _chapterController.text = (widget.initialChapter != null && widget.initialChapter!.trim().isNotEmpty)
+          ? widget.initialChapter!.trim()
+          : (chaps.isNotEmpty ? chaps.first : '$_subject Core Revision');
+      _savedSheets = saved;
+    });
   }
 
   @override
@@ -54,8 +77,14 @@ class _CheatSheetScreenState extends State<CheatSheetScreen> {
 
   Future<void> _generate({bool forceRefresh = false}) async {
     final chap = _chapterController.text.trim();
-    if (chap.isEmpty) return;
-    setState(() => _isLoading = true);
+    if (chap.isEmpty) {
+      setState(() => _errorMsg = 'Please enter or tap a chapter first.');
+      return;
+    }
+    setState(() {
+      _isLoading = true;
+      _errorMsg = null;
+    });
 
     final res = await LearningApiService.generateCheatSheet(
       subject: _subject,
@@ -67,8 +96,11 @@ class _CheatSheetScreenState extends State<CheatSheetScreen> {
     setState(() {
       _sheet = res;
       _isLoading = false;
+      if (res == null) {
+        _errorMsg = 'Could not reach backend server to build Cheat Sheet. Ensure backend (port 8000) is running and retry.';
+      }
     });
-    _loadSaved();
+    if (res != null) _loadSaved();
   }
 
   Future<void> _saveOffline() async {
@@ -191,8 +223,18 @@ class _CheatSheetScreenState extends State<CheatSheetScreen> {
               label: Text(s),
               selected: sel,
               selectedColor: AppColors.deepLavender,
+              checkmarkColor: Colors.white,
               labelStyle: TextStyle(color: sel ? Colors.white : AppColors.textDark, fontWeight: FontWeight.w600),
-              onSelected: (_) => setState(() => _subject = s),
+              onSelected: (_) {
+                final chaps = _chaptersBySubject[s] ?? [];
+                setState(() {
+                  _subject = s;
+                  _errorMsg = null;
+                  if (chaps.isNotEmpty) {
+                    _chapterController.text = chaps.first;
+                  }
+                });
+              },
             );
           }).toList(),
         ),
@@ -208,6 +250,34 @@ class _CheatSheetScreenState extends State<CheatSheetScreen> {
             border: OutlineInputBorder(borderRadius: BorderRadius.circular(14)),
           ),
         ),
+        if ((_chaptersBySubject[_subject] ?? []).isNotEmpty) ...[
+          const SizedBox(height: 8),
+          Wrap(
+            spacing: 6,
+            runSpacing: 6,
+            children: (_chaptersBySubject[_subject] ?? []).map((c) {
+              return ActionChip(
+                label: Text(c, style: GoogleFonts.inter(fontSize: 12, color: AppColors.textDark)),
+                backgroundColor: AppColors.lavenderTint,
+                onPressed: () => setState(() {
+                  _chapterController.text = c;
+                  _errorMsg = null;
+                }),
+              );
+            }).toList(),
+          ),
+        ],
+        if (_errorMsg != null) ...[
+          const SizedBox(height: 14),
+          Container(
+            padding: const EdgeInsets.all(12),
+            decoration: BoxDecoration(
+              color: AppColors.errorBg,
+              borderRadius: BorderRadius.circular(12),
+            ),
+            child: Text(_errorMsg!, style: GoogleFonts.inter(fontSize: 12.5, color: AppColors.errorText)),
+          ),
+        ],
         const SizedBox(height: 22),
         SizedBox(
           height: 54,
@@ -313,11 +383,20 @@ class _CheatSheetScreenState extends State<CheatSheetScreen> {
                         children: [
                           Text(f['name'] ?? '',
                               style: GoogleFonts.poppins(fontWeight: FontWeight.w700, fontSize: 13.5, color: AppColors.deepLavender)),
-                          const SizedBox(height: 2),
-                          Text(f['formula'] ?? '',
-                              style: GoogleFonts.poppins(fontWeight: FontWeight.w600, fontSize: 15, color: AppColors.textDark)),
-                          if ((f['note'] ?? '').isNotEmpty)
-                            Text(f['note']!, style: GoogleFonts.inter(fontSize: 12, color: AppColors.textMuted)),
+                          const SizedBox(height: 4),
+                          MathText(
+                            f['formula'] ?? '',
+                            formulaMode: true,
+                            mathFontSize: 16,
+                            style: GoogleFonts.poppins(fontWeight: FontWeight.w600, fontSize: 15, color: AppColors.textDark),
+                          ),
+                          if ((f['note'] ?? '').isNotEmpty) ...[
+                            const SizedBox(height: 4),
+                            MathText(
+                              f['note']!,
+                              style: GoogleFonts.inter(fontSize: 12, color: AppColors.textMuted),
+                            ),
+                          ],
                         ],
                       ),
                     ),

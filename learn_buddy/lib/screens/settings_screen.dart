@@ -73,9 +73,15 @@ class _SettingsScreenState extends State<SettingsScreen> {
   }
 
   Future<void> _editProfile() async {
+    final user = AuthService.currentUser;
     final nameController = TextEditingController(text: studentName);
+    final schoolController = TextEditingController(text: (user?['school'] ?? '').toString());
     int tempAvatar = avatarIndex;
     int tempClass = studentClass;
+    const boards = ['CBSE', 'ICSE', 'State Board'];
+    const streams = ['Science (PCM)', 'Science (PCB)', 'Commerce', 'Humanities'];
+    String tempBoard = boards.contains(user?['board']) ? user!['board'].toString() : 'CBSE';
+    String tempStream = streams.contains(user?['stream']) ? user!['stream'].toString() : 'Science (PCM)';
 
     await showModalBottomSheet(
       context: context,
@@ -212,12 +218,78 @@ class _SettingsScreenState extends State<SettingsScreen> {
                     );
                   }).toList(),
                 ),
+                const SizedBox(height: 14),
+                Text(
+                  'Board',
+                  style: GoogleFonts.poppins(
+                    fontSize: 12,
+                    fontWeight: FontWeight.w600,
+                    color: AppColors.textMuted,
+                  ),
+                ),
+                const SizedBox(height: 6),
+                Wrap(
+                  spacing: 8,
+                  children: boards.map((b) {
+                    final sel = tempBoard == b;
+                    return ChoiceChip(
+                      label: Text(b),
+                      selected: sel,
+                      selectedColor: AppColors.primaryAction,
+                      labelStyle: GoogleFonts.poppins(
+                        fontSize: 12,
+                        fontWeight: FontWeight.w600,
+                        color: sel ? Colors.white : AppColors.textDark,
+                      ),
+                      onSelected: (_) => setSheetState(() => tempBoard = b),
+                    );
+                  }).toList(),
+                ),
+                if (tempClass == 12) ...[
+                  const SizedBox(height: 12),
+                  Text(
+                    'Stream',
+                    style: GoogleFonts.poppins(
+                      fontSize: 12,
+                      fontWeight: FontWeight.w600,
+                      color: AppColors.textMuted,
+                    ),
+                  ),
+                  const SizedBox(height: 6),
+                  Wrap(
+                    spacing: 8,
+                    runSpacing: 6,
+                    children: streams.map((st) {
+                      final sel = tempStream == st;
+                      return ChoiceChip(
+                        label: Text(st),
+                        selected: sel,
+                        selectedColor: AppColors.primaryAction,
+                        labelStyle: GoogleFonts.poppins(
+                          fontSize: 11.5,
+                          fontWeight: FontWeight.w600,
+                          color: sel ? Colors.white : AppColors.textDark,
+                        ),
+                        onSelected: (_) => setSheetState(() => tempStream = st),
+                      );
+                    }).toList(),
+                  ),
+                ],
+                const SizedBox(height: 12),
+                TextField(
+                  controller: schoolController,
+                  style: GoogleFonts.inter(fontSize: 14, color: AppColors.textDark),
+                  decoration: const InputDecoration(
+                    hintText: 'School name (optional)',
+                    prefixIcon: Icon(Icons.school_outlined, size: 20),
+                  ),
+                ),
                 const SizedBox(height: 22),
                 LavenderButton(
                   label: tr(sheetContext, 'save'),
                   showArrow: false,
                   height: 50,
-                  onTap: () {
+                  onTap: () async {
                     final updatedName = nameController.text.trim().isEmpty
                         ? studentName
                         : nameController.text.trim();
@@ -228,12 +300,17 @@ class _SettingsScreenState extends State<SettingsScreen> {
                     });
                     widget.onProfileUpdated
                         ?.call(updatedName, tempAvatar, tempClass);
-                    AuthService.updateDetails(
+                    await AuthService.updateDetails(
                       name: updatedName,
                       avatarIndex: tempAvatar,
                       studentClass: tempClass,
+                      board: tempBoard,
+                      stream: tempClass == 12 ? tempStream : 'General',
+                      school: schoolController.text.trim().isNotEmpty
+                          ? schoolController.text.trim()
+                          : null,
                     );
-                    Navigator.of(sheetContext).pop();
+                    if (sheetContext.mounted) Navigator.of(sheetContext).pop();
                   },
                 ),
                   ],
@@ -245,6 +322,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
       ),
     );
     nameController.dispose();
+    schoolController.dispose();
   }
 
   void _confirmLogout() {

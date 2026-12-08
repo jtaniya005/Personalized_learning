@@ -7,12 +7,12 @@ import '../widgets/confetti_overlay.dart';
 import 'games/brain_break_menu.dart';
 
 class PomodoroScreen extends StatefulWidget {
-  final String initialSubject;
+  final String? initialSubject;
   final String? initialTopic;
 
   const PomodoroScreen({
     super.key,
-    this.initialSubject = 'Mathematics',
+    this.initialSubject,
     this.initialTopic,
   });
 
@@ -21,19 +21,39 @@ class PomodoroScreen extends StatefulWidget {
 }
 
 class _PomodoroScreenState extends State<PomodoroScreen> {
-  final List<String> _subjects = [
-    'Mathematics', 'Physics', 'Chemistry', 'Biology', 'Science',
-    'Social Science', 'English', 'Accountancy', 'Economics',
-  ];
+  List<String> _subjects = ['Mathematics', 'Science', 'Social Science', 'English', 'Hindi'];
   final List<int> _presetMinutes = [15, 25, 45];
 
-  late String _selectedSubject = widget.initialSubject;
+  late String _selectedSubject = widget.initialSubject ?? 'Mathematics';
   int _selectedMinutes = 25;
   int _remainingSeconds = 25 * 60;
   bool _isRunning = false;
   bool _showConfetti = false;
   bool _isLogging = false;
   Timer? _timer;
+
+  @override
+  void initState() {
+    super.initState();
+    _loadStudentSubjects();
+  }
+
+  Future<void> _loadStudentSubjects() async {
+    final data = await LearningApiService.loadStudentSubjectsAndChapters();
+    if (!mounted) return;
+    final subs = List<String>.from(data.subjects);
+    if (widget.initialSubject != null &&
+        widget.initialSubject!.trim().isNotEmpty &&
+        !subs.contains(widget.initialSubject!.trim())) {
+      subs.insert(0, widget.initialSubject!.trim());
+    }
+    setState(() {
+      _subjects = subs;
+      _selectedSubject = (widget.initialSubject != null && widget.initialSubject!.trim().isNotEmpty)
+          ? widget.initialSubject!.trim()
+          : _subjects.first;
+    });
+  }
 
   static const List<String> _focusQuotes = [
     'Deep focus builds board-topper mastery.',
