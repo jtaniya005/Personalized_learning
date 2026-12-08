@@ -391,7 +391,7 @@
                 notifyState('speaking');
                 window.liveVoiceSession.playPcmChunk(msg.data, 24000);
               } else if (msg.type === 'fetching_info') {
-                const hintText = msg.text || 'Main aapke liye behtar jankari juta raha hoon...';
+                const hintText = msg.text || 'Gathering verified mentor insights...';
                 try { window.liveVoiceSession.callbacks.onStatusHint(hintText); } catch (_) {}
                 window.liveVoiceSession.isAiSpeaking = true;
                 notifyState('connecting');

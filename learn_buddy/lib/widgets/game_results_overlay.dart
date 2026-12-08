@@ -4,6 +4,7 @@ import '../state/app_settings.dart';
 import '../theme/app_theme.dart';
 import '../widgets/lavender_widgets.dart';
 import '../widgets/confetti_overlay.dart';
+import '../widgets/three_d_icons.dart';
 
 class GameResultsOverlay extends StatelessWidget {
   final int score;
@@ -54,6 +55,12 @@ class GameResultsOverlay extends StatelessWidget {
               child: Column(
                 mainAxisSize: MainAxisSize.min,
                 children: [
+                  shouldCelebrate
+                      ? ThreeDIconBadge.trophy(size: 58)
+                      : (isWin == false
+                          ? ThreeDIconBadge.brain(size: 58)
+                          : ThreeDIconBadge.handshake(size: 58)),
+                  const SizedBox(height: 14),
                   Text(
                     title,
                     textAlign: TextAlign.center,

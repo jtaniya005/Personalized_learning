@@ -5,6 +5,7 @@ import '../state/app_settings.dart';
 import '../theme/app_theme.dart';
 import '../widgets/lavender_widgets.dart';
 import '../widgets/page_transitions.dart';
+import '../widgets/three_d_icons.dart';
 import 'login_screen.dart';
 import 'class_selection_screen.dart';
 import '../services/auth_service.dart';
@@ -138,7 +139,7 @@ class _RegisterScreenState extends State<RegisterScreen> {
                     ),
                   ),
                   const SizedBox(width: 8),
-                  const Text('✨', style: TextStyle(fontSize: 22)),
+                  ThreeDIconBadge.sparkle(size: 34),
                 ],
               ),
               const SizedBox(height: 6),

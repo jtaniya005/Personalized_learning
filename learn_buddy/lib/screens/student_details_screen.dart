@@ -10,6 +10,7 @@ import '../theme/app_theme.dart';
 import '../models/mock_data.dart';
 import '../widgets/lavender_widgets.dart';
 import '../widgets/page_transitions.dart';
+import '../widgets/three_d_icons.dart';
 import '../services/auth_service.dart';
 import 'home_screen.dart';
 
@@ -1636,8 +1637,8 @@ class _StudentDetailsScreenState extends State<StudentDetailsScreen> {
             children: [
               Row(
                 children: [
-                  const Text('✨', style: TextStyle(fontSize: 16)),
-                  const SizedBox(width: 6),
+                  ThreeDIconBadge.sparkle(size: 26),
+                  const SizedBox(width: 8),
                   Text(
                     tr(context, 'academic_insight'),
                     style: GoogleFonts.poppins(

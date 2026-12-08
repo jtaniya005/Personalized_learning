@@ -652,19 +652,19 @@ class _VivaScreenState extends State<VivaScreen> {
     Color statusColor;
     if (_isListening) {
       avatarState = AvatarVoiceState.listening;
-      statusLabel = 'Listening... bolte raho, rukte hi Buddy bolega';
+      statusLabel = 'Listening to your explanation...';
       statusColor = const Color(0xFF22D3A6);
     } else if (_isThinking) {
       avatarState = AvatarVoiceState.thinking;
-      statusLabel = 'Buddy soch raha hai...';
+      statusLabel = 'Mentor is evaluating your response...';
       statusColor = const Color(0xFFF59E0B);
     } else if (_isSpeaking) {
       avatarState = AvatarVoiceState.speaking;
-      statusLabel = 'Buddy bol raha hai... (tap avatar to interrupt)';
+      statusLabel = 'Mentor is speaking · Tap avatar to interrupt';
       statusColor = const Color(0xFF7B6EF6);
     } else {
       avatarState = AvatarVoiceState.idle;
-      statusLabel = _handsFreeMode ? 'Hands-Free Ready — tap mic to speak' : 'Tap mic to speak';
+      statusLabel = _handsFreeMode ? 'Hands-Free Ready · Tap mic to speak' : 'Tap mic to speak';
       statusColor = AppColors.textMuted;
     }
 
@@ -672,7 +672,7 @@ class _VivaScreenState extends State<VivaScreen> {
     if (!_showTranscript) {
       return TalkingAvatarStage(
         voiceState: avatarState,
-        avatarName: 'Learn Buddy',
+        avatarName: 'AI Mentor',
         subtitle: '$_subject • ${_topicController.text.trim()} ($studentTurnsCount/4)',
         statusText: statusLabel,
         onAvatarOrMicTap: _toggleMic,

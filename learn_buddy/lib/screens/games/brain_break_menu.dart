@@ -5,6 +5,7 @@ import '../../state/app_settings.dart';
 import '../../theme/app_theme.dart';
 import '../../widgets/lavender_widgets.dart';
 import '../../widgets/fade_slide_in.dart';
+import '../../widgets/three_d_icons.dart';
 import '../../services/learning_api_service.dart';
 import 'math_sprint_game.dart';
 import 'memory_match_game.dart';
@@ -178,10 +179,16 @@ class _BrainBreakMenuState extends State<BrainBreakMenu> {
                 ],
                 FadeSlideIn(
                   index: 0,
-                  child: Text(
-                    tr(context, 'brain_break_heading'),
-                    style: Theme.of(context).textTheme.headlineMedium,
-                    textAlign: TextAlign.center,
+                  child: Column(
+                    children: [
+                      ThreeDIconBadge.gamepad(size: 54),
+                      const SizedBox(height: 12),
+                      Text(
+                        tr(context, 'brain_break_heading'),
+                        style: Theme.of(context).textTheme.headlineMedium,
+                        textAlign: TextAlign.center,
+                      ),
+                    ],
                   ),
                 ),
                 const SizedBox(height: 8),
@@ -200,14 +207,11 @@ class _BrainBreakMenuState extends State<BrainBreakMenu> {
                     onTap: () => setState(() => _activeGameIndex = 0),
                     child: Row(
                       children: [
-                        Container(
-                          width: 48,
-                          height: 48,
-                          decoration: BoxDecoration(
-                            color: AppColors.lavenderTint,
-                            borderRadius: BorderRadius.circular(14),
-                          ),
-                          child: Icon(Icons.calculate_rounded, color: AppColors.primaryAction),
+                        ThreeDIconBadge(
+                          icon: Icons.calculate_rounded,
+                          baseColor: AppColors.primaryAction,
+                          size: 48,
+                          iconSize: 24,
                         ),
                         const SizedBox(width: 16),
                         Expanded(
@@ -232,14 +236,11 @@ class _BrainBreakMenuState extends State<BrainBreakMenu> {
                     onTap: () => setState(() => _activeGameIndex = 1),
                     child: Row(
                       children: [
-                        Container(
-                          width: 48,
-                          height: 48,
-                          decoration: BoxDecoration(
-                            color: AppColors.lavenderTint,
-                            borderRadius: BorderRadius.circular(14),
-                          ),
-                          child: const Icon(Icons.view_module_rounded, color: AppColors.lavender),
+                        ThreeDIconBadge(
+                          icon: Icons.view_module_rounded,
+                          baseColor: AppColors.lavender,
+                          size: 48,
+                          iconSize: 24,
                         ),
                         const SizedBox(width: 16),
                         Expanded(
@@ -264,14 +265,11 @@ class _BrainBreakMenuState extends State<BrainBreakMenu> {
                     onTap: () => setState(() => _activeGameIndex = 2),
                     child: Row(
                       children: [
-                        Container(
-                          width: 48,
-                          height: 48,
-                          decoration: BoxDecoration(
-                            color: AppColors.lavenderTint,
-                            borderRadius: BorderRadius.circular(14),
-                          ),
-                          child: Icon(Icons.grid_3x3_rounded, color: AppColors.primaryAction),
+                        ThreeDIconBadge(
+                          icon: Icons.grid_3x3_rounded,
+                          baseColor: const Color(0xFF10B981),
+                          size: 48,
+                          iconSize: 24,
                         ),
                         const SizedBox(width: 16),
                         Expanded(

@@ -8,10 +8,31 @@ import '../widgets/fade_slide_in.dart';
 import '../widgets/lavender_widgets.dart';
 import '../widgets/custom_theme_switch.dart';
 import '../widgets/page_transitions.dart';
+import '../widgets/three_d_icons.dart';
 import '../models/mock_data.dart';
 import 'auth_choice_screen.dart';
 import '../services/auth_service.dart';
 import '../services/learning_api_service.dart';
+
+class _ProfileMarkRow {
+  final TextEditingController subjectCtrl;
+  final TextEditingController obtainedCtrl;
+  final TextEditingController totalCtrl;
+
+  _ProfileMarkRow({
+    String subject = '',
+    String obtained = '',
+    String total = '100',
+  })  : subjectCtrl = TextEditingController(text: subject),
+        obtainedCtrl = TextEditingController(text: obtained),
+        totalCtrl = TextEditingController(text: total);
+
+  void dispose() {
+    subjectCtrl.dispose();
+    obtainedCtrl.dispose();
+    totalCtrl.dispose();
+  }
+}
 
 class SettingsScreen extends StatefulWidget {
   final int studentClass;
@@ -83,6 +104,58 @@ class _SettingsScreenState extends State<SettingsScreen> {
     String tempBoard = boards.contains(user?['board']) ? user!['board'].toString() : 'CBSE';
     String tempStream = streams.contains(user?['stream']) ? user!['stream'].toString() : 'Science (PCM)';
 
+    // Seed editable subject & marks rows from marksheet_data or subjects
+    final markRows = <_ProfileMarkRow>[];
+    final existingMarks = (user?['marksheet_data'] is Map)
+        ? ((user!['marksheet_data']['marks'] as List?) ?? [])
+        : [];
+    if (existingMarks.isNotEmpty) {
+      for (final m in existingMarks.whereType<Map>()) {
+        final sub = (m['subject'] ?? '').toString().trim();
+        if (sub.isEmpty) continue;
+        final obtVal = m['marks_obtained'] ?? m['obtained'];
+        final totVal = m['total_marks'] ?? m['total'] ?? 100;
+        final obtStr = obtVal is num
+            ? (obtVal % 1 == 0 ? obtVal.toInt().toString() : obtVal.toStringAsFixed(1))
+            : (obtVal ?? '').toString();
+        final totStr = totVal is num
+            ? (totVal % 1 == 0 ? totVal.toInt().toString() : totVal.toStringAsFixed(1))
+            : (totVal ?? '100').toString();
+        markRows.add(_ProfileMarkRow(subject: sub, obtained: obtStr, total: totStr));
+      }
+    } else {
+      final profileSubs = ((user?['subjects'] as List?) ?? [])
+          .map((e) => e.toString().trim())
+          .where((e) => e.isNotEmpty)
+          .toList();
+      final defaults = profileSubs.isNotEmpty
+          ? profileSubs
+          : (tempClass == 10
+              ? ['Mathematics', 'Science', 'Social Science', 'English', 'Hindi']
+              : ['Physics', 'Chemistry', 'Mathematics', 'English']);
+      for (final sub in defaults) {
+        markRows.add(_ProfileMarkRow(subject: sub, obtained: '', total: '100'));
+      }
+    }
+
+    double? calcOverallPercent() {
+      double got = 0;
+      double tot = 0;
+      for (final r in markRows) {
+        final o = double.tryParse(r.obtainedCtrl.text.trim());
+        final t = double.tryParse(r.totalCtrl.text.trim()) ?? 100;
+        if (r.subjectCtrl.text.trim().isNotEmpty && o != null && t > 0) {
+          got += o;
+          tot += t;
+        }
+      }
+      if (tot <= 0) return null;
+      return (got / tot) * 100.0;
+    }
+
+    bool isSaving = false;
+    String? formError;
+
     await showModalBottomSheet(
       context: context,
       isScrollControlled: true,
@@ -92,237 +165,516 @@ class _SettingsScreenState extends State<SettingsScreen> {
           bottom: MediaQuery.of(sheetContext).viewInsets.bottom,
         ),
         child: StatefulBuilder(
-          builder: (sheetContext, setSheetState) => Container(
-            padding: const EdgeInsets.fromLTRB(24, 14, 24, 30),
-            decoration: BoxDecoration(
-              color: AppColors.paperCard,
-              borderRadius:
-                  const BorderRadius.vertical(top: Radius.circular(28)),
-              border: Border(top: BorderSide(color: AppColors.rule)),
-            ),
-            child: SafeArea(
-              top: false,
-              child: SingleChildScrollView(
-                child: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                Center(
-                  child: Container(
-                    width: 42,
-                    height: 4.5,
-                    decoration: BoxDecoration(
-                      color: AppColors.dotInactive,
-                      borderRadius: BorderRadius.circular(3),
-                    ),
-                  ),
-                ),
-                const SizedBox(height: 18),
-                Text(
-                  tr(sheetContext, 'edit_profile_title'),
-                  style: GoogleFonts.poppins(
-                    fontSize: 20,
-                    fontWeight: FontWeight.w700,
-                    color: AppColors.textDark,
-                  ),
-                ),
-                const SizedBox(height: 16),
-                Text(
-                  tr(sheetContext, 'pick_avatar'),
-                  style: GoogleFonts.poppins(
-                    fontSize: 12,
-                    fontWeight: FontWeight.w600,
-                    color: AppColors.textMuted,
-                  ),
-                ),
-                const SizedBox(height: 10),
-                SizedBox(
-                  height: 58,
-                  child: ListView.separated(
-                    scrollDirection: Axis.horizontal,
-                    itemCount: avatarOptions.length,
-                    separatorBuilder: (_, __) => const SizedBox(width: 10),
-                    itemBuilder: (context, i) {
-                      final a = avatarOptions[i];
-                      final selected = tempAvatar == i;
-                      return GestureDetector(
-                        onTap: () => setSheetState(() => tempAvatar = i),
-                        child: AnimatedContainer(
-                          duration: const Duration(milliseconds: 180),
-                          width: 52,
-                          height: 52,
+          builder: (sheetContext, setSheetState) {
+            final overallPct = calcOverallPercent();
+            return Container(
+              constraints: BoxConstraints(
+                maxHeight: MediaQuery.of(sheetContext).size.height * 0.88,
+              ),
+              padding: const EdgeInsets.fromLTRB(22, 14, 22, 24),
+              decoration: BoxDecoration(
+                color: AppColors.paperCard,
+                borderRadius:
+                    const BorderRadius.vertical(top: Radius.circular(28)),
+                border: Border(top: BorderSide(color: AppColors.rule)),
+              ),
+              child: SafeArea(
+                top: false,
+                child: SingleChildScrollView(
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Center(
+                        child: Container(
+                          width: 42,
+                          height: 4.5,
                           decoration: BoxDecoration(
-                            gradient: LinearGradient(colors: a.gradient),
-                            shape: BoxShape.circle,
-                            border: Border.all(
-                              color: selected
-                                  ? AppColors.primaryAction
-                                  : Colors.transparent,
-                              width: 3,
-                            ),
-                          ),
-                          alignment: Alignment.center,
-                          child: Icon(a.icon, color: Colors.white, size: 22),
-                        ),
-                      );
-                    },
-                  ),
-                ),
-                const SizedBox(height: 16),
-                TextField(
-                  controller: nameController,
-                  style: GoogleFonts.inter(
-                    fontSize: 14.5,
-                    color: AppColors.textDark,
-                  ),
-                  decoration: InputDecoration(
-                    hintText: tr(sheetContext, 'full_name_hint'),
-                    prefixIcon:
-                        const Icon(Icons.person_outline_rounded, size: 20),
-                  ),
-                ),
-                const SizedBox(height: 16),
-                Row(
-                  children: [10, 12].map((c) {
-                    final selected = tempClass == c;
-                    return Expanded(
-                      child: GestureDetector(
-                        onTap: () => setSheetState(() => tempClass = c),
-                        child: AnimatedContainer(
-                          duration: const Duration(milliseconds: 180),
-                          margin: EdgeInsets.only(right: c == 10 ? 12 : 0),
-                          padding: const EdgeInsets.symmetric(vertical: 12),
-                          alignment: Alignment.center,
-                          decoration: BoxDecoration(
-                            color: selected
-                                ? AppColors.primaryAction
-                                : AppColors.paper,
-                            borderRadius: BorderRadius.circular(14),
-                            border: Border.all(
-                              color: selected
-                                  ? AppColors.primaryAction
-                                  : AppColors.rule,
-                            ),
-                          ),
-                          child: Text(
-                            'Class $c',
-                            style: GoogleFonts.poppins(
-                              fontWeight: FontWeight.w600,
-                              color: selected
-                                  ? Colors.white
-                                  : AppColors.textMuted,
-                            ),
+                            color: AppColors.dotInactive,
+                            borderRadius: BorderRadius.circular(3),
                           ),
                         ),
                       ),
-                    );
-                  }).toList(),
-                ),
-                const SizedBox(height: 14),
-                Text(
-                  'Board',
-                  style: GoogleFonts.poppins(
-                    fontSize: 12,
-                    fontWeight: FontWeight.w600,
-                    color: AppColors.textMuted,
-                  ),
-                ),
-                const SizedBox(height: 6),
-                Wrap(
-                  spacing: 8,
-                  children: boards.map((b) {
-                    final sel = tempBoard == b;
-                    return ChoiceChip(
-                      label: Text(b),
-                      selected: sel,
-                      selectedColor: AppColors.primaryAction,
-                      labelStyle: GoogleFonts.poppins(
-                        fontSize: 12,
-                        fontWeight: FontWeight.w600,
-                        color: sel ? Colors.white : AppColors.textDark,
+                      const SizedBox(height: 16),
+                      Text(
+                        tr(sheetContext, 'edit_profile_title'),
+                        style: GoogleFonts.poppins(
+                          fontSize: 20,
+                          fontWeight: FontWeight.w700,
+                          color: AppColors.textDark,
+                        ),
                       ),
-                      onSelected: (_) => setSheetState(() => tempBoard = b),
-                    );
-                  }).toList(),
-                ),
-                if (tempClass == 12) ...[
-                  const SizedBox(height: 12),
-                  Text(
-                    'Stream',
-                    style: GoogleFonts.poppins(
-                      fontSize: 12,
-                      fontWeight: FontWeight.w600,
-                      color: AppColors.textMuted,
-                    ),
-                  ),
-                  const SizedBox(height: 6),
-                  Wrap(
-                    spacing: 8,
-                    runSpacing: 6,
-                    children: streams.map((st) {
-                      final sel = tempStream == st;
-                      return ChoiceChip(
-                        label: Text(st),
-                        selected: sel,
-                        selectedColor: AppColors.primaryAction,
-                        labelStyle: GoogleFonts.poppins(
-                          fontSize: 11.5,
+                      const SizedBox(height: 14),
+                      Text(
+                        tr(sheetContext, 'pick_avatar'),
+                        style: GoogleFonts.poppins(
+                          fontSize: 12,
                           fontWeight: FontWeight.w600,
-                          color: sel ? Colors.white : AppColors.textDark,
+                          color: AppColors.textMuted,
                         ),
-                        onSelected: (_) => setSheetState(() => tempStream = st),
-                      );
-                    }).toList(),
+                      ),
+                      const SizedBox(height: 10),
+                      SizedBox(
+                        height: 58,
+                        child: ListView.separated(
+                          scrollDirection: Axis.horizontal,
+                          itemCount: avatarOptions.length,
+                          separatorBuilder: (_, __) => const SizedBox(width: 10),
+                          itemBuilder: (context, i) {
+                            final a = avatarOptions[i];
+                            final selected = tempAvatar == i;
+                            return GestureDetector(
+                              onTap: () => setSheetState(() => tempAvatar = i),
+                              child: AnimatedContainer(
+                                duration: const Duration(milliseconds: 180),
+                                padding: const EdgeInsets.all(2),
+                                decoration: BoxDecoration(
+                                  shape: BoxShape.circle,
+                                  border: Border.all(
+                                    color: selected
+                                        ? AppColors.primaryAction
+                                        : Colors.transparent,
+                                    width: 2.5,
+                                  ),
+                                ),
+                                child: ThreeDIconBadge(
+                                  icon: a.icon,
+                                  baseColor: a.gradient.first,
+                                  secondaryColor: a.gradient.last,
+                                  size: 46,
+                                  iconSize: 21,
+                                  isCircle: true,
+                                ),
+                              ),
+                            );
+                          },
+                        ),
+                      ),
+                      const SizedBox(height: 14),
+                      TextField(
+                        controller: nameController,
+                        style: GoogleFonts.inter(
+                          fontSize: 14.5,
+                          color: AppColors.textDark,
+                        ),
+                        decoration: InputDecoration(
+                          labelText: 'Full Name',
+                          hintText: tr(sheetContext, 'full_name_hint'),
+                          prefixIcon:
+                              const Icon(Icons.person_outline_rounded, size: 20),
+                        ),
+                      ),
+                      const SizedBox(height: 14),
+                      Text(
+                        'Class',
+                        style: GoogleFonts.poppins(
+                          fontSize: 12,
+                          fontWeight: FontWeight.w600,
+                          color: AppColors.textMuted,
+                        ),
+                      ),
+                      const SizedBox(height: 6),
+                      Row(
+                        children: [10, 12].map((c) {
+                          final selected = tempClass == c;
+                          return Expanded(
+                            child: GestureDetector(
+                              onTap: () {
+                                setSheetState(() {
+                                  tempClass = c;
+                                  final allEmpty = markRows.every(
+                                      (r) => r.obtainedCtrl.text.trim().isEmpty);
+                                  if (allEmpty) {
+                                    for (final r in markRows) {
+                                      r.dispose();
+                                    }
+                                    markRows.clear();
+                                    final defaults = c == 10
+                                        ? ['Mathematics', 'Science', 'Social Science', 'English', 'Hindi']
+                                        : ['Physics', 'Chemistry', 'Mathematics', 'English'];
+                                    for (final sub in defaults) {
+                                      markRows.add(_ProfileMarkRow(subject: sub));
+                                    }
+                                  }
+                                });
+                              },
+                              child: AnimatedContainer(
+                                duration: const Duration(milliseconds: 180),
+                                margin: EdgeInsets.only(right: c == 10 ? 12 : 0),
+                                padding: const EdgeInsets.symmetric(vertical: 12),
+                                alignment: Alignment.center,
+                                decoration: BoxDecoration(
+                                  color: selected
+                                      ? AppColors.primaryAction
+                                      : AppColors.paper,
+                                  borderRadius: BorderRadius.circular(14),
+                                  border: Border.all(
+                                    color: selected
+                                        ? AppColors.primaryAction
+                                        : AppColors.rule,
+                                  ),
+                                ),
+                                child: Text(
+                                  'Class $c',
+                                  style: GoogleFonts.poppins(
+                                    fontWeight: FontWeight.w600,
+                                    color: selected
+                                        ? Colors.white
+                                        : AppColors.textMuted,
+                                  ),
+                                ),
+                              ),
+                            ),
+                          );
+                        }).toList(),
+                      ),
+                      const SizedBox(height: 14),
+                      Text(
+                        'Board',
+                        style: GoogleFonts.poppins(
+                          fontSize: 12,
+                          fontWeight: FontWeight.w600,
+                          color: AppColors.textMuted,
+                        ),
+                      ),
+                      const SizedBox(height: 6),
+                      Wrap(
+                        spacing: 8,
+                        children: boards.map((b) {
+                          final sel = tempBoard == b;
+                          return ChoiceChip(
+                            label: Text(b),
+                            selected: sel,
+                            selectedColor: AppColors.primaryAction,
+                            labelStyle: GoogleFonts.poppins(
+                              fontSize: 12,
+                              fontWeight: FontWeight.w600,
+                              color: sel ? Colors.white : AppColors.textDark,
+                            ),
+                            onSelected: (_) => setSheetState(() => tempBoard = b),
+                          );
+                        }).toList(),
+                      ),
+                      if (tempClass == 12) ...[
+                        const SizedBox(height: 12),
+                        Text(
+                          'Stream',
+                          style: GoogleFonts.poppins(
+                            fontSize: 12,
+                            fontWeight: FontWeight.w600,
+                            color: AppColors.textMuted,
+                          ),
+                        ),
+                        const SizedBox(height: 6),
+                        Wrap(
+                          spacing: 8,
+                          runSpacing: 6,
+                          children: streams.map((st) {
+                            final sel = tempStream == st;
+                            return ChoiceChip(
+                              label: Text(st),
+                              selected: sel,
+                              selectedColor: AppColors.primaryAction,
+                              labelStyle: GoogleFonts.poppins(
+                                fontSize: 11.5,
+                                fontWeight: FontWeight.w600,
+                                color: sel ? Colors.white : AppColors.textDark,
+                              ),
+                              onSelected: (_) => setSheetState(() => tempStream = st),
+                            );
+                          }).toList(),
+                        ),
+                      ],
+                      const SizedBox(height: 12),
+                      TextField(
+                        controller: schoolController,
+                        style: GoogleFonts.inter(fontSize: 14, color: AppColors.textDark),
+                        decoration: const InputDecoration(
+                          labelText: 'School',
+                          hintText: 'School name (optional)',
+                          prefixIcon: Icon(Icons.school_outlined, size: 20),
+                        ),
+                      ),
+                      const SizedBox(height: 18),
+
+                      // ── Subjects & Marks Section ──
+                      Row(
+                        children: [
+                          Expanded(
+                            child: Row(
+                              children: [
+                                Text(
+                                  'Subjects & Marks',
+                                  style: GoogleFonts.poppins(
+                                    fontSize: 13.5,
+                                    fontWeight: FontWeight.w700,
+                                    color: AppColors.textDark,
+                                  ),
+                                ),
+                                if (overallPct != null) ...[
+                                  const SizedBox(width: 8),
+                                  Container(
+                                    padding: const EdgeInsets.symmetric(
+                                      horizontal: 8,
+                                      vertical: 3,
+                                    ),
+                                    decoration: BoxDecoration(
+                                      color: AppColors.lavenderTint,
+                                      borderRadius: BorderRadius.circular(10),
+                                    ),
+                                    child: Text(
+                                      '${overallPct.toStringAsFixed(1)}%',
+                                      style: GoogleFonts.poppins(
+                                        fontSize: 11,
+                                        fontWeight: FontWeight.w700,
+                                        color: AppColors.primaryText,
+                                      ),
+                                    ),
+                                  ),
+                                ],
+                              ],
+                            ),
+                          ),
+                          TextButton.icon(
+                            onPressed: () {
+                              setSheetState(() {
+                                markRows.add(_ProfileMarkRow());
+                              });
+                            },
+                            icon: Icon(
+                              Icons.add_circle_outline_rounded,
+                              size: 16,
+                              color: AppColors.primaryText,
+                            ),
+                            label: Text(
+                              'Add Subject',
+                              style: GoogleFonts.poppins(
+                                fontSize: 12,
+                                fontWeight: FontWeight.w600,
+                                color: AppColors.primaryText,
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
+                      const SizedBox(height: 6),
+                      ...markRows.asMap().entries.map((entry) {
+                        final idx = entry.key;
+                        final row = entry.value;
+                        return Padding(
+                          padding: const EdgeInsets.only(bottom: 8),
+                          child: Row(
+                            children: [
+                              Expanded(
+                                flex: 5,
+                                child: TextField(
+                                  controller: row.subjectCtrl,
+                                  onChanged: (_) => setSheetState(() {}),
+                                  style: GoogleFonts.inter(
+                                    fontSize: 13,
+                                    color: AppColors.textDark,
+                                  ),
+                                  decoration: InputDecoration(
+                                    hintText: 'Subject',
+                                    isDense: true,
+                                    contentPadding: const EdgeInsets.symmetric(
+                                      horizontal: 10,
+                                      vertical: 10,
+                                    ),
+                                    border: OutlineInputBorder(
+                                      borderRadius: BorderRadius.circular(12),
+                                    ),
+                                  ),
+                                ),
+                              ),
+                              const SizedBox(width: 6),
+                              Expanded(
+                                flex: 2,
+                                child: TextField(
+                                  controller: row.obtainedCtrl,
+                                  keyboardType: const TextInputType.numberWithOptions(
+                                      decimal: true),
+                                  onChanged: (_) => setSheetState(() {}),
+                                  textAlign: TextAlign.center,
+                                  style: GoogleFonts.poppins(
+                                    fontSize: 13,
+                                    fontWeight: FontWeight.w600,
+                                    color: AppColors.textDark,
+                                  ),
+                                  decoration: InputDecoration(
+                                    hintText: 'Marks',
+                                    isDense: true,
+                                    contentPadding: const EdgeInsets.symmetric(
+                                      horizontal: 6,
+                                      vertical: 10,
+                                    ),
+                                    border: OutlineInputBorder(
+                                      borderRadius: BorderRadius.circular(12),
+                                    ),
+                                  ),
+                                ),
+                              ),
+                              Padding(
+                                padding: const EdgeInsets.symmetric(horizontal: 4),
+                                child: Text(
+                                  '/',
+                                  style: GoogleFonts.inter(
+                                    fontSize: 13,
+                                    color: AppColors.textMuted,
+                                  ),
+                                ),
+                              ),
+                              Expanded(
+                                flex: 2,
+                                child: TextField(
+                                  controller: row.totalCtrl,
+                                  keyboardType: const TextInputType.numberWithOptions(
+                                      decimal: true),
+                                  onChanged: (_) => setSheetState(() {}),
+                                  textAlign: TextAlign.center,
+                                  style: GoogleFonts.inter(
+                                    fontSize: 13,
+                                    color: AppColors.textMuted,
+                                  ),
+                                  decoration: InputDecoration(
+                                    hintText: '100',
+                                    isDense: true,
+                                    contentPadding: const EdgeInsets.symmetric(
+                                      horizontal: 6,
+                                      vertical: 10,
+                                    ),
+                                    border: OutlineInputBorder(
+                                      borderRadius: BorderRadius.circular(12),
+                                    ),
+                                  ),
+                                ),
+                              ),
+                              if (markRows.length > 1)
+                                IconButton(
+                                  visualDensity: VisualDensity.compact,
+                                  icon: Icon(
+                                    Icons.close_rounded,
+                                    size: 18,
+                                    color: AppColors.textSubtle,
+                                  ),
+                                  onPressed: () {
+                                    setSheetState(() {
+                                      final removed = markRows.removeAt(idx);
+                                      removed.dispose();
+                                    });
+                                  },
+                                ),
+                            ],
+                          ),
+                        );
+                      }),
+
+                      if (formError != null) ...[
+                        const SizedBox(height: 6),
+                        Text(
+                          formError!,
+                          style: GoogleFonts.inter(
+                            fontSize: 12,
+                            color: AppColors.errorAction,
+                            fontWeight: FontWeight.w500,
+                          ),
+                        ),
+                      ],
+                      const SizedBox(height: 18),
+                      LavenderButton(
+                        label: isSaving ? 'Saving...' : tr(sheetContext, 'save'),
+                        showArrow: false,
+                        height: 50,
+                        onTap: isSaving
+                            ? () {}
+                            : () async {
+                                final updatedName = nameController.text.trim().isEmpty
+                                    ? studentName
+                                    : nameController.text.trim();
+
+                                final parsedMarks = <Map<String, dynamic>>[];
+                                final subjectNames = <String>[];
+                                for (final r in markRows) {
+                                  final sub = r.subjectCtrl.text.trim();
+                                  if (sub.isEmpty) continue;
+                                  subjectNames.add(sub);
+                                  final obtRaw = r.obtainedCtrl.text.trim();
+                                  if (obtRaw.isEmpty) continue;
+                                  final obt = double.tryParse(obtRaw);
+                                  final tot = double.tryParse(r.totalCtrl.text.trim()) ?? 100.0;
+                                  if (obt == null || obt < 0 || tot <= 0 || obt > tot) {
+                                    setSheetState(() {
+                                      formError =
+                                          'Enter valid marks for $sub (0 to ${tot.toInt()}).';
+                                    });
+                                    return;
+                                  }
+                                  parsedMarks.add({
+                                    'subject': sub,
+                                    'marks_obtained': obt,
+                                    'total_marks': tot,
+                                  });
+                                }
+
+                                setSheetState(() {
+                                  isSaving = true;
+                                  formError = null;
+                                });
+
+                                await AuthService.updateDetails(
+                                  name: updatedName,
+                                  avatarIndex: tempAvatar,
+                                  studentClass: tempClass,
+                                  board: tempBoard,
+                                  stream: tempClass == 12 ? tempStream : 'General',
+                                  subjects: subjectNames.isNotEmpty ? subjectNames : null,
+                                  school: schoolController.text.trim().isNotEmpty
+                                      ? schoolController.text.trim()
+                                      : null,
+                                );
+
+                                if (parsedMarks.isNotEmpty) {
+                                  await AuthService.saveMarksheet({
+                                    'marks': parsedMarks,
+                                    'detected_class': tempClass,
+                                    'detected_name': updatedName,
+                                    'term_label': 'Profile Update',
+                                  });
+                                }
+
+                                if (mounted) {
+                                  setState(() {
+                                    studentName = updatedName;
+                                    avatarIndex = tempAvatar;
+                                    studentClass = tempClass;
+                                  });
+                                  widget.onProfileUpdated
+                                      ?.call(updatedName, tempAvatar, tempClass);
+                                }
+                                if (sheetContext.mounted) {
+                                  Navigator.of(sheetContext).pop();
+                                }
+                                if (mounted) {
+                                  _showToast(parsedMarks.isNotEmpty
+                                      ? 'Profile & marks updated!'
+                                      : 'Profile updated!');
+                                }
+                              },
+                      ),
+                    ],
                   ),
-                ],
-                const SizedBox(height: 12),
-                TextField(
-                  controller: schoolController,
-                  style: GoogleFonts.inter(fontSize: 14, color: AppColors.textDark),
-                  decoration: const InputDecoration(
-                    hintText: 'School name (optional)',
-                    prefixIcon: Icon(Icons.school_outlined, size: 20),
-                  ),
-                ),
-                const SizedBox(height: 22),
-                LavenderButton(
-                  label: tr(sheetContext, 'save'),
-                  showArrow: false,
-                  height: 50,
-                  onTap: () async {
-                    final updatedName = nameController.text.trim().isEmpty
-                        ? studentName
-                        : nameController.text.trim();
-                    setState(() {
-                      studentName = updatedName;
-                      avatarIndex = tempAvatar;
-                      studentClass = tempClass;
-                    });
-                    widget.onProfileUpdated
-                        ?.call(updatedName, tempAvatar, tempClass);
-                    await AuthService.updateDetails(
-                      name: updatedName,
-                      avatarIndex: tempAvatar,
-                      studentClass: tempClass,
-                      board: tempBoard,
-                      stream: tempClass == 12 ? tempStream : 'General',
-                      school: schoolController.text.trim().isNotEmpty
-                          ? schoolController.text.trim()
-                          : null,
-                    );
-                    if (sheetContext.mounted) Navigator.of(sheetContext).pop();
-                  },
-                ),
-                  ],
                 ),
               ),
-            ),
-          ),
+            );
+          },
         ),
       ),
     );
     nameController.dispose();
     schoolController.dispose();
+    for (final r in markRows) {
+      r.dispose();
+    }
   }
 
   void _confirmLogout() {
@@ -473,69 +825,112 @@ class _SettingsScreenState extends State<SettingsScreen> {
                         ),
                       ],
                     ),
-                    child: Row(
-                      children: [
-                        Container(
-                          width: 54,
-                          height: 54,
-                          decoration: BoxDecoration(
-                            color: AppColors.lavenderTint,
-                            shape: BoxShape.circle,
-                            border: Border.all(
-                              color: AppColors.borderHighlight,
-                              width: 1.4,
+                    child: Builder(
+                      builder: (_) {
+                        final user = AuthService.currentUser;
+                        final marksMap = user?['marksheet_data'];
+                        final pct = (marksMap is Map)
+                            ? (marksMap['percentage'] as num?)?.toDouble()
+                            : null;
+                        final marksList = (marksMap is Map && marksMap['marks'] is List)
+                            ? (marksMap['marks'] as List).whereType<Map>().toList()
+                            : <Map>[];
+                        return Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Row(
+                              children: [
+                                ThreeDIconBadge(
+                                  icon: avatar.icon,
+                                  baseColor: avatar.gradient.first,
+                                  secondaryColor: avatar.gradient.last,
+                                  size: 54,
+                                  iconSize: 25,
+                                  isCircle: true,
+                                ),
+                                const SizedBox(width: 14),
+                                Expanded(
+                                  child: Column(
+                                    crossAxisAlignment: CrossAxisAlignment.start,
+                                    children: [
+                                      Text(
+                                        studentName,
+                                        style: GoogleFonts.poppins(
+                                          fontSize: 17,
+                                          fontWeight: FontWeight.w700,
+                                          color: AppColors.textDark,
+                                        ),
+                                      ),
+                                      const SizedBox(height: 2),
+                                      Text(
+                                        pct != null
+                                            ? '${tr(context, 'class_label')} $studentClass • ${pct.toStringAsFixed(1)}% Avg'
+                                            : '${tr(context, 'class_label')} $studentClass • Level 4 Learner',
+                                        style: GoogleFonts.inter(
+                                          fontSize: 12.5,
+                                          color: AppColors.textMuted,
+                                        ),
+                                      ),
+                                    ],
+                                  ),
+                                ),
+                                Container(
+                                  padding: const EdgeInsets.symmetric(
+                                    horizontal: 12,
+                                    vertical: 7,
+                                  ),
+                                  decoration: BoxDecoration(
+                                    color: AppColors.lavenderTint,
+                                    borderRadius: BorderRadius.circular(12),
+                                  ),
+                                  child: Text(
+                                    tr(context, 'edit_profile'),
+                                    style: GoogleFonts.poppins(
+                                      fontSize: 11.5,
+                                      fontWeight: FontWeight.w600,
+                                      color: AppColors.primaryText,
+                                    ),
+                                  ),
+                                ),
+                              ],
                             ),
-                          ),
-                          alignment: Alignment.center,
-                          child: Icon(
-                            avatar.icon,
-                            color: AppColors.primaryText,
-                            size: 26,
-                          ),
-                        ),
-                        const SizedBox(width: 14),
-                        Expanded(
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              Text(
-                                studentName,
-                                style: GoogleFonts.poppins(
-                                  fontSize: 17,
-                                  fontWeight: FontWeight.w700,
-                                  color: AppColors.textDark,
-                                ),
-                              ),
-                              const SizedBox(height: 2),
-                              Text(
-                                '${tr(context, 'class_label')} $studentClass • Level 4 Learner',
-                                style: GoogleFonts.inter(
-                                  fontSize: 12.5,
-                                  color: AppColors.textMuted,
-                                ),
+                            if (marksList.isNotEmpty) ...[
+                              const SizedBox(height: 12),
+                              Divider(height: 1, color: AppColors.divider),
+                              const SizedBox(height: 10),
+                              Wrap(
+                                spacing: 6,
+                                runSpacing: 6,
+                                children: marksList.take(5).map((m) {
+                                  final sub = (m['subject'] ?? '').toString();
+                                  final obt = m['marks_obtained'] ?? m['obtained'] ?? 0;
+                                  final tot = m['total_marks'] ?? m['total'] ?? 100;
+                                  final obtNum = obt is num ? obt.toInt() : obt;
+                                  final totNum = tot is num ? tot.toInt() : tot;
+                                  return Container(
+                                    padding: const EdgeInsets.symmetric(
+                                      horizontal: 9,
+                                      vertical: 4,
+                                    ),
+                                    decoration: BoxDecoration(
+                                      color: AppColors.lavenderTint.withOpacity(0.65),
+                                      borderRadius: BorderRadius.circular(10),
+                                    ),
+                                    child: Text(
+                                      '$sub $obtNum/$totNum',
+                                      style: GoogleFonts.inter(
+                                        fontSize: 11,
+                                        fontWeight: FontWeight.w600,
+                                        color: AppColors.primaryText,
+                                      ),
+                                    ),
+                                  );
+                                }).toList(),
                               ),
                             ],
-                          ),
-                        ),
-                        Container(
-                          padding: const EdgeInsets.symmetric(
-                            horizontal: 12,
-                            vertical: 7,
-                          ),
-                          decoration: BoxDecoration(
-                            color: AppColors.lavenderTint,
-                            borderRadius: BorderRadius.circular(12),
-                          ),
-                          child: Text(
-                            tr(context, 'edit_profile'),
-                            style: GoogleFonts.poppins(
-                              fontSize: 11.5,
-                              fontWeight: FontWeight.w600,
-                              color: AppColors.primaryText,
-                            ),
-                          ),
-                        ),
-                      ],
+                          ],
+                        );
+                      },
                     ),
                   ),
                 ),
@@ -1102,15 +1497,11 @@ class _SettingIcon extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return Container(
-      width: 42,
-      height: 42,
-      decoration: BoxDecoration(
-        color: bg,
-        borderRadius: BorderRadius.circular(13),
-      ),
-      alignment: Alignment.center,
-      child: Icon(icon, color: color, size: 20),
+    return ThreeDIconBadge(
+      icon: icon,
+      baseColor: color,
+      size: 42,
+      iconSize: 20,
     );
   }
 }

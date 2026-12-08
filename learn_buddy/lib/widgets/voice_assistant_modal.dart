@@ -423,10 +423,10 @@ class _VoiceAssistantModalState extends State<VoiceAssistantModal> {
                       const SizedBox(width: 6),
                       Text(
                         _state == AssistantState.speaking
-                            ? 'AI Buddy is speaking...'
+                            ? 'AI Mentor is speaking...'
                             : _state == AssistantState.listening
                                 ? 'Listening... (Speak your question)'
-                                : 'Thinking...',
+                                : 'Connecting to your mentor...',
                         style: GoogleFonts.poppins(
                           fontSize: 12.5,
                           fontWeight: FontWeight.w600,
@@ -493,7 +493,7 @@ class _VoiceAssistantModalState extends State<VoiceAssistantModal> {
                           Icon(Icons.auto_awesome_rounded, size: 14, color: AppColors.primaryText),
                           const SizedBox(width: 6),
                           Text(
-                            'AI Buddy:',
+                            'AI Mentor:',
                             style: GoogleFonts.poppins(
                               fontSize: 11,
                               color: AppColors.primaryText,

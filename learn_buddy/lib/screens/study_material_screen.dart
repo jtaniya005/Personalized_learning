@@ -5,6 +5,7 @@ import '../state/app_settings.dart';
 import '../theme/app_theme.dart';
 import '../widgets/fade_slide_in.dart';
 import '../widgets/page_transitions.dart';
+import '../widgets/three_d_icons.dart';
 import '../services/auth_service.dart';
 import '../services/learning_api_service.dart';
 import 'ai_chat_screen.dart';
@@ -450,9 +451,18 @@ class _StudyMaterialScreenState extends State<StudyMaterialScreen> {
                     const SizedBox(height: 10),
                     GestureDetector(
                       onTap: () => Navigator.of(context).push(FadeSlidePageRoute(page: const CareerRoadmapScreen())),
-                      child: Text(
-                        '★ ${_careerRecs.length} Career Pathways matched to your marks → Explore',
-                        style: GoogleFonts.inter(fontSize: 12, color: Colors.white.withOpacity(0.95)),
+                      child: Row(
+                        children: [
+                          ThreeDIconBadge.compass(size: 22),
+                          const SizedBox(width: 8),
+                          Expanded(
+                            child: Text(
+                              '${_careerRecs.length} Career Pathways matched to your marks · Explore',
+                              style: GoogleFonts.inter(fontSize: 12, color: Colors.white.withOpacity(0.95)),
+                            ),
+                          ),
+                          const Icon(Icons.arrow_forward_rounded, size: 15, color: Colors.white),
+                        ],
                       ),
                     ),
                   ],

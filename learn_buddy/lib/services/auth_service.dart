@@ -206,7 +206,23 @@ class AuthService {
       }
       return {'success': false, 'message': data['detail'] ?? 'Update failed'};
     } catch (e) {
-      return {'success': false, 'message': 'Network error: $e'};
+      // Persist locally so profile edits still apply smoothly even if offline
+      final local = Map<String, dynamic>.from(_cachedUser ?? {});
+      if (name != null) local['name'] = name;
+      if (studentClass != null) local['student_class'] = studentClass;
+      if (school != null) local['school'] = school;
+      if (board != null) local['board'] = board;
+      if (stream != null) local['stream'] = stream;
+      if (subjects != null) local['subjects'] = subjects;
+      if (avatarIndex != null) local['avatar_index'] = avatarIndex;
+      if (profilePhoto != null) local['profile_photo'] = profilePhoto;
+      if (dailyGoalMinutes != null) local['daily_goal_minutes'] = dailyGoalMinutes;
+      if (local.isNotEmpty) {
+        _cachedUser = local;
+        final prefs = await SharedPreferences.getInstance();
+        await prefs.setString('auth_user_json', jsonEncode(local));
+      }
+      return {'success': false, 'message': 'Saved locally (offline): $e'};
     }
   }
 
@@ -290,7 +306,40 @@ class AuthService {
       }
       return {'success': false, 'message': data['detail'] ?? 'Failed to save marks'};
     } catch (e) {
-      return {'success': false, 'message': 'Network error: $e'};
+      // Persist marks locally so profile edits reflect immediately even offline
+      final rawMarks = (marksData['marks'] as List?) ?? [];
+      double got = 0;
+      double tot = 0;
+      final details = <Map<String, dynamic>>[];
+      for (final m in rawMarks.whereType<Map>()) {
+        final obt = (m['marks_obtained'] as num?)?.toDouble() ?? 0.0;
+        final maxM = (m['total_marks'] as num?)?.toDouble() ?? 100.0;
+        got += obt;
+        tot += maxM;
+        details.add({
+          'subject': (m['subject'] ?? '').toString(),
+          'marks_obtained': obt,
+          'total_marks': maxM,
+          'percentage': maxM > 0 ? double.parse(((obt / maxM) * 100).toStringAsFixed(1)) : 0.0,
+        });
+      }
+      final pct = tot > 0 ? double.parse(((got / tot) * 100).toStringAsFixed(1)) : 0.0;
+      final local = Map<String, dynamic>.from(_cachedUser ?? {});
+      local['marksheet_data'] = {
+        'percentage': pct,
+        'marks': details,
+        if (marksData['detected_class'] != null) 'detected_class': marksData['detected_class'],
+        if (marksData['detected_name'] != null) 'detected_name': marksData['detected_name'],
+      };
+      final subNames = details
+          .map((d) => d['subject'].toString().trim())
+          .where((s) => s.isNotEmpty)
+          .toList();
+      if (subNames.isNotEmpty) local['subjects'] = subNames;
+      _cachedUser = local;
+      final prefs = await SharedPreferences.getInstance();
+      await prefs.setString('auth_user_json', jsonEncode(local));
+      return {'success': false, 'message': 'Saved locally (offline): $e'};
     }
   }
 

@@ -266,7 +266,7 @@ final Map<String, Map<String, String>> _strings = {
   'listening': {'en': 'Listening', 'hi': 'सुन रहा है'},
   'try_asking': {'en': 'Try asking about', 'hi': 'ये पूछ कर देखें'},
   'chat_input_hint': {'en': 'Ask any doubt or concept...', 'hi': 'कोई भी सवाल या टॉपिक पूछें...'},
-  'buddy_thinking': {'en': 'AI Buddy is thinking...', 'hi': 'AI बडी सोच रहा है...'},
+  'buddy_thinking': {'en': 'AI Mentor is thinking...', 'hi': 'AI मेंटर सोच रहा है...'},
   'stop': {'en': 'Stop', 'hi': 'रोकें'},
   'buddy_mentor': {'en': 'Your mentor · online', 'hi': 'आपका मेंटर · ऑनलाइन'},
   'todays_plan_card': {'en': "Today's plan", 'hi': 'आज की योजना'},
@@ -360,7 +360,7 @@ final Map<String, Map<String, String>> _strings = {
   'start_learning': {'en': 'Start Learning', 'hi': 'पढ़ाई शुरू करें'},
 
   // Brain Break
-  'brain_break_heading': {'en': 'Time for a quick break! 🎮', 'hi': 'थोड़े ब्रेक का समय! 🎮'},
+  'brain_break_heading': {'en': 'Time for a quick break!', 'hi': 'थोड़े ब्रेक का समय!'},
   'brain_break_sub': {
     'en': 'Pick a mini-game to refresh your mind before jumping back into your studies.',
     'hi': 'पढ़ाई पर लौटने से पहले दिमाग तरोताज़ा करने के लिए एक मिनी-गेम चुनें।',
@@ -390,9 +390,9 @@ final Map<String, Map<String, String>> _strings = {
   'moves_label': {'en': 'Moves', 'hi': 'चालें'},
   'your_turn': {'en': 'Your turn (X)', 'hi': 'आपकी बारी (X)'},
   'buddy_turn': {'en': 'Buddy is thinking...', 'hi': 'बडी सोच रहा है...'},
-  'you_won': {'en': 'You won! 🎉', 'hi': 'आप जीत गए! 🎉'},
-  'ai_won': {'en': 'Buddy won! 🤖', 'hi': 'बडी जीत गया! 🤖'},
-  'draw_title': {'en': "It's a draw! 🤝", 'hi': 'मैच ड्रॉ रहा! 🤝'},
+  'you_won': {'en': 'You won!', 'hi': 'आप जीत गए!'},
+  'ai_won': {'en': 'AI Mentor won!', 'hi': 'AI मेंटर जीत गया!'},
+  'draw_title': {'en': "It's a draw!", 'hi': 'मैच ड्रॉ रहा!'},
   'you_won_msg': {
     'en': 'Great moves! You outsmarted me this time.',
     'hi': 'शानदार चालें! इस बार आपने मुझे हरा दिया।',
@@ -405,7 +405,7 @@ final Map<String, Map<String, String>> _strings = {
     'en': "Wow, we're evenly matched! Another round?",
     'hi': 'वाह, बराबर की टक्कर रही! एक और राउंड?',
   },
-  'memory_won_title': {'en': 'Memory Master! 🧠', 'hi': 'मेमोरी मास्टर! 🧠'},
-  'times_up': {'en': "Time's Up! ⏱️", 'hi': 'समय समाप्त! ⏱️'},
-  'incredible_speed': {'en': 'Incredible Speed! ⚡', 'hi': 'कमाल की रफ़्तार! ⚡'},
+  'memory_won_title': {'en': 'Memory Master!', 'hi': 'मेमोरी मास्टर!'},
+  'times_up': {'en': "Time's Up!", 'hi': 'समय समाप्त!'},
+  'incredible_speed': {'en': 'Incredible Speed!', 'hi': 'कमाल की रफ़्तार!'},
 };

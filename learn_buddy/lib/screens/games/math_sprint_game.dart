@@ -137,9 +137,9 @@ class _MathSprintGameState extends State<MathSprintGame> with SingleTickerProvid
   }
 
   String _getResultMessage() {
-    if (_score > 20) return "Incredible speed! You're a human calculator! 🧠⚡";
-    if (_score > 10) return "Great job! Keep the brain gears turning. ⚙️💡";
-    return "Nice warmup! A quick break makes you study better. 🌱";
+    if (_score > 20) return "Incredible speed! You're a human calculator!";
+    if (_score > 10) return "Great job! Keep the brain gears turning.";
+    return "Nice warmup! A quick break makes you study better.";
   }
 
   @override

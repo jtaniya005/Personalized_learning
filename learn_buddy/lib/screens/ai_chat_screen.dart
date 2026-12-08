@@ -1,10 +1,12 @@
 import 'dart:async';
+import 'dart:convert';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:google_fonts/google_fonts.dart';
 import 'package:image_picker/image_picker.dart';
 import 'package:flutter_markdown/flutter_markdown.dart';
 import 'package:flutter_math_fork/flutter_math.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 import 'package:speech_to_text/speech_to_text.dart';
 
 import '../config/api_config.dart';
@@ -20,6 +22,7 @@ import '../widgets/fade_slide_in.dart';
 import '../widgets/waveform_visualizer.dart';
 import '../widgets/math_text.dart';
 import '../widgets/talking_avatar_stage.dart';
+import '../widgets/three_d_icons.dart';
 
 class AiChatScreen extends StatefulWidget {
   final int studentClass;
@@ -49,6 +52,7 @@ class _AiChatScreenState extends State<AiChatScreen> {
   Timer? _silenceTimer;
 
   bool _isTyping = false;
+  bool _isConnecting = false;
   bool _isRecording = false;
   bool _isSpeaking = false;
   bool _handsFreeActive = false;
@@ -56,6 +60,7 @@ class _AiChatScreenState extends State<AiChatScreen> {
   String _liveUserBuffer = '';
   String _liveAiBuffer = '';
   String _liveStatusHint = '';
+  String _currentSessionId = DateTime.now().millisecondsSinceEpoch.toString();
   bool _showVoiceTranscript = false; // Default during Voice Live: Talking Avatar only
   bool _speechReady = false;
   bool _usingSttMode = false;
@@ -128,6 +133,416 @@ class _AiChatScreenState extends State<AiChatScreen> {
     }
   }
 
+  static const String _kSavedSessionsKey = 'ai_chat_saved_sessions_v1';
+
+  Future<List<Map<String, dynamic>>> _readSavedSessions() async {
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      final raw = prefs.getString(_kSavedSessionsKey);
+      if (raw == null || raw.isEmpty) return [];
+      final decoded = jsonDecode(raw);
+      if (decoded is List) {
+        return decoded.whereType<Map<String, dynamic>>().toList();
+      }
+    } catch (_) {}
+    return [];
+  }
+
+  Future<void> _writeSavedSessions(List<Map<String, dynamic>> sessions) async {
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      await prefs.setString(_kSavedSessionsKey, jsonEncode(sessions));
+    } catch (_) {}
+  }
+
+  Future<void> _archiveCurrentSessionIfNeeded() async {
+    final hasUserTurn = _messages.any((m) => m.isUser);
+    if (!hasUserTurn) return;
+
+    final firstUserMsg = _messages.firstWhere((m) => m.isUser);
+    final title = firstUserMsg.text.trim().isEmpty
+        ? 'Study Session'
+        : firstUserMsg.text.trim();
+    final serializedMessages = _messages
+        .map((m) => {
+              'text': m.text,
+              'isUser': m.isUser,
+              'isVoice': m.isVoice,
+              'hasImage': m.hasImage,
+              'timestamp': m.timestamp.toIso8601String(),
+            })
+        .toList();
+
+    final sessions = await _readSavedSessions();
+    sessions.removeWhere((s) => s['id'] == _currentSessionId);
+    sessions.insert(0, {
+      'id': _currentSessionId,
+      'title': title,
+      'updatedAt': DateTime.now().toIso8601String(),
+      'messages': serializedMessages,
+    });
+    if (sessions.length > 25) {
+      sessions.removeRange(25, sessions.length);
+    }
+    await _writeSavedSessions(sessions);
+  }
+
+  Future<void> _startNewChat() async {
+    if (_isRecording || _isSpeaking || _handsFreeActive) {
+      await _stopHandsFreeMode();
+    }
+    await _archiveCurrentSessionIfNeeded();
+    if (!mounted) return;
+    setState(() {
+      _currentSessionId = DateTime.now().millisecondsSinceEpoch.toString();
+      _messages.clear();
+      _controller.clear();
+      _isTyping = false;
+      _isConnecting = false;
+      _liveStatusHint = '';
+      _injectInitialMessage();
+    });
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        content: Text(
+          'Started a new conversation',
+          style: GoogleFonts.inter(color: Colors.white),
+        ),
+        backgroundColor: AppColors.primaryAction,
+        behavior: SnackBarBehavior.floating,
+        duration: const Duration(seconds: 2),
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
+      ),
+    );
+  }
+
+  Future<void> _openChatHistorySheet() async {
+    await _archiveCurrentSessionIfNeeded();
+    final results = await Future.wait([
+      _readSavedSessions(),
+      LearningApiService.getChatHistory(limit: 40),
+    ]);
+    if (!mounted) return;
+
+    final localSessions = results[0];
+    final serverTurns = results[1];
+
+    showModalBottomSheet(
+      context: context,
+      isScrollControlled: true,
+      backgroundColor: Colors.transparent,
+      builder: (sheetCtx) => StatefulBuilder(
+        builder: (sheetCtx, setSheetState) {
+          return DraggableScrollableSheet(
+            initialChildSize: 0.68,
+            minChildSize: 0.42,
+            maxChildSize: 0.90,
+            expand: false,
+            builder: (_, scrollCtrl) => Container(
+              decoration: BoxDecoration(
+                color: AppColors.paperCard,
+                borderRadius: const BorderRadius.vertical(top: Radius.circular(28)),
+                border: Border(top: BorderSide(color: AppColors.rule)),
+              ),
+              child: Column(
+                children: [
+                  const SizedBox(height: 12),
+                  Container(
+                    width: 42,
+                    height: 4.5,
+                    decoration: BoxDecoration(
+                      color: AppColors.dotInactive,
+                      borderRadius: BorderRadius.circular(3),
+                    ),
+                  ),
+                  Padding(
+                    padding: const EdgeInsets.fromLTRB(20, 16, 16, 12),
+                    child: Row(
+                      children: [
+                        ThreeDIconBadge(
+                          icon: Icons.history_rounded,
+                          baseColor: AppColors.primaryAction,
+                          size: 38,
+                          iconSize: 20,
+                        ),
+                        const SizedBox(width: 12),
+                        Expanded(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text(
+                                'Chat History',
+                                style: GoogleFonts.poppins(
+                                  fontSize: 18,
+                                  fontWeight: FontWeight.w700,
+                                  color: AppColors.textDark,
+                                ),
+                              ),
+                              Text(
+                                'Resume past sessions or start fresh',
+                                style: GoogleFonts.inter(
+                                  fontSize: 12,
+                                  color: AppColors.textMuted,
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                        GestureDetector(
+                          onTap: () {
+                            Navigator.of(sheetCtx).pop();
+                            _startNewChat();
+                          },
+                          child: Container(
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 12,
+                              vertical: 8,
+                            ),
+                            decoration: BoxDecoration(
+                              gradient: AppColors.primaryGradient,
+                              borderRadius: BorderRadius.circular(14),
+                            ),
+                            child: Row(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                const Icon(
+                                  Icons.add_comment_rounded,
+                                  size: 15,
+                                  color: Colors.white,
+                                ),
+                                const SizedBox(width: 5),
+                                Text(
+                                  'New Chat',
+                                  style: GoogleFonts.poppins(
+                                    fontSize: 12,
+                                    fontWeight: FontWeight.w600,
+                                    color: Colors.white,
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                  Divider(height: 1, color: AppColors.rule),
+                  Expanded(
+                    child: (localSessions.isEmpty && serverTurns.isEmpty)
+                        ? Center(
+                            child: Padding(
+                              padding: const EdgeInsets.all(28),
+                              child: Column(
+                                mainAxisSize: MainAxisSize.min,
+                                children: [
+                                  ThreeDIconBadge.chat(size: 56),
+                                  const SizedBox(height: 14),
+                                  Text(
+                                    'No past chats yet',
+                                    style: GoogleFonts.poppins(
+                                      fontSize: 15.5,
+                                      fontWeight: FontWeight.w700,
+                                      color: AppColors.textDark,
+                                    ),
+                                  ),
+                                  const SizedBox(height: 4),
+                                  Text(
+                                    'Ask your AI Mentor any doubt or career question and your sessions will appear here.',
+                                    textAlign: TextAlign.center,
+                                    style: GoogleFonts.inter(
+                                      fontSize: 12.5,
+                                      color: AppColors.textMuted,
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            ),
+                          )
+                        : ListView(
+                            controller: scrollCtrl,
+                            padding: const EdgeInsets.fromLTRB(18, 14, 18, 24),
+                            children: [
+                              if (localSessions.isNotEmpty) ...[
+                                Text(
+                                  'SAVED SESSIONS',
+                                  style: GoogleFonts.poppins(
+                                    fontSize: 11,
+                                    fontWeight: FontWeight.w700,
+                                    letterSpacing: 0.7,
+                                    color: AppColors.textMuted,
+                                  ),
+                                ),
+                                const SizedBox(height: 8),
+                                ...localSessions.map((session) {
+                                  final msgs = (session['messages'] as List?) ?? [];
+                                  final userCount = msgs
+                                      .where((m) => m is Map && m['isUser'] == true)
+                                      .length;
+                                  final isCurrent = session['id'] == _currentSessionId;
+                                  return Container(
+                                    margin: const EdgeInsets.only(bottom: 10),
+                                    decoration: BoxDecoration(
+                                      color: isCurrent
+                                          ? AppColors.lavenderTint.withOpacity(0.55)
+                                          : AppColors.paper,
+                                      borderRadius: BorderRadius.circular(16),
+                                      border: Border.all(
+                                        color: isCurrent
+                                            ? AppColors.primaryAction
+                                            : AppColors.rule,
+                                      ),
+                                    ),
+                                    child: ListTile(
+                                      contentPadding: const EdgeInsets.symmetric(
+                                        horizontal: 14,
+                                        vertical: 4,
+                                      ),
+                                      leading: ThreeDIconBadge.chat(size: 38),
+                                      title: Text(
+                                        (session['title'] ?? 'Study Session').toString(),
+                                        maxLines: 1,
+                                        overflow: TextOverflow.ellipsis,
+                                        style: GoogleFonts.poppins(
+                                          fontSize: 13.5,
+                                          fontWeight: FontWeight.w600,
+                                          color: AppColors.textDark,
+                                        ),
+                                      ),
+                                      subtitle: Text(
+                                        '$userCount ${userCount == 1 ? 'question' : 'questions'}${isCurrent ? ' • Active' : ''}',
+                                        style: GoogleFonts.inter(
+                                          fontSize: 11.5,
+                                          color: AppColors.textMuted,
+                                        ),
+                                      ),
+                                      trailing: IconButton(
+                                        icon: Icon(
+                                          Icons.delete_outline_rounded,
+                                          size: 19,
+                                          color: AppColors.textSubtle,
+                                        ),
+                                        onPressed: () async {
+                                          localSessions.removeWhere(
+                                              (s) => s['id'] == session['id']);
+                                          await _writeSavedSessions(localSessions);
+                                          setSheetState(() {});
+                                        },
+                                      ),
+                                      onTap: () {
+                                        final loaded = msgs
+                                            .whereType<Map>()
+                                            .map((m) => ChatMessage(
+                                                  (m['text'] ?? '').toString(),
+                                                  m['isUser'] == true,
+                                                  isVoice: m['isVoice'] == true,
+                                                  hasImage: m['hasImage'] == true,
+                                                  timestamp: DateTime.tryParse(
+                                                          (m['timestamp'] ?? '')
+                                                              .toString()) ??
+                                                      DateTime.now(),
+                                                ))
+                                            .toList();
+                                        if (loaded.isNotEmpty) {
+                                          setState(() {
+                                            _currentSessionId =
+                                                session['id'].toString();
+                                            _messages
+                                              ..clear()
+                                              ..addAll(loaded);
+                                          });
+                                          _scrollToBottom();
+                                        }
+                                        Navigator.of(sheetCtx).pop();
+                                      },
+                                    ),
+                                  );
+                                }),
+                              ],
+                              if (serverTurns.isNotEmpty) ...[
+                                const SizedBox(height: 10),
+                                Text(
+                                  'RECENT Q&A MEMORY',
+                                  style: GoogleFonts.poppins(
+                                    fontSize: 11,
+                                    fontWeight: FontWeight.w700,
+                                    letterSpacing: 0.7,
+                                    color: AppColors.textMuted,
+                                  ),
+                                ),
+                                const SizedBox(height: 8),
+                                ...serverTurns.reversed.take(15).map((item) {
+                                  final q = (item['query'] ?? '').toString().trim();
+                                  final r = (item['response'] ?? '').toString().trim();
+                                  if (q.isEmpty) return const SizedBox.shrink();
+                                  return Container(
+                                    margin: const EdgeInsets.only(bottom: 8),
+                                    decoration: BoxDecoration(
+                                      color: AppColors.paper,
+                                      borderRadius: BorderRadius.circular(14),
+                                      border: Border.all(color: AppColors.rule),
+                                    ),
+                                    child: ListTile(
+                                      contentPadding: const EdgeInsets.symmetric(
+                                        horizontal: 14,
+                                        vertical: 2,
+                                      ),
+                                      leading: Icon(
+                                        Icons.question_answer_rounded,
+                                        color: AppColors.primaryText,
+                                        size: 20,
+                                      ),
+                                      title: Text(
+                                        q,
+                                        maxLines: 1,
+                                        overflow: TextOverflow.ellipsis,
+                                        style: GoogleFonts.poppins(
+                                          fontSize: 13,
+                                          fontWeight: FontWeight.w600,
+                                          color: AppColors.textDark,
+                                        ),
+                                      ),
+                                      subtitle: r.isNotEmpty
+                                          ? Text(
+                                              r,
+                                              maxLines: 2,
+                                              overflow: TextOverflow.ellipsis,
+                                              style: GoogleFonts.inter(
+                                                fontSize: 11.5,
+                                                color: AppColors.textMuted,
+                                              ),
+                                            )
+                                          : null,
+                                      onTap: () {
+                                        setState(() {
+                                          _currentSessionId = DateTime.now()
+                                              .millisecondsSinceEpoch
+                                              .toString();
+                                          _messages.clear();
+                                          _injectInitialMessage();
+                                          _messages.add(ChatMessage(q, true));
+                                          if (r.isNotEmpty) {
+                                            _messages.add(ChatMessage(r, false));
+                                          }
+                                        });
+                                        _scrollToBottom();
+                                        Navigator.of(sheetCtx).pop();
+                                      },
+                                    ),
+                                  );
+                                }),
+                              ],
+                            ],
+                          ),
+                  ),
+                ],
+              ),
+            ),
+          );
+        },
+      ),
+    );
+  }
+
   Future<void> _loadChatHistory() async {
     final hist = await LearningApiService.getChatHistory(limit: 25);
     if (!mounted || hist.isEmpty) return;
@@ -179,7 +594,7 @@ class _AiChatScreenState extends State<AiChatScreen> {
         : 'Please solve this question step-by-step and explain clearly.';
 
     setState(() {
-      _messages.add(ChatMessage('📷 [Photo Doubt] $customPrompt', true, hasImage: true));
+      _messages.add(ChatMessage('[Photo Doubt] $customPrompt', true, hasImage: true));
       _controller.clear();
       _isTyping = true;
     });
@@ -251,6 +666,7 @@ class _AiChatScreenState extends State<AiChatScreen> {
 
   @override
   void dispose() {
+    _archiveCurrentSessionIfNeeded();
     _silenceTimer?.cancel();
     _amplitudeSub?.cancel();
     _speakingSub?.cancel();
@@ -297,8 +713,8 @@ class _AiChatScreenState extends State<AiChatScreen> {
     final isLookup = _looksLikeKnowledgeLookup(trimmed);
     final hint = isLookup
         ? (languageNotifier.value == 'hi'
-            ? 'मैं आपके लिए बेहतर जानकारी जुटा रहा हूँ...'
-            : 'Main aapke liye behtar jankari juta raha hoon...')
+            ? 'आपके लिए सटीक जानकारी तैयार की जा रही है...'
+            : 'Gathering verified mentor insights...')
         : '';
 
     setState(() {
@@ -385,6 +801,7 @@ class _AiChatScreenState extends State<AiChatScreen> {
         _isRecording = false;
         _isSpeaking = false;
         _isTyping = false;
+        _isConnecting = false;
         _liveSpeechText = '';
         _liveUserBuffer = '';
         _liveAiBuffer = '';
@@ -415,7 +832,8 @@ class _AiChatScreenState extends State<AiChatScreen> {
     setState(() {
       _handsFreeActive = true;
       _usingLiveWs = true;
-      _isTyping = true;
+      _isConnecting = true;
+      _isTyping = false;
       _isRecording = false;
       _isSpeaking = false;
     });
@@ -440,18 +858,22 @@ class _AiChatScreenState extends State<AiChatScreen> {
             _isSpeaking = true;
             _isRecording = false;
             _isTyping = false;
+            _isConnecting = false;
           } else if (stateStr == 'listening') {
             _isSpeaking = false;
             _isRecording = true;
             _isTyping = false;
+            _isConnecting = false;
           } else if (stateStr == 'connecting') {
-            _isTyping = true;
+            _isConnecting = true;
+            _isTyping = false;
             _isRecording = false;
             _isSpeaking = false;
           } else if (stateStr == 'idle') {
             _isSpeaking = false;
             _isRecording = false;
             _isTyping = false;
+            _isConnecting = false;
           }
         });
       },
@@ -494,6 +916,7 @@ class _AiChatScreenState extends State<AiChatScreen> {
         _usingLiveWs = false;
         setState(() {
           _isTyping = false;
+          _isConnecting = false;
           _isRecording = false;
           _isSpeaking = false;
         });
@@ -794,12 +1217,8 @@ class _AiChatScreenState extends State<AiChatScreen> {
                           shape: BoxShape.circle,
                           border: Border.all(color: AppColors.borderHighlight),
                         ),
-                        child: Center(
-                          child: Icon(
-                            Icons.school_rounded,
-                            color: AppColors.primaryText,
-                            size: 20,
-                          ),
+                        child: const Center(
+                          child: Robot3DMascot(size: 32),
                         ),
                       ),
                       Positioned(
@@ -850,14 +1269,60 @@ class _AiChatScreenState extends State<AiChatScreen> {
                     ),
                   ),
 
-                  // Voice pill only in Chat mode (never show call_end or Show Text in Pure Voice mode)
-                  if (!_isPureVoiceMode)
+                  // Chat History, New Chat & Voice pill in Chat mode
+                  if (!_isPureVoiceMode) ...[
+                    Tooltip(
+                      message: 'Chat History',
+                      child: AnimatedScalePress(
+                        child: GestureDetector(
+                          onTap: _openChatHistorySheet,
+                          child: Container(
+                            width: 34,
+                            height: 34,
+                            decoration: BoxDecoration(
+                              color: AppColors.lavenderTint,
+                              shape: BoxShape.circle,
+                              border: Border.all(color: AppColors.borderHighlight),
+                            ),
+                            child: Icon(
+                              Icons.history_rounded,
+                              color: AppColors.primaryText,
+                              size: 18,
+                            ),
+                          ),
+                        ),
+                      ),
+                    ),
+                    const SizedBox(width: 6),
+                    Tooltip(
+                      message: 'New Chat',
+                      child: AnimatedScalePress(
+                        child: GestureDetector(
+                          onTap: _startNewChat,
+                          child: Container(
+                            width: 34,
+                            height: 34,
+                            decoration: BoxDecoration(
+                              color: AppColors.lavenderTint,
+                              shape: BoxShape.circle,
+                              border: Border.all(color: AppColors.borderHighlight),
+                            ),
+                            child: Icon(
+                              Icons.add_comment_rounded,
+                              color: AppColors.primaryText,
+                              size: 17,
+                            ),
+                          ),
+                        ),
+                      ),
+                    ),
+                    const SizedBox(width: 6),
                     AnimatedScalePress(
                       child: GestureDetector(
                         onTap: _toggleVoiceRecording,
                         child: Container(
                           padding: const EdgeInsets.symmetric(
-                            horizontal: 12,
+                            horizontal: 11,
                             vertical: 7,
                           ),
                           decoration: BoxDecoration(
@@ -889,9 +1354,9 @@ class _AiChatScreenState extends State<AiChatScreen> {
                                 color: (_isRecording || _handsFreeActive)
                                     ? Colors.white
                                     : AppColors.primaryText,
-                                size: 16,
+                                size: 15,
                               ),
-                              const SizedBox(width: 5),
+                              const SizedBox(width: 4),
                               Text(
                                 _isRecording
                                     ? tr(context, 'listening')
@@ -913,6 +1378,7 @@ class _AiChatScreenState extends State<AiChatScreen> {
                         ),
                       ),
                     ),
+                  ],
                 ],
               ),
             ),
@@ -1305,24 +1771,27 @@ class _AiChatScreenState extends State<AiChatScreen> {
     if (_liveStatusHint.isNotEmpty) {
       state = AvatarVoiceState.thinking;
       caption = _liveStatusHint;
+    } else if (_isConnecting) {
+      state = AvatarVoiceState.thinking;
+      caption = 'Connecting to your mentor...';
     } else if (_isRecording) {
       state = AvatarVoiceState.listening;
-      caption = 'Listening... bolte raho, rukte hi Buddy bolega';
+      caption = 'Listening · Speak naturally';
     } else if (_isTyping) {
       state = AvatarVoiceState.thinking;
-      caption = 'Buddy aapka jawab soch raha hai...';
+      caption = 'Preparing your response...';
     } else if (_isSpeaking) {
       state = AvatarVoiceState.speaking;
-      caption = 'Buddy bol raha hai... (tap avatar to interrupt)';
+      caption = 'Mentor is speaking · Tap avatar to interrupt';
     } else {
       state = AvatarVoiceState.idle;
-      caption = 'Tap mic to talk to Buddy';
+      caption = 'Tap microphone to connect with your mentor';
     }
 
     return TalkingAvatarStage(
       voiceState: state,
-      avatarName: 'Learn Buddy',
-      subtitle: 'Class ${widget.studentClass} • Live Voice Mentor',
+      avatarName: 'AI Mentor',
+      subtitle: 'Class ${widget.studentClass} • Live Mentor Session',
       statusText: caption,
       onAvatarOrMicTap: () {
         if (_usingLiveWs && kIsWeb) {
@@ -1494,6 +1963,24 @@ class _AiChatScreenState extends State<AiChatScreen> {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
+                  if (msg.hasImage) ...[
+                    Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        ThreeDIconBadge.camera(size: 18),
+                        const SizedBox(width: 6),
+                        Text(
+                          'Photo Doubt',
+                          style: GoogleFonts.poppins(
+                            fontSize: 10.5,
+                            fontWeight: FontWeight.w600,
+                            color: AppColors.lavenderSoft,
+                          ),
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: 5),
+                  ],
                   if (msg.isVoice) ...[
                     Row(
                       mainAxisSize: MainAxisSize.min,

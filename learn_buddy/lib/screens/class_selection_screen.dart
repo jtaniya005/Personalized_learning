@@ -5,6 +5,7 @@ import '../state/app_settings.dart';
 import '../theme/app_theme.dart';
 import '../widgets/lavender_widgets.dart';
 import '../widgets/page_transitions.dart';
+import '../widgets/three_d_icons.dart';
 import 'student_details_screen.dart';
 import '../services/auth_service.dart';
 
@@ -87,7 +88,7 @@ class _ClassSelectionScreenState extends State<ClassSelectionScreen> {
                             )
                           else
                             const SizedBox(width: 42, height: 42),
-                          const Text('✨', style: TextStyle(fontSize: 22)),
+                          ThreeDIconBadge.sparkle(size: 36),
                         ],
                       ),
                       const SizedBox(height: 28),
