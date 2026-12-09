@@ -6,12 +6,15 @@ import 'package:speech_to_text/speech_to_text.dart';
 import 'package:audioplayers/audioplayers.dart';
 import 'package:flutter_tts/flutter_tts.dart';
 
+import '../state/app_settings.dart';
 import '../theme/app_theme.dart';
 import '../models/flashcard_model.dart';
 import '../services/learning_api_service.dart';
+import '../widgets/lavender_widgets.dart';
 import '../widgets/waveform_visualizer.dart';
 import '../widgets/math_text.dart';
 import '../widgets/talking_avatar_stage.dart';
+import '../widgets/three_d_icons.dart';
 
 class VivaScreen extends StatefulWidget {
   final String? initialSubject;
@@ -423,14 +426,14 @@ class _VivaScreenState extends State<VivaScreen> {
                     const SizedBox(height: 6),
                     Text('${card.score.toStringAsFixed(1)} / 10',
                         style: GoogleFonts.poppins(
-                            fontSize: 38, fontWeight: FontWeight.w800, color: AppColors.deepLavender)),
+                            fontSize: 38, fontWeight: FontWeight.w800, color: AppColors.primaryText)),
                     Text('+${card.xpEarned} XP Earned',
-                        style: GoogleFonts.inter(fontWeight: FontWeight.w700, color: Colors.green)),
+                        style: GoogleFonts.inter(fontWeight: FontWeight.w700, color: AppColors.successText)),
                   ],
                 ),
               ),
               const SizedBox(height: 18),
-              Text('Strong Points', style: GoogleFonts.poppins(fontWeight: FontWeight.w700, color: Colors.green)),
+              Text('Strong Points', style: GoogleFonts.poppins(fontWeight: FontWeight.w700, color: AppColors.successText)),
               const SizedBox(height: 6),
               ...card.strengths.map((s) => Padding(
                     padding: const EdgeInsets.only(bottom: 4),
@@ -449,12 +452,13 @@ class _VivaScreenState extends State<VivaScreen> {
                 width: double.infinity,
                 padding: const EdgeInsets.all(14),
                 decoration: BoxDecoration(
-                  color: AppColors.lavenderSoft,
+                  color: AppColors.lavenderTint,
                   borderRadius: BorderRadius.circular(14),
+                  border: Border.all(color: AppColors.cardBorder),
                 ),
                 child: Text(
                   'Quick Tip: ${card.revisionTip}',
-                  style: GoogleFonts.inter(fontSize: 13, fontWeight: FontWeight.w600, color: AppColors.deepLavender),
+                  style: GoogleFonts.inter(fontSize: 13, fontWeight: FontWeight.w600, color: AppColors.primaryText),
                 ),
               ),
               const SizedBox(height: 18),
@@ -463,7 +467,7 @@ class _VivaScreenState extends State<VivaScreen> {
                 height: 48,
                 child: ElevatedButton(
                   style: ElevatedButton.styleFrom(
-                    backgroundColor: AppColors.deepLavender,
+                    backgroundColor: AppColors.primaryAction,
                     foregroundColor: Colors.white,
                     shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
                   ),
@@ -483,6 +487,7 @@ class _VivaScreenState extends State<VivaScreen> {
 
   @override
   Widget build(BuildContext context) {
+    AppThemeScope.of(context);
     final isAvatarCallMode = _vivaStarted && !_showTranscript;
     return Scaffold(
       backgroundColor: isAvatarCallMode ? const Color(0xFF0A0D1E) : AppColors.paper,
@@ -503,7 +508,7 @@ class _VivaScreenState extends State<VivaScreen> {
               tooltip: _showTranscript ? 'Back to Talking Avatar' : 'Show Text Transcript',
               icon: Icon(
                 _showTranscript ? Icons.face_rounded : Icons.subtitles_outlined,
-                color: isAvatarCallMode ? Colors.white : AppColors.deepLavender,
+                color: isAvatarCallMode ? Colors.white : AppColors.primaryText,
               ),
               onPressed: () => setState(() => _showTranscript = !_showTranscript),
             ),
@@ -528,23 +533,28 @@ class _VivaScreenState extends State<VivaScreen> {
     return ListView(
       padding: const EdgeInsets.all(20),
       children: [
-        Container(
+        LavenderHeroBanner(
           padding: const EdgeInsets.all(20),
-          decoration: BoxDecoration(
-            gradient: const LinearGradient(colors: [Color(0xFF1E1A2F), AppColors.deepLavender]),
-            borderRadius: BorderRadius.circular(22),
-          ),
+          borderRadius: 22,
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Text(
-                'Feynman Technique Oral Viva',
-                style: GoogleFonts.poppins(fontSize: 19, fontWeight: FontWeight.w700, color: Colors.white),
+              Row(
+                children: [
+                  ThreeDIconBadge.mic(size: 40),
+                  const SizedBox(width: 12),
+                  Expanded(
+                    child: Text(
+                      'Feynman Technique Oral Viva',
+                      style: GoogleFonts.poppins(fontSize: 18, fontWeight: FontWeight.w700, color: Colors.white),
+                    ),
+                  ),
+                ],
               ),
-              const SizedBox(height: 6),
+              const SizedBox(height: 10),
               Text(
                 'Explain a chapter out loud in Hindi, English, or Hinglish. Buddy acts as a friendly examiner, asks 3-5 cross-questions, and scores your clarity out of 10.',
-                style: GoogleFonts.inter(fontSize: 13, color: Colors.white.withOpacity(0.9)),
+                style: GoogleFonts.inter(fontSize: 13, color: Colors.white.withOpacity(0.92), height: 1.4),
               ),
             ],
           ),
@@ -556,14 +566,10 @@ class _VivaScreenState extends State<VivaScreen> {
           spacing: 8,
           runSpacing: 8,
           children: _subjects.map((s) {
-            final sel = s == _subject;
-            return ChoiceChip(
-              label: Text(s),
-              selected: sel,
-              selectedColor: AppColors.deepLavender,
-              checkmarkColor: Colors.white,
-              labelStyle: TextStyle(color: sel ? Colors.white : AppColors.textDark, fontWeight: FontWeight.w600),
-              onSelected: (_) {
+            return LavenderChoiceChip(
+              label: s,
+              selected: s == _subject,
+              onTap: () {
                 final chaps = _chaptersBySubject[s] ?? [];
                 setState(() {
                   _subject = s;
@@ -580,6 +586,7 @@ class _VivaScreenState extends State<VivaScreen> {
         const SizedBox(height: 8),
         TextField(
           controller: _topicController,
+          style: GoogleFonts.inter(fontSize: 14, color: AppColors.textDark),
           decoration: InputDecoration(
             hintText: 'e.g., Ohm\'s Law, Gauss\'s Law, Photosynthesis...',
             filled: true,
@@ -596,6 +603,7 @@ class _VivaScreenState extends State<VivaScreen> {
               return ActionChip(
                 label: Text(c, style: GoogleFonts.inter(fontSize: 12, color: AppColors.textDark)),
                 backgroundColor: AppColors.lavenderTint,
+                side: BorderSide(color: AppColors.cardBorder),
                 onPressed: () => setState(() => _topicController.text = c),
               );
             }).toList(),
@@ -617,7 +625,9 @@ class _VivaScreenState extends State<VivaScreen> {
                 child: ChoiceChip(
                   label: Center(child: Text(entry.$2)),
                   selected: active,
-                  selectedColor: AppColors.lavender,
+                  selectedColor: AppColors.primaryAction,
+                  backgroundColor: AppColors.paperCard,
+                  side: BorderSide(color: active ? AppColors.primaryAction : AppColors.cardBorder),
                   checkmarkColor: Colors.white,
                   labelStyle: TextStyle(color: active ? Colors.white : AppColors.textDark, fontWeight: FontWeight.w600),
                   onSelected: (_) => setState(() => _language = entry.$1),
@@ -631,7 +641,7 @@ class _VivaScreenState extends State<VivaScreen> {
           height: 54,
           child: ElevatedButton.icon(
             style: ElevatedButton.styleFrom(
-              backgroundColor: AppColors.deepLavender,
+              backgroundColor: AppColors.primaryAction,
               foregroundColor: Colors.white,
               shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
             ),
@@ -753,7 +763,7 @@ class _VivaScreenState extends State<VivaScreen> {
         Container(
           width: double.infinity,
           padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
-          color: AppColors.lavenderSoft,
+          color: AppColors.lavenderTint,
           child: Row(
             children: [
               Expanded(
@@ -761,7 +771,7 @@ class _VivaScreenState extends State<VivaScreen> {
                   '$_subject • ${_topicController.text.trim()} ($studentTurnsCount/4)',
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
-                  style: GoogleFonts.poppins(fontWeight: FontWeight.w700, fontSize: 12.5, color: AppColors.deepLavender),
+                  style: GoogleFonts.poppins(fontWeight: FontWeight.w700, fontSize: 12.5, color: AppColors.primaryText),
                 ),
               ),
               const SizedBox(width: 8),
@@ -775,7 +785,7 @@ class _VivaScreenState extends State<VivaScreen> {
                 child: Container(
                   padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
                   decoration: BoxDecoration(
-                    color: _handsFreeMode ? AppColors.deepLavender : AppColors.paperCard,
+                    color: _handsFreeMode ? AppColors.primaryAction : AppColors.paperCard,
                     borderRadius: BorderRadius.circular(14),
                   ),
                   child: Row(
@@ -829,9 +839,10 @@ class _VivaScreenState extends State<VivaScreen> {
                   padding: const EdgeInsets.all(14),
                   constraints: const BoxConstraints(maxWidth: 310),
                   decoration: BoxDecoration(
-                    color: isStudent ? AppColors.deepLavender : AppColors.paperCard,
+                    color: isStudent ? AppColors.primaryAction : AppColors.paperCard,
                     borderRadius: BorderRadius.circular(18),
-                    border: isStudent ? null : Border.all(color: AppColors.rule),
+                    border: isStudent ? null : Border.all(color: AppColors.cardBorder),
+                    boxShadow: isStudent ? null : AppColors.cardShadow,
                   ),
                   child: MathText(
                     t['text'] ?? '',
@@ -852,7 +863,7 @@ class _VivaScreenState extends State<VivaScreen> {
           padding: const EdgeInsets.fromLTRB(16, 10, 16, 18),
           decoration: BoxDecoration(
             color: AppColors.paperCard,
-            border: Border(top: BorderSide(color: AppColors.rule)),
+            border: Border(top: BorderSide(color: AppColors.cardBorder)),
           ),
           child: Column(
             children: [
@@ -893,8 +904,8 @@ class _VivaScreenState extends State<VivaScreen> {
                     child: CircleAvatar(
                       radius: 24,
                       backgroundColor: _isListening
-                          ? Colors.red
-                          : (_isSpeaking ? AppColors.marigoldDeep : AppColors.deepLavender),
+                          ? AppColors.errorAction
+                          : (_isSpeaking ? AppColors.marigoldDeep : AppColors.primaryAction),
                       child: Icon(
                         _isListening
                             ? Icons.graphic_eq_rounded
@@ -907,6 +918,7 @@ class _VivaScreenState extends State<VivaScreen> {
                   Expanded(
                     child: TextField(
                       controller: _inputController,
+                      style: GoogleFonts.inter(fontSize: 14, color: AppColors.textDark),
                       decoration: InputDecoration(
                         hintText: _isListening
                             ? 'Listening... pause to send automatically'
@@ -924,8 +936,8 @@ class _VivaScreenState extends State<VivaScreen> {
                   ),
                   const SizedBox(width: 8),
                   IconButton(
-                    style: IconButton.styleFrom(backgroundColor: AppColors.lavenderSoft),
-                    icon: const Icon(Icons.send_rounded, color: AppColors.deepLavender),
+                    style: IconButton.styleFrom(backgroundColor: AppColors.lavenderTint),
+                    icon: Icon(Icons.send_rounded, color: AppColors.primaryText),
                     onPressed: () => _submitStudentTurn(_inputController.text),
                   ),
                 ],

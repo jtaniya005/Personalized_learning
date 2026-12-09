@@ -216,18 +216,19 @@ class QuizQuestion {
 class AvatarOption {
   final IconData icon;
   final List<Color> gradient;
-  const AvatarOption(this.icon, this.gradient);
+  final String imagePath;
+  const AvatarOption(this.icon, this.gradient, this.imagePath);
 }
 
 const List<AvatarOption> avatarOptions = [
-  AvatarOption(Icons.rocket_launch_rounded, [AppColors.deepLavender, AppColors.lavender]),
-  AvatarOption(Icons.emoji_events_rounded, [AppColors.lavender, AppColors.lavenderLight]),
-  AvatarOption(Icons.auto_awesome_rounded, [AppColors.deepLavender, AppColors.teal]),
-  AvatarOption(Icons.psychology_rounded, [AppColors.teal, AppColors.lavender]),
-  AvatarOption(Icons.bolt_rounded, [AppColors.lavender, AppColors.deepLavender]),
-  AvatarOption(Icons.explore_rounded, [AppColors.grape, AppColors.lavenderLight]),
-  AvatarOption(Icons.favorite_rounded, [AppColors.deepLavender, AppColors.lavender]),
-  AvatarOption(Icons.school_rounded, [AppColors.teal, AppColors.lavenderLight]),
+  AvatarOption(Icons.rocket_launch_rounded, [AppColors.deepLavender, AppColors.lavender], 'assets/avatars/avatar_0.jpg'),
+  AvatarOption(Icons.emoji_events_rounded, [AppColors.lavender, AppColors.lavenderLight], 'assets/avatars/avatar_1.jpg'),
+  AvatarOption(Icons.auto_awesome_rounded, [AppColors.deepLavender, AppColors.teal], 'assets/avatars/avatar_2.jpg'),
+  AvatarOption(Icons.psychology_rounded, [AppColors.teal, AppColors.lavender], 'assets/avatars/avatar_3.jpg'),
+  AvatarOption(Icons.bolt_rounded, [AppColors.lavender, AppColors.deepLavender], 'assets/avatars/avatar_4.jpg'),
+  AvatarOption(Icons.explore_rounded, [AppColors.grape, AppColors.lavenderLight], 'assets/avatars/avatar_5.jpg'),
+  AvatarOption(Icons.favorite_rounded, [AppColors.deepLavender, AppColors.lavender], 'assets/avatars/avatar_6.jpg'),
+  AvatarOption(Icons.school_rounded, [AppColors.teal, AppColors.lavenderLight], 'assets/avatars/avatar_7.jpg'),
 ];
 
 /// Empty baseline 7-day activity fallback when offline before API sync completes.

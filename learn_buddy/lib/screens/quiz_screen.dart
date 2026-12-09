@@ -1,11 +1,16 @@
 import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:google_fonts/google_fonts.dart';
+import '../state/app_settings.dart';
 import '../theme/app_theme.dart';
 import '../services/learning_api_service.dart';
 import '../models/mock_data.dart';
+import '../widgets/animated_scale_press.dart';
 import '../widgets/confetti_overlay.dart';
+import '../widgets/lavender_widgets.dart';
 import '../widgets/math_text.dart';
+import '../widgets/shimmer_loader.dart';
+import '../widgets/three_d_icons.dart';
 
 class QuizScreen extends StatefulWidget {
   final String? initialSubject;
@@ -199,6 +204,7 @@ class _QuizScreenState extends State<QuizScreen> {
 
   @override
   Widget build(BuildContext context) {
+    AppThemeScope.of(context);
     return Scaffold(
       backgroundColor: AppColors.paper,
       appBar: AppBar(
@@ -213,22 +219,29 @@ class _QuizScreenState extends State<QuizScreen> {
               padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
               decoration: BoxDecoration(
                 color: _secondsRemaining < 45
-                    ? Colors.red.withOpacity(0.14)
-                    : AppColors.lavenderSoft,
+                    ? AppColors.errorBg
+                    : AppColors.lavenderTint,
                 borderRadius: BorderRadius.circular(20),
+                border: Border.all(
+                  color: _secondsRemaining < 45
+                      ? AppColors.errorText.withOpacity(0.4)
+                      : AppColors.cardBorder,
+                ),
               ),
               child: Row(
                 children: [
-                  Icon(Icons.timer_outlined,
-                      size: 16,
-                      color: _secondsRemaining < 45 ? Colors.red : AppColors.deepLavender),
+                  Icon(
+                    Icons.timer_outlined,
+                    size: 16,
+                    color: _secondsRemaining < 45 ? AppColors.errorText : AppColors.primaryText,
+                  ),
                   const SizedBox(width: 4),
                   Text(
                     _formatTimer(_secondsRemaining),
                     style: GoogleFonts.poppins(
                       fontSize: 13,
                       fontWeight: FontWeight.w700,
-                      color: _secondsRemaining < 45 ? Colors.red : AppColors.deepLavender,
+                      color: _secondsRemaining < 45 ? AppColors.errorText : AppColors.primaryText,
                     ),
                   ),
                 ],
@@ -239,15 +252,9 @@ class _QuizScreenState extends State<QuizScreen> {
       body: Stack(
         children: [
           if (_isLoading)
-            const Center(
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  CircularProgressIndicator(color: AppColors.deepLavender),
-                  SizedBox(height: 14),
-                  Text('Generating board-pattern MCQs...'),
-                ],
-              ),
+            const Padding(
+              padding: EdgeInsets.all(20),
+              child: ShimmerListSkeleton(includeHero: true, itemCount: 3, itemHeight: 74),
             )
           else if (_quizFinished)
             _buildResultView()
@@ -268,14 +275,9 @@ class _QuizScreenState extends State<QuizScreen> {
     return ListView(
       padding: const EdgeInsets.all(20),
       children: [
-        Container(
+        LavenderHeroBanner(
           padding: const EdgeInsets.all(20),
-          decoration: BoxDecoration(
-            gradient: const LinearGradient(
-              colors: [AppColors.deepLavender, AppColors.lavender],
-            ),
-            borderRadius: BorderRadius.circular(22),
-          ),
+          borderRadius: 22,
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
@@ -290,7 +292,7 @@ class _QuizScreenState extends State<QuizScreen> {
               const SizedBox(height: 6),
               Text(
                 'Test any Class 10/12 chapter with instant explanations, timed focus & XP rewards.',
-                style: GoogleFonts.inter(fontSize: 13, color: Colors.white.withOpacity(0.9)),
+                style: GoogleFonts.inter(fontSize: 13, color: Colors.white.withOpacity(0.92), height: 1.4),
               ),
             ],
           ),
@@ -302,17 +304,10 @@ class _QuizScreenState extends State<QuizScreen> {
           spacing: 8,
           runSpacing: 8,
           children: _subjects.map((s) {
-            final selected = s == _subject;
-            return ChoiceChip(
-              label: Text(s),
-              selected: selected,
-              selectedColor: AppColors.deepLavender,
-              checkmarkColor: Colors.white,
-              labelStyle: TextStyle(
-                color: selected ? Colors.white : AppColors.textDark,
-                fontWeight: FontWeight.w600,
-              ),
-              onSelected: (_) {
+            return LavenderChoiceChip(
+              label: s,
+              selected: s == _subject,
+              onTap: () {
                 final chaps = _chaptersBySubject[s] ?? [];
                 setState(() {
                   _subject = s;
@@ -331,6 +326,7 @@ class _QuizScreenState extends State<QuizScreen> {
         const SizedBox(height: 8),
         TextField(
           controller: _chapterController,
+          style: GoogleFonts.inter(fontSize: 14, color: AppColors.textDark),
           decoration: InputDecoration(
             hintText: 'e.g., Ohm\'s Law, Electrostatics, Calculus...',
             filled: true,
@@ -347,6 +343,7 @@ class _QuizScreenState extends State<QuizScreen> {
               return ActionChip(
                 label: Text(c, style: GoogleFonts.inter(fontSize: 12, color: AppColors.textDark)),
                 backgroundColor: AppColors.lavenderTint,
+                side: BorderSide(color: AppColors.cardBorder),
                 onPressed: () => setState(() {
                   _chapter = c;
                   _chapterController.text = c;
@@ -378,10 +375,11 @@ class _QuizScreenState extends State<QuizScreen> {
                 padding: const EdgeInsets.symmetric(horizontal: 4),
                 child: ElevatedButton(
                   style: ElevatedButton.styleFrom(
-                    backgroundColor: active ? AppColors.deepLavender : AppColors.paperCard,
+                    backgroundColor: active ? AppColors.primaryAction : AppColors.paperCard,
                     foregroundColor: active ? Colors.white : AppColors.textDark,
                     elevation: 0,
-                    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+                    side: BorderSide(color: active ? AppColors.primaryAction : AppColors.cardBorder),
+                    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
                   ),
                   onPressed: () => setState(() => _difficulty = d),
                   child: Text(d.toUpperCase()),
@@ -395,7 +393,7 @@ class _QuizScreenState extends State<QuizScreen> {
           height: 54,
           child: ElevatedButton.icon(
             style: ElevatedButton.styleFrom(
-              backgroundColor: AppColors.deepLavender,
+              backgroundColor: AppColors.primaryAction,
               foregroundColor: Colors.white,
               shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
             ),
@@ -422,27 +420,42 @@ class _QuizScreenState extends State<QuizScreen> {
               'Question ${_currentIndex + 1} of ${_questions.length}',
               style: GoogleFonts.poppins(fontWeight: FontWeight.w600, color: AppColors.textMuted),
             ),
-            Chip(
-              label: Text(q.difficulty.toUpperCase(), style: const TextStyle(fontSize: 11)),
-              backgroundColor: AppColors.lavenderSoft,
+            Container(
+              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+              decoration: BoxDecoration(
+                color: AppColors.lavenderTint,
+                borderRadius: BorderRadius.circular(12),
+                border: Border.all(color: AppColors.cardBorder),
+              ),
+              child: Text(
+                q.difficulty.toUpperCase(),
+                style: GoogleFonts.poppins(
+                  fontSize: 11,
+                  fontWeight: FontWeight.w700,
+                  color: AppColors.primaryText,
+                ),
+              ),
             ),
           ],
         ),
-        const SizedBox(height: 8),
-        LinearProgressIndicator(
-          value: progress,
-          minHeight: 7,
+        const SizedBox(height: 10),
+        ClipRRect(
           borderRadius: BorderRadius.circular(6),
-          color: AppColors.deepLavender,
-          backgroundColor: AppColors.lavenderSoft,
+          child: LinearProgressIndicator(
+            value: progress,
+            minHeight: 7,
+            color: AppColors.primaryAction,
+            backgroundColor: AppColors.lavenderTint,
+          ),
         ),
         const SizedBox(height: 20),
         Container(
           padding: const EdgeInsets.all(20),
           decoration: BoxDecoration(
             color: AppColors.paperCard,
-            borderRadius: BorderRadius.circular(20),
-            border: Border.all(color: AppColors.rule),
+            borderRadius: BorderRadius.circular(22),
+            border: Border.all(color: AppColors.cardBorder),
+            boxShadow: AppColors.cardShadow,
           ),
           child: MathText(
             q.question,
@@ -457,48 +470,55 @@ class _QuizScreenState extends State<QuizScreen> {
         const SizedBox(height: 16),
         ...List.generate(q.options.length, (i) {
           Color bg = AppColors.paperCard;
-          Color border = AppColors.rule;
+          Color border = AppColors.cardBorder;
+          bool hasResultState = false;
           if (_answeredCurrent) {
             if (i == q.correctIndex) {
-              bg = Colors.green.withOpacity(0.14);
-              border = Colors.green;
+              bg = AppColors.successBg;
+              border = AppColors.successText;
+              hasResultState = true;
             } else if (i == _selectedOption) {
-              bg = Colors.red.withOpacity(0.12);
-              border = Colors.red;
+              bg = AppColors.errorBg;
+              border = AppColors.errorText;
+              hasResultState = true;
             }
           }
-          return GestureDetector(
-            onTap: () => _selectOption(i),
-            child: Container(
-              margin: const EdgeInsets.only(bottom: 10),
-              padding: const EdgeInsets.all(15),
-              decoration: BoxDecoration(
-                color: bg,
-                borderRadius: BorderRadius.circular(14),
-                border: Border.all(color: border, width: 1.4),
-              ),
-              child: Row(
-                children: [
-                  CircleAvatar(
-                    radius: 14,
-                    backgroundColor: border == AppColors.rule ? AppColors.lavenderSoft : border,
-                    child: Text(
-                      String.fromCharCode(65 + i),
-                      style: TextStyle(
-                        fontSize: 12,
-                        fontWeight: FontWeight.bold,
-                        color: border == AppColors.rule ? AppColors.deepLavender : Colors.white,
+          return AnimatedScalePress(
+            child: GestureDetector(
+              onTap: () => _selectOption(i),
+              child: AnimatedContainer(
+                duration: const Duration(milliseconds: 200),
+                margin: const EdgeInsets.only(bottom: 10),
+                padding: const EdgeInsets.all(15),
+                decoration: BoxDecoration(
+                  color: bg,
+                  borderRadius: BorderRadius.circular(16),
+                  border: Border.all(color: border, width: hasResultState ? 1.6 : 1.2),
+                  boxShadow: AppColors.cardShadow,
+                ),
+                child: Row(
+                  children: [
+                    CircleAvatar(
+                      radius: 14,
+                      backgroundColor: hasResultState ? border : AppColors.lavenderTint,
+                      child: Text(
+                        String.fromCharCode(65 + i),
+                        style: TextStyle(
+                          fontSize: 12,
+                          fontWeight: FontWeight.bold,
+                          color: hasResultState ? Colors.white : AppColors.primaryText,
+                        ),
                       ),
                     ),
-                  ),
-                  const SizedBox(width: 12),
-                  Expanded(
-                    child: MathText(
-                      q.options[i],
-                      style: GoogleFonts.inter(fontSize: 14.5, color: AppColors.textDark),
+                    const SizedBox(width: 12),
+                    Expanded(
+                      child: MathText(
+                        q.options[i],
+                        style: GoogleFonts.inter(fontSize: 14.5, color: AppColors.textDark),
+                      ),
                     ),
-                  ),
-                ],
+                  ],
+                ),
               ),
             ),
           );
@@ -508,18 +528,19 @@ class _QuizScreenState extends State<QuizScreen> {
           Container(
             padding: const EdgeInsets.all(14),
             decoration: BoxDecoration(
-              color: AppColors.lavenderSoft.withOpacity(0.7),
-              borderRadius: BorderRadius.circular(14),
+              color: AppColors.lavenderTint,
+              borderRadius: BorderRadius.circular(16),
+              border: Border.all(color: AppColors.cardBorder),
             ),
             child: Row(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                const Icon(Icons.lightbulb_outline_rounded, color: AppColors.deepLavender),
+                Icon(Icons.lightbulb_outline_rounded, color: AppColors.primaryText),
                 const SizedBox(width: 10),
                 Expanded(
                   child: MathText(
                     q.explanation,
-                    style: GoogleFonts.inter(fontSize: 13.5, color: AppColors.textDark),
+                    style: GoogleFonts.inter(fontSize: 13.5, color: AppColors.textDark, height: 1.4),
                   ),
                 ),
               ],
@@ -530,9 +551,9 @@ class _QuizScreenState extends State<QuizScreen> {
             height: 50,
             child: ElevatedButton(
               style: ElevatedButton.styleFrom(
-                backgroundColor: AppColors.deepLavender,
+                backgroundColor: AppColors.primaryAction,
                 foregroundColor: Colors.white,
-                shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
+                shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
               ),
               onPressed: _nextQuestion,
               child: Text(
@@ -555,28 +576,26 @@ class _QuizScreenState extends State<QuizScreen> {
     return Center(
       child: Padding(
         padding: const EdgeInsets.all(24),
-        child: Container(
+        child: LavenderCard(
           padding: const EdgeInsets.all(26),
-          decoration: BoxDecoration(
-            color: AppColors.paperCard,
-            borderRadius: BorderRadius.circular(24),
-            border: Border.all(color: AppColors.rule),
-          ),
           child: Column(
             mainAxisSize: MainAxisSize.min,
             children: [
-              Icon(
-                score >= 60 ? Icons.emoji_events_rounded : Icons.refresh_rounded,
-                size: 64,
-                color: score >= 60 ? AppColors.creamPeach : AppColors.marigoldDeep,
-              ),
-              const SizedBox(height: 12),
+              score >= 60
+                  ? ThreeDIconBadge.trophy(size: 62)
+                  : const ThreeDIconBadge(
+                      icon: Icons.refresh_rounded,
+                      baseColor: AppColors.marigoldDeep,
+                      size: 62,
+                      isCircle: true,
+                    ),
+              const SizedBox(height: 14),
               Text(
                 '${score.toStringAsFixed(0)}%',
                 style: GoogleFonts.poppins(
-                  fontSize: 40,
+                  fontSize: 42,
                   fontWeight: FontWeight.w800,
-                  color: AppColors.deepLavender,
+                  color: AppColors.primaryText,
                 ),
               ),
               Text(
@@ -591,13 +610,19 @@ class _QuizScreenState extends State<QuizScreen> {
                         ? 'Good job! Review the explanations to hit 95%+.'
                         : 'Chapter flagged for revision — try Flashcards or Cheat Sheet next!',
                 textAlign: TextAlign.center,
-                style: GoogleFonts.inter(fontSize: 13.5, color: AppColors.textDark),
+                style: GoogleFonts.inter(fontSize: 13.5, color: AppColors.textDark, height: 1.4),
               ),
               const SizedBox(height: 22),
               Row(
                 children: [
                   Expanded(
                     child: OutlinedButton(
+                      style: OutlinedButton.styleFrom(
+                        foregroundColor: AppColors.textDark,
+                        side: BorderSide(color: AppColors.cardBorder),
+                        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
+                        padding: const EdgeInsets.symmetric(vertical: 13),
+                      ),
                       onPressed: () => setState(() {
                         _quizFinished = false;
                         _quizStarted = false;
@@ -609,8 +634,10 @@ class _QuizScreenState extends State<QuizScreen> {
                   Expanded(
                     child: ElevatedButton(
                       style: ElevatedButton.styleFrom(
-                        backgroundColor: AppColors.deepLavender,
+                        backgroundColor: AppColors.primaryAction,
                         foregroundColor: Colors.white,
+                        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
+                        padding: const EdgeInsets.symmetric(vertical: 13),
                       ),
                       onPressed: _startQuiz,
                       child: const Text('Retry Quiz'),

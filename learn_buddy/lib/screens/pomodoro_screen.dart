@@ -1,9 +1,13 @@
 import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:google_fonts/google_fonts.dart';
+import '../state/app_settings.dart';
 import '../theme/app_theme.dart';
 import '../services/learning_api_service.dart';
+import '../widgets/animated_scale_press.dart';
 import '../widgets/confetti_overlay.dart';
+import '../widgets/lavender_widgets.dart';
+import '../widgets/three_d_icons.dart';
 import 'games/brain_break_menu.dart';
 
 class PomodoroScreen extends StatefulWidget {
@@ -142,15 +146,23 @@ class _PomodoroScreenState extends State<PomodoroScreen> {
       context: context,
       barrierDismissible: false,
       builder: (ctx) => AlertDialog(
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(24)),
+        backgroundColor: AppColors.paperCard,
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(24),
+          side: BorderSide(color: AppColors.cardBorder),
+        ),
         title: Row(
           children: [
-            const Icon(Icons.emoji_events_rounded, color: AppColors.creamPeach, size: 30),
-            const SizedBox(width: 8),
+            ThreeDIconBadge.trophy(size: 38),
+            const SizedBox(width: 10),
             Expanded(
               child: Text(
                 'Focus Session Complete!',
-                style: GoogleFonts.poppins(fontWeight: FontWeight.w700, fontSize: 18),
+                style: GoogleFonts.poppins(
+                  fontWeight: FontWeight.w700,
+                  fontSize: 18,
+                  color: AppColors.textDark,
+                ),
               ),
             ),
           ],
@@ -161,14 +173,19 @@ class _PomodoroScreenState extends State<PomodoroScreen> {
           children: [
             Text(
               'Logged $mins minutes of $_selectedSubject.',
-              style: GoogleFonts.inter(fontSize: 14.5, fontWeight: FontWeight.w600),
+              style: GoogleFonts.inter(
+                fontSize: 14.5,
+                fontWeight: FontWeight.w600,
+                color: AppColors.textDark,
+              ),
             ),
             const SizedBox(height: 10),
             Container(
               padding: const EdgeInsets.all(12),
               decoration: BoxDecoration(
-                color: AppColors.lavenderSoft,
+                color: AppColors.lavenderTint,
                 borderRadius: BorderRadius.circular(14),
+                border: Border.all(color: AppColors.cardBorder),
               ),
               child: Row(
                 mainAxisAlignment: MainAxisAlignment.spaceAround,
@@ -177,8 +194,8 @@ class _PomodoroScreenState extends State<PomodoroScreen> {
                     children: [
                       Text('+$xp XP',
                           style: GoogleFonts.poppins(
-                              fontWeight: FontWeight.w800, color: AppColors.deepLavender)),
-                      Text('Earned', style: GoogleFonts.inter(fontSize: 11)),
+                              fontWeight: FontWeight.w800, color: AppColors.primaryText)),
+                      Text('Earned', style: GoogleFonts.inter(fontSize: 11, color: AppColors.textMuted)),
                     ],
                   ),
                   Column(
@@ -186,7 +203,7 @@ class _PomodoroScreenState extends State<PomodoroScreen> {
                       Text('$streak Days',
                           style: GoogleFonts.poppins(
                               fontWeight: FontWeight.w800, color: AppColors.marigoldDeep)),
-                      Text('Study Streak', style: GoogleFonts.inter(fontSize: 11)),
+                      Text('Study Streak', style: GoogleFonts.inter(fontSize: 11, color: AppColors.textMuted)),
                     ],
                   ),
                 ],
@@ -201,6 +218,7 @@ class _PomodoroScreenState extends State<PomodoroScreen> {
         ),
         actions: [
           TextButton(
+            style: TextButton.styleFrom(foregroundColor: AppColors.textMuted),
             onPressed: () {
               Navigator.pop(ctx);
               _resetTimer();
@@ -209,7 +227,7 @@ class _PomodoroScreenState extends State<PomodoroScreen> {
           ),
           ElevatedButton.icon(
             style: ElevatedButton.styleFrom(
-              backgroundColor: AppColors.deepLavender,
+              backgroundColor: AppColors.primaryAction,
               foregroundColor: Colors.white,
               shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
             ),
@@ -236,6 +254,7 @@ class _PomodoroScreenState extends State<PomodoroScreen> {
 
   @override
   Widget build(BuildContext context) {
+    AppThemeScope.of(context);
     final totalSecs = _selectedMinutes * 60;
     final progress = totalSecs > 0 ? (1.0 - (_remainingSeconds / totalSecs)).clamp(0.0, 1.0) : 0.0;
     final quote = _focusQuotes[(_remainingSeconds ~/ 10) % _focusQuotes.length];
@@ -258,13 +277,20 @@ class _PomodoroScreenState extends State<PomodoroScreen> {
                 padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 6),
                 decoration: BoxDecoration(
                   color: AppColors.paperCard,
-                  borderRadius: BorderRadius.circular(16),
-                  border: Border.all(color: AppColors.rule),
+                  borderRadius: BorderRadius.circular(18),
+                  border: Border.all(color: AppColors.cardBorder),
+                  boxShadow: AppColors.cardShadow,
                 ),
                 child: DropdownButtonHideUnderline(
                   child: DropdownButton<String>(
                     value: _subjects.contains(_selectedSubject) ? _selectedSubject : _subjects.first,
                     isExpanded: true,
+                    dropdownColor: AppColors.paperCard,
+                    style: GoogleFonts.poppins(
+                      fontSize: 14,
+                      fontWeight: FontWeight.w600,
+                      color: AppColors.textDark,
+                    ),
                     items: _subjects
                         .map((s) => DropdownMenuItem(value: s, child: Text('Studying: $s')))
                         .toList(),
@@ -282,111 +308,139 @@ class _PomodoroScreenState extends State<PomodoroScreen> {
               Row(
                 mainAxisAlignment: MainAxisAlignment.center,
                 children: _presetMinutes.map((mins) {
-                  final active = _selectedMinutes == mins;
                   return Padding(
                     padding: const EdgeInsets.symmetric(horizontal: 6),
-                    child: ChoiceChip(
-                      label: Text('$mins min'),
-                      selected: active,
-                      selectedColor: AppColors.deepLavender,
-                      labelStyle: TextStyle(
-                        color: active ? Colors.white : AppColors.textDark,
-                        fontWeight: FontWeight.w700,
-                      ),
-                      onSelected: (_) => _selectPreset(mins),
+                    child: LavenderChoiceChip(
+                      label: '$mins min',
+                      selected: _selectedMinutes == mins,
+                      onTap: () => _selectPreset(mins),
                     ),
                   );
                 }).toList(),
               ),
-              const SizedBox(height: 28),
+              const SizedBox(height: 24),
 
-              // Circular Animated Countdown
-              Center(
-                child: SizedBox(
-                  width: 240,
-                  height: 240,
-                  child: Stack(
-                    fit: StackFit.expand,
-                    children: [
-                      CircularProgressIndicator(
-                        value: progress,
-                        strokeWidth: 14,
-                        backgroundColor: AppColors.lavenderSoft,
-                        color: _isRunning ? AppColors.deepLavender : AppColors.marigoldDeep,
-                        strokeCap: StrokeCap.round,
-                      ),
-                      Center(
-                        child: Column(
-                          mainAxisSize: MainAxisSize.min,
-                          children: [
-                            Text(
-                              _formatClock(_remainingSeconds),
-                              style: GoogleFonts.poppins(
-                                fontSize: 44,
-                                fontWeight: FontWeight.w800,
-                                color: AppColors.textDark,
-                              ),
+              // Circular Animated Countdown Stage
+              LavenderCard(
+                padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 28),
+                child: Column(
+                  children: [
+                    Center(
+                      child: Container(
+                        width: 248,
+                        height: 248,
+                        padding: const EdgeInsets.all(10),
+                        decoration: BoxDecoration(
+                          shape: BoxShape.circle,
+                          color: AppColors.lavenderSurface,
+                          boxShadow: [
+                            BoxShadow(
+                              color: (_isRunning ? AppColors.primaryAction : AppColors.marigoldDeep)
+                                  .withOpacity(0.16),
+                              blurRadius: 28,
+                              spreadRadius: 2,
                             ),
-                            Text(
-                              _isRunning ? 'FOCUS MODE ON' : 'READY TO FOCUS',
-                              style: GoogleFonts.inter(
-                                fontSize: 12,
-                                fontWeight: FontWeight.w700,
-                                letterSpacing: 1.1,
-                                color: AppColors.lavender,
+                          ],
+                        ),
+                        child: Stack(
+                          fit: StackFit.expand,
+                          children: [
+                            CircularProgressIndicator(
+                              value: progress,
+                              strokeWidth: 14,
+                              backgroundColor: AppColors.lavenderTint,
+                              color: _isRunning ? AppColors.primaryAction : AppColors.marigoldDeep,
+                              strokeCap: StrokeCap.round,
+                            ),
+                            Center(
+                              child: Column(
+                                mainAxisSize: MainAxisSize.min,
+                                children: [
+                                  Text(
+                                    _formatClock(_remainingSeconds),
+                                    style: GoogleFonts.poppins(
+                                      fontSize: 44,
+                                      fontWeight: FontWeight.w800,
+                                      color: AppColors.textDark,
+                                      letterSpacing: -0.8,
+                                    ),
+                                  ),
+                                  Container(
+                                    padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 3),
+                                    decoration: BoxDecoration(
+                                      color: AppColors.lavenderTint,
+                                      borderRadius: BorderRadius.circular(10),
+                                    ),
+                                    child: Text(
+                                      _isRunning ? 'FOCUS MODE ON' : 'READY TO FOCUS',
+                                      style: GoogleFonts.inter(
+                                        fontSize: 10.5,
+                                        fontWeight: FontWeight.w700,
+                                        letterSpacing: 1.0,
+                                        color: AppColors.primaryText,
+                                      ),
+                                    ),
+                                  ),
+                                ],
                               ),
                             ),
                           ],
                         ),
                       ),
-                    ],
-                  ),
+                    ),
+                    const SizedBox(height: 20),
+                    Text(
+                      quote,
+                      textAlign: TextAlign.center,
+                      style: GoogleFonts.inter(fontSize: 13.5, color: AppColors.textMuted, height: 1.4),
+                    ),
+                  ],
                 ),
               ),
-              const SizedBox(height: 20),
-
-              Text(
-                quote,
-                textAlign: TextAlign.center,
-                style: GoogleFonts.inter(fontSize: 13.5, color: AppColors.textMuted),
-              ),
-              const SizedBox(height: 28),
+              const SizedBox(height: 24),
 
               // Controls
               Row(
                 mainAxisAlignment: MainAxisAlignment.center,
                 children: [
-                  OutlinedButton.icon(
-                    style: OutlinedButton.styleFrom(
-                      padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 14),
-                      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
+                  AnimatedScalePress(
+                    child: OutlinedButton.icon(
+                      style: OutlinedButton.styleFrom(
+                        foregroundColor: AppColors.textDark,
+                        side: BorderSide(color: AppColors.cardBorder),
+                        padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 14),
+                        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+                      ),
+                      onPressed: _resetTimer,
+                      icon: const Icon(Icons.refresh_rounded),
+                      label: const Text('Reset'),
                     ),
-                    onPressed: _resetTimer,
-                    icon: const Icon(Icons.refresh_rounded),
-                    label: const Text('Reset'),
                   ),
                   const SizedBox(width: 14),
-                  ElevatedButton.icon(
-                    style: ElevatedButton.styleFrom(
-                      backgroundColor: AppColors.deepLavender,
-                      foregroundColor: Colors.white,
-                      padding: const EdgeInsets.symmetric(horizontal: 28, vertical: 14),
-                      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
-                    ),
-                    onPressed: _isLogging ? null : _toggleTimer,
-                    icon: Icon(_isRunning ? Icons.pause_rounded : Icons.play_arrow_rounded),
-                    label: Text(
-                      _isRunning ? 'Pause' : 'Start Focus',
-                      style: GoogleFonts.poppins(fontWeight: FontWeight.w600, fontSize: 15),
+                  AnimatedScalePress(
+                    child: ElevatedButton.icon(
+                      style: ElevatedButton.styleFrom(
+                        backgroundColor: AppColors.primaryAction,
+                        foregroundColor: Colors.white,
+                        padding: const EdgeInsets.symmetric(horizontal: 28, vertical: 14),
+                        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+                      ),
+                      onPressed: _isLogging ? null : _toggleTimer,
+                      icon: Icon(_isRunning ? Icons.pause_rounded : Icons.play_arrow_rounded),
+                      label: Text(
+                        _isRunning ? 'Pause' : 'Start Focus',
+                        style: GoogleFonts.poppins(fontWeight: FontWeight.w600, fontSize: 15),
+                      ),
                     ),
                   ),
                 ],
               ),
-              const SizedBox(height: 16),
+              const SizedBox(height: 14),
 
-              // Complete & Log Session Now (great for testing / finishing a chapter early)
+              // Complete & Log Session Now
               Center(
                 child: TextButton.icon(
+                  style: TextButton.styleFrom(foregroundColor: AppColors.primaryText),
                   onPressed: _isLogging ? null : _completeEarlyAndLog,
                   icon: const Icon(Icons.check_circle_outline_rounded, size: 18),
                   label: Text(

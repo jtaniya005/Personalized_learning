@@ -103,6 +103,18 @@ class Settings:
         os.getenv("FIREBASE_CREDENTIALS_PATH", ""), "./firebase-service-account.json"
     )
 
+    # Google OAuth 2.0 (Direct Google Sign-In ID token audience verification)
+    GOOGLE_CLIENT_ID: str = os.getenv("GOOGLE_CLIENT_ID", "").strip()
+    GOOGLE_CLIENT_IDS: list[str] = list(
+        dict.fromkeys(
+            cid.strip()
+            for cid in (
+                f"{os.getenv('GOOGLE_CLIENT_ID', '')},{os.getenv('GOOGLE_CLIENT_IDS', '')}"
+            ).split(",")
+            if cid.strip()
+        )
+    )
+
     # Google Vertex AI / Gemini Configuration (auto-discovered from SA JSON)
     GEMINI_API_KEY: str = os.getenv("GEMINI_API_KEY", "")
     GCP_SERVICE_ACCOUNT_PATH: str = _SA_PATH

@@ -1,6 +1,8 @@
 import 'dart:convert';
 import 'package:http/http.dart' as http;
 import 'package:flutter/foundation.dart';
+import 'package:flutter/services.dart';
+import 'package:google_sign_in/google_sign_in.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import '../config/api_config.dart';
@@ -63,8 +65,67 @@ class AuthService {
     await prefs.remove('auth_jwt_token');
     await prefs.remove('auth_user_json');
     try {
+      await _buildGoogleSignIn().signOut();
+    } catch (_) {}
+    try {
       await FirebaseAuth.instance.signOut();
     } catch (_) {}
+  }
+
+  static GoogleSignIn _buildGoogleSignIn() {
+    if (kIsWeb) {
+      final webClientId = ApiConfig.googleWebClientId.trim();
+      return GoogleSignIn(
+        clientId: webClientId.isNotEmpty ? webClientId : null,
+        scopes: const ['email', 'profile'],
+      );
+    }
+    final clientId = ApiConfig.googleServerClientId.trim();
+    return GoogleSignIn(
+      serverClientId: clientId.isNotEmpty ? clientId : null,
+      scopes: const ['email', 'profile'],
+    );
+  }
+
+  static Future<Map<String, dynamic>> _postAuth({
+    required String path,
+    required Map<String, dynamic> body,
+    int expectedStatus = 200,
+    String fallbackError = 'Authentication failed',
+  }) async {
+    final ports = [_activePort, _activePort == '8000' ? '8001' : '8000'];
+    String lastError = fallbackError;
+
+    for (final port in ports) {
+      _activePort = port;
+      final url = Uri.parse('$baseUrl$path');
+      try {
+        final response = await http.post(
+          url,
+          headers: {'Content-Type': 'application/json'},
+          body: jsonEncode(body),
+        ).timeout(const Duration(seconds: 8));
+
+        final data = jsonDecode(response.body) as Map<String, dynamic>;
+        if (response.statusCode == expectedStatus) {
+          final token = data['access_token'] as String;
+          final user = data['user'] as Map<String, dynamic>;
+          await _saveSession(token, user);
+          return {
+            'success': true,
+            'user': user,
+            'is_new_user': data['is_new_user'] == true,
+          };
+        }
+        return {
+          'success': false,
+          'message': (data['detail'] ?? fallbackError).toString(),
+        };
+      } catch (e) {
+        lastError = 'Network error: $e';
+      }
+    }
+    return {'success': false, 'message': lastError};
   }
 
   static Future<bool> restoreSession() async {
@@ -90,41 +151,21 @@ class AuthService {
     String? stream,
     List<String>? subjects,
   }) async {
-    final ports = [_activePort, _activePort == '8000' ? '8001' : '8000'];
-    String lastError = 'Registration failed';
-
-    for (final port in ports) {
-      _activePort = port;
-      final url = Uri.parse('$baseUrl/auth/register');
-      try {
-        final response = await http.post(
-          url,
-          headers: {'Content-Type': 'application/json'},
-          body: jsonEncode({
-            'name': name,
-            'email': email.trim().toLowerCase(),
-            'password': password,
-            'student_class': studentClass,
-            'school': school,
-            'board': board,
-            'stream': stream,
-            'subjects': subjects ?? [],
-          }),
-        ).timeout(const Duration(seconds: 5));
-
-        final data = jsonDecode(response.body);
-        if (response.statusCode == 201) {
-          final token = data['access_token'];
-          final user = data['user'] as Map<String, dynamic>;
-          await _saveSession(token, user);
-          return {'success': true, 'user': user};
-        }
-        return {'success': false, 'message': data['detail'] ?? 'Registration failed'};
-      } catch (e) {
-        lastError = 'Network error: $e';
-      }
-    }
-    return {'success': false, 'message': lastError};
+    return _postAuth(
+      path: '/auth/register',
+      expectedStatus: 201,
+      fallbackError: 'Registration failed',
+      body: {
+        'name': name,
+        'email': email.trim().toLowerCase(),
+        'password': password,
+        'student_class': studentClass,
+        'school': school,
+        'board': board,
+        'stream': stream,
+        'subjects': subjects ?? [],
+      },
+    );
   }
 
   /// Login student with email and password
@@ -132,35 +173,144 @@ class AuthService {
     required String email,
     required String password,
   }) async {
-    final ports = [_activePort, _activePort == '8000' ? '8001' : '8000'];
-    String lastError = 'Invalid credentials';
+    return _postAuth(
+      path: '/auth/login',
+      expectedStatus: 200,
+      fallbackError: 'Invalid credentials',
+      body: {
+        'email': email.trim().toLowerCase(),
+        'password': password,
+      },
+    );
+  }
 
-    for (final port in ports) {
-      _activePort = port;
-      final url = Uri.parse('$baseUrl/auth/login');
+  /// Sign in with Google OAuth 2.0 (Firebase popup on Web to avoid localhost port
+  /// origin mismatches; native GoogleSignIn ID token on mobile/desktop).
+  static Future<Map<String, dynamic>> signInWithGoogle({
+    @visibleForTesting GoogleSignIn? googleSignInOverride,
+  }) async {
+    if (kIsWeb && googleSignInOverride == null) {
       try {
-        final response = await http.post(
-          url,
-          headers: {'Content-Type': 'application/json'},
-          body: jsonEncode({
-            'email': email.trim().toLowerCase(),
-            'password': password,
-          }),
-        ).timeout(const Duration(seconds: 5));
-
-        final data = jsonDecode(response.body);
-        if (response.statusCode == 200) {
-          final token = data['access_token'];
-          final user = data['user'] as Map<String, dynamic>;
-          await _saveSession(token, user);
-          return {'success': true, 'user': user};
+        final provider = GoogleAuthProvider()
+          ..addScope('email')
+          ..addScope('profile');
+        final cred = await FirebaseAuth.instance.signInWithPopup(provider);
+        final firebaseIdToken = await cred.user?.getIdToken();
+        if (firebaseIdToken != null && firebaseIdToken.isNotEmpty) {
+          final res = await _postAuth(
+            path: '/auth/google',
+            expectedStatus: 200,
+            fallbackError: 'Google sign-in failed',
+            body: {'firebase_id_token': firebaseIdToken},
+          );
+          if (res['success'] != true) {
+            try {
+              await FirebaseAuth.instance.signOut();
+            } catch (_) {}
+          }
+          return res;
         }
-        return {'success': false, 'message': data['detail'] ?? 'Invalid credentials'};
+      } on FirebaseAuthException catch (e) {
+        if (e.code == 'popup-closed-by-user' ||
+            e.code == 'cancelled-popup-request') {
+          return {
+            'success': false,
+            'cancelled': true,
+            'message': 'Google sign-in was cancelled.',
+          };
+        }
+        // If Firebase Google provider isn't enabled, fall back to GoogleSignIn GIS flow.
+        if (e.code != 'operation-not-allowed' &&
+            e.code != 'unauthorized-domain') {
+          return {
+            'success': false,
+            'message': e.message ?? 'Google sign-in failed (${e.code}).',
+          };
+        }
       } catch (e) {
-        lastError = 'Network error: $e';
+        final msg = e.toString().toLowerCase();
+        if (msg.contains('popup-closed-by-user') ||
+            msg.contains('cancelled-popup-request')) {
+          return {
+            'success': false,
+            'cancelled': true,
+            'message': 'Google sign-in was cancelled.',
+          };
+        }
       }
     }
-    return {'success': false, 'message': lastError};
+
+    final googleSignIn = googleSignInOverride ?? _buildGoogleSignIn();
+    try {
+      final account = await googleSignIn.signIn();
+      if (account == null) {
+        return {
+          'success': false,
+          'cancelled': true,
+          'message': 'Google sign-in was cancelled.',
+        };
+      }
+
+      final auth = await account.authentication;
+      final idToken = auth.idToken;
+      final accessToken = auth.accessToken;
+
+      if ((idToken == null || idToken.isEmpty) &&
+          (accessToken == null || accessToken.isEmpty)) {
+        return {
+          'success': false,
+          'message':
+              'Google Sign-In did not return an ID token. Configure GOOGLE_SERVER_CLIENT_ID.',
+        };
+      }
+
+      final res = await _postAuth(
+        path: '/auth/google',
+        expectedStatus: 200,
+        fallbackError: 'Google sign-in failed',
+        body: {
+          if (idToken != null && idToken.isNotEmpty) 'id_token': idToken,
+          if (accessToken != null && accessToken.isNotEmpty)
+            'access_token': accessToken,
+        },
+      );
+
+      if (res['success'] != true) {
+        try {
+          await googleSignIn.signOut();
+        } catch (_) {}
+      }
+      return res;
+    } on PlatformException catch (e) {
+      if (e.code == GoogleSignIn.kSignInCanceledError) {
+        return {
+          'success': false,
+          'cancelled': true,
+          'message': 'Google sign-in was cancelled.',
+        };
+      }
+      return {
+        'success': false,
+        'message': e.message ?? 'Google sign-in failed (${e.code}).',
+      };
+    } on AssertionError catch (e) {
+      return {
+        'success': false,
+        'message': _formatGoogleClientError(e.message?.toString() ?? e.toString()),
+      };
+    } catch (e) {
+      return {
+        'success': false,
+        'message': _formatGoogleClientError(e.toString()),
+      };
+    }
+  }
+
+  static String _formatGoogleClientError(String raw) {
+    if (raw.contains('ClientID not set') || raw.contains('appClientId')) {
+      return 'Google Sign-In Client ID is not configured yet. Pass --dart-define=GOOGLE_SERVER_CLIENT_ID=<your-web-client-id> or add <meta name="google-signin-client_id" content="..."> in web/index.html.';
+    }
+    return 'Google sign-in failed: $raw';
   }
 
   /// Update student academic details

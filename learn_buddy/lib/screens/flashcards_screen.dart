@@ -6,7 +6,10 @@ import '../theme/app_theme.dart';
 import '../models/flashcard_model.dart';
 import '../services/auth_service.dart';
 import '../services/learning_api_service.dart';
+import '../widgets/lavender_widgets.dart';
 import '../widgets/math_text.dart';
+import '../widgets/shimmer_loader.dart';
+import '../widgets/three_d_icons.dart';
 
 class FlashcardsScreen extends StatefulWidget {
   final String? initialSubject;
@@ -271,18 +274,9 @@ class _FlashcardsScreenState extends State<FlashcardsScreen>
         ],
       ),
       body: _isLoading
-          ? Center(
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  CircularProgressIndicator(color: AppColors.primaryAction),
-                  const SizedBox(height: 14),
-                  Text(
-                    'Crafting flashcards for $_chapter...',
-                    style: GoogleFonts.poppins(fontWeight: FontWeight.w600, color: AppColors.textDark),
-                  ),
-                ],
-              ),
+          ? const Padding(
+              padding: EdgeInsets.all(20),
+              child: ShimmerListSkeleton(includeHero: true, itemCount: 2, itemHeight: 130),
             )
           : _deck == null
               ? _buildPickerView()
@@ -298,12 +292,9 @@ class _FlashcardsScreenState extends State<FlashcardsScreen>
     return ListView(
       padding: const EdgeInsets.all(20),
       children: [
-        Container(
+        LavenderHeroBanner(
           padding: const EdgeInsets.all(20),
-          decoration: BoxDecoration(
-            gradient: AppColors.primaryGradient,
-            borderRadius: BorderRadius.circular(22),
-          ),
+          borderRadius: 22,
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
@@ -527,35 +518,70 @@ class _FlashcardsScreenState extends State<FlashcardsScreen>
           ),
           const SizedBox(height: 18),
           Expanded(
-            child: Dismissible(
-              key: ValueKey('${card.front}_${_activeQueue.length}'),
-              direction: DismissDirection.horizontal,
-              onDismissed: (dir) => _handleSwipe(gotIt: dir == DismissDirection.startToEnd),
-              background: _swipeBg(Colors.green, Icons.check_circle_rounded, 'GOT IT!', Alignment.centerLeft),
-              secondaryBackground: _swipeBg(AppColors.marigoldDeep, Icons.replay_rounded, 'REVISE AGAIN', Alignment.centerRight),
-              child: GestureDetector(
-                onTap: _toggleFlip,
-                child: AnimatedBuilder(
-                  animation: _flipController,
-                  builder: (context, _) {
-                    final angle = _flipController.value * pi;
-                    final showingBack = angle > pi / 2;
-                    return Transform(
-                      alignment: Alignment.center,
-                      transform: Matrix4.identity()
-                        ..setEntry(3, 2, 0.0012)
-                        ..rotateY(angle),
-                      child: showingBack
-                          ? Transform(
-                              alignment: Alignment.center,
-                              transform: Matrix4.identity()..rotateY(pi),
-                              child: _cardFace(card, isBack: true),
-                            )
-                          : _cardFace(card, isBack: false),
-                    );
-                  },
+            child: Stack(
+              alignment: Alignment.center,
+              children: [
+                if (_activeQueue.length > 2)
+                  Transform.translate(
+                    offset: const Offset(0, 14),
+                    child: Transform.scale(
+                      scale: 0.92,
+                      child: Container(
+                        width: double.infinity,
+                        decoration: BoxDecoration(
+                          color: AppColors.lavenderSurface,
+                          borderRadius: BorderRadius.circular(26),
+                          border: Border.all(color: AppColors.cardBorder),
+                        ),
+                      ),
+                    ),
+                  ),
+                if (_activeQueue.length > 1)
+                  Transform.translate(
+                    offset: const Offset(0, 7),
+                    child: Transform.scale(
+                      scale: 0.96,
+                      child: Container(
+                        width: double.infinity,
+                        decoration: BoxDecoration(
+                          color: AppColors.paperCard,
+                          borderRadius: BorderRadius.circular(26),
+                          border: Border.all(color: AppColors.cardBorder),
+                        ),
+                      ),
+                    ),
+                  ),
+                Dismissible(
+                  key: ValueKey('${card.front}_${_activeQueue.length}'),
+                  direction: DismissDirection.horizontal,
+                  onDismissed: (dir) => _handleSwipe(gotIt: dir == DismissDirection.startToEnd),
+                  background: _swipeBg(AppColors.successText, Icons.check_circle_rounded, 'GOT IT!', Alignment.centerLeft),
+                  secondaryBackground: _swipeBg(AppColors.marigoldDeep, Icons.replay_rounded, 'REVISE AGAIN', Alignment.centerRight),
+                  child: GestureDetector(
+                    onTap: _toggleFlip,
+                    child: AnimatedBuilder(
+                      animation: _flipController,
+                      builder: (context, _) {
+                        final angle = _flipController.value * pi;
+                        final showingBack = angle > pi / 2;
+                        return Transform(
+                          alignment: Alignment.center,
+                          transform: Matrix4.identity()
+                            ..setEntry(3, 2, 0.0012)
+                            ..rotateY(angle),
+                          child: showingBack
+                              ? Transform(
+                                  alignment: Alignment.center,
+                                  transform: Matrix4.identity()..rotateY(pi),
+                                  child: _cardFace(card, isBack: true),
+                                )
+                              : _cardFace(card, isBack: false),
+                        );
+                      },
+                    ),
+                  ),
                 ),
-              ),
+              ],
             ),
           ),
           const SizedBox(height: 16),
@@ -583,7 +609,7 @@ class _FlashcardsScreenState extends State<FlashcardsScreen>
               Expanded(
                 child: ElevatedButton.icon(
                   style: ElevatedButton.styleFrom(
-                    backgroundColor: Colors.green,
+                    backgroundColor: AppColors.lightGreen,
                     foregroundColor: Colors.white,
                     padding: const EdgeInsets.symmetric(vertical: 14),
                     shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
@@ -624,9 +650,13 @@ class _FlashcardsScreenState extends State<FlashcardsScreen>
       width: double.infinity,
       padding: const EdgeInsets.all(26),
       decoration: BoxDecoration(
-        color: isBack ? AppColors.deepLavender : AppColors.paperCard,
+        color: isBack ? null : AppColors.paperCard,
+        gradient: isBack ? AppColors.primaryGradient : null,
         borderRadius: BorderRadius.circular(26),
-        border: Border.all(color: isBack ? AppColors.lavender : AppColors.rule, width: 1.5),
+        border: Border.all(
+          color: isBack ? AppColors.lavenderLight.withOpacity(0.5) : AppColors.cardBorder,
+          width: 1.5,
+        ),
         boxShadow: AppColors.cardShadow,
       ),
       child: Column(
@@ -705,8 +735,8 @@ class _FlashcardsScreenState extends State<FlashcardsScreen>
           child: Column(
             mainAxisSize: MainAxisSize.min,
             children: [
-              Icon(Icons.auto_awesome_rounded, size: 60, color: AppColors.primaryAction),
-              const SizedBox(height: 12),
+              ThreeDIconBadge.sparkle(size: 58),
+              const SizedBox(height: 14),
               Text(
                 'Deck Round Complete!',
                 style: GoogleFonts.poppins(fontSize: 22, fontWeight: FontWeight.w700, color: AppColors.textDark),

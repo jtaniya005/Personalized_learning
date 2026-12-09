@@ -12,7 +12,20 @@
           "package_name": "com.example.learn_buddy_app"
         }
       },
-      "oauth_client": [],
+      "oauth_client": [
+        {
+          "client_id": "636718829223-phrv9pkjdpjo7arr0oppvg7h1m5jh9n4.apps.googleusercontent.com",
+          "client_type": 1,
+          "android_info": {
+            "package_name": "com.example.learn_buddy_app",
+            "certificate_hash": "6f8192387663cf4986a6c4f68478a9765d0a595f"
+          }
+        },
+        {
+          "client_id": "636718829223-uk3qjut3h15vlblimfh6tq6r5m64glqq.apps.googleusercontent.com",
+          "client_type": 3
+        }
+      ],
       "api_key": [
         {
           "current_key": "AIzaSyBXJdESe6sMgCJLxHc8TCTbfLzd9D1h6lE"
@@ -20,7 +33,19 @@
       ],
       "services": {
         "appinvite_service": {
-          "other_platform_oauth_client": []
+          "other_platform_oauth_client": [
+            {
+              "client_id": "636718829223-uk3qjut3h15vlblimfh6tq6r5m64glqq.apps.googleusercontent.com",
+              "client_type": 3
+            },
+            {
+              "client_id": "636718829223-os031t1uf9mbb9e8ie8qjmtg0nf5telt.apps.googleusercontent.com",
+              "client_type": 2,
+              "ios_info": {
+                "bundle_id": "com.example.learnBuddyApp"
+              }
+            }
+          ]
         }
       }
     }

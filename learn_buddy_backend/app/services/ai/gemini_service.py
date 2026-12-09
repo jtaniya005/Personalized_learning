@@ -8,7 +8,10 @@ from typing import List, Dict, Any, Optional, AsyncGenerator
 
 from google import genai
 from google.genai import types
-import edge_tts
+try:
+    import edge_tts
+except ImportError:
+    edge_tts = None
 
 from app.core.config import settings
 from app.services.ai.rag_service import rag_service
@@ -820,6 +823,8 @@ Return ONLY a valid JSON object with exact keys:
         clean_text = re.sub(r"\s+", " ", clean_text).strip()
         if not clean_text:
             return b""
+        if edge_tts is None:
+            raise RuntimeError("edge-tts is not installed in this Python environment.")
         voice = VOICE_MAP.get(language, "hi-IN-SwaraNeural")
         communicate = edge_tts.Communicate(clean_text, voice)
         stream = io.BytesIO()

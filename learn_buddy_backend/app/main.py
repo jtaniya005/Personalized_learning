@@ -50,12 +50,17 @@ def _ensure_user_columns():
             ("xp_points", "INTEGER NOT NULL DEFAULT 0"),
             ("exam_target_date", "VARCHAR"),
             ("marksheet_history", "JSON DEFAULT '[]'"),
+            ("google_id", "VARCHAR"),
+            ("auth_provider", "VARCHAR NOT NULL DEFAULT 'email'"),
         ]
         with engine.begin() as conn:
             for col_name, col_def in migrations:
                 if col_name not in existing:
                     conn.execute(text(f"ALTER TABLE users ADD COLUMN {col_name} {col_def}"))
                     print(f"[DB Migration] Added column users.{col_name}")
+            existing_indexes = {idx["name"] for idx in inspector.get_indexes("users")}
+            if "ix_users_google_id" not in existing_indexes:
+                conn.execute(text("CREATE UNIQUE INDEX IF NOT EXISTS ix_users_google_id ON users (google_id)"))
     except Exception as e:
         print(f"[WARN] Auto-migration check skipped: {e}")
 

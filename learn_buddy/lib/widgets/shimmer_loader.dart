@@ -26,7 +26,7 @@ class _ShimmerLoaderState extends State<ShimmerLoader>
     super.initState();
     _controller = AnimationController(
       vsync: this,
-      duration: const Duration(milliseconds: 1500),
+      duration: const Duration(milliseconds: 1400),
     )..repeat();
   }
 
@@ -38,6 +38,9 @@ class _ShimmerLoaderState extends State<ShimmerLoader>
 
   @override
   Widget build(BuildContext context) {
+    final baseColor = AppColors.lavenderSurface;
+    final highlightColor = AppColors.paperCard;
+
     return AnimatedBuilder(
       animation: _controller,
       builder: (context, _) {
@@ -46,27 +49,107 @@ class _ShimmerLoaderState extends State<ShimmerLoader>
           shaderCallback: (bounds) {
             return LinearGradient(
               colors: [
-                AppColors.rule,
-                AppColors.paperCard,
-                AppColors.rule,
+                baseColor,
+                highlightColor,
+                baseColor,
               ],
               stops: const [0.1, 0.5, 0.9],
               begin: const Alignment(-1.0, -0.3),
               end: const Alignment(1.0, 0.3),
               transform: _SlidingGradientTransform(
-                  slidePercent: _controller.value),
+                slidePercent: _controller.value,
+              ),
             ).createShader(bounds);
           },
           child: Container(
             width: widget.width,
             height: widget.height,
             decoration: BoxDecoration(
-              color: AppColors.rule,
+              color: baseColor,
               borderRadius: BorderRadius.circular(widget.borderRadius),
             ),
           ),
         );
       },
+    );
+  }
+}
+
+/// Reusable skeleton card matching Lavender Cream card proportions.
+class ShimmerCardSkeleton extends StatelessWidget {
+  final double height;
+  final double borderRadius;
+
+  const ShimmerCardSkeleton({
+    super.key,
+    this.height = 112,
+    this.borderRadius = 20,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      height: height,
+      padding: const EdgeInsets.all(16),
+      decoration: BoxDecoration(
+        color: AppColors.paperCard,
+        borderRadius: BorderRadius.circular(borderRadius),
+        border: Border.all(color: AppColors.cardBorder),
+      ),
+      child: const Row(
+        children: [
+          ShimmerLoader(width: 46, height: 46, borderRadius: 14),
+          SizedBox(width: 14),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              mainAxisAlignment: MainAxisAlignment.center,
+              children: [
+                ShimmerLoader(width: 110, height: 12, borderRadius: 6),
+                SizedBox(height: 8),
+                ShimmerLoader(width: double.infinity, height: 15, borderRadius: 6),
+                SizedBox(height: 8),
+                ShimmerLoader(width: 160, height: 10, borderRadius: 6),
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+/// Vertical stack of shimmer skeletons for list/analytics loading states.
+class ShimmerListSkeleton extends StatelessWidget {
+  final int itemCount;
+  final double itemHeight;
+  final bool includeHero;
+
+  const ShimmerListSkeleton({
+    super.key,
+    this.itemCount = 3,
+    this.itemHeight = 104,
+    this.includeHero = true,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        if (includeHero) ...[
+          const ShimmerLoader(
+            width: double.infinity,
+            height: 156,
+            borderRadius: 22,
+          ),
+          const SizedBox(height: 14),
+        ],
+        for (int i = 0; i < itemCount; i++) ...[
+          ShimmerCardSkeleton(height: itemHeight),
+          if (i < itemCount - 1) const SizedBox(height: 12),
+        ],
+      ],
     );
   }
 }

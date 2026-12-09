@@ -42,6 +42,21 @@ def main():
             "ALTER TABLE users ADD COLUMN IF NOT EXISTS stream VARCHAR",
             "add users.stream",
         )
+        run_safe(
+            conn,
+            "ALTER TABLE users ADD COLUMN google_id VARCHAR",
+            "add users.google_id",
+        )
+        run_safe(
+            conn,
+            "CREATE UNIQUE INDEX IF NOT EXISTS ix_users_google_id ON users (google_id)",
+            "index users.google_id",
+        )
+        run_safe(
+            conn,
+            "ALTER TABLE users ADD COLUMN auth_provider VARCHAR NOT NULL DEFAULT 'email'",
+            "add users.auth_provider",
+        )
 
     print("Done.")
 

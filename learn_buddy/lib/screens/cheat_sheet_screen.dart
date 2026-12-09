@@ -2,11 +2,14 @@ import 'dart:convert';
 import 'package:flutter/material.dart';
 import 'package:google_fonts/google_fonts.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import '../state/app_settings.dart';
 import '../theme/app_theme.dart';
 import '../models/flashcard_model.dart';
 import '../services/learning_api_service.dart';
 import '../services/pdf_export_service.dart';
+import '../widgets/lavender_widgets.dart';
 import '../widgets/math_text.dart';
+import '../widgets/shimmer_loader.dart';
 
 class CheatSheetScreen extends StatefulWidget {
   final String? initialSubject;
@@ -145,6 +148,7 @@ class _CheatSheetScreenState extends State<CheatSheetScreen> {
 
   @override
   Widget build(BuildContext context) {
+    AppThemeScope.of(context);
     return Scaffold(
       backgroundColor: AppColors.paper,
       appBar: AppBar(
@@ -170,15 +174,9 @@ class _CheatSheetScreenState extends State<CheatSheetScreen> {
         ],
       ),
       body: _isLoading
-          ? const Center(
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  CircularProgressIndicator(color: AppColors.deepLavender),
-                  SizedBox(height: 12),
-                  Text('Building 1-page exam revision sheet...'),
-                ],
-              ),
+          ? const Padding(
+              padding: EdgeInsets.all(20),
+              child: ShimmerListSkeleton(includeHero: true, itemCount: 3, itemHeight: 110),
             )
           : _sheet == null
               ? _buildGeneratorForm()
@@ -190,12 +188,9 @@ class _CheatSheetScreenState extends State<CheatSheetScreen> {
     return ListView(
       padding: const EdgeInsets.all(20),
       children: [
-        Container(
+        LavenderHeroBanner(
           padding: const EdgeInsets.all(20),
-          decoration: BoxDecoration(
-            gradient: const LinearGradient(colors: [AppColors.deepLavender, AppColors.lavender]),
-            borderRadius: BorderRadius.circular(22),
-          ),
+          borderRadius: 22,
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
@@ -206,7 +201,7 @@ class _CheatSheetScreenState extends State<CheatSheetScreen> {
               const SizedBox(height: 6),
               Text(
                 'Key formulas, NCERT definitions, board-important points & common mistakes — exportable as A4 PDF.',
-                style: GoogleFonts.inter(fontSize: 13, color: Colors.white.withOpacity(0.9)),
+                style: GoogleFonts.inter(fontSize: 13, color: Colors.white.withOpacity(0.92), height: 1.4),
               ),
             ],
           ),
@@ -218,14 +213,10 @@ class _CheatSheetScreenState extends State<CheatSheetScreen> {
           spacing: 8,
           runSpacing: 8,
           children: _subjects.map((s) {
-            final sel = s == _subject;
-            return ChoiceChip(
-              label: Text(s),
-              selected: sel,
-              selectedColor: AppColors.deepLavender,
-              checkmarkColor: Colors.white,
-              labelStyle: TextStyle(color: sel ? Colors.white : AppColors.textDark, fontWeight: FontWeight.w600),
-              onSelected: (_) {
+            return LavenderChoiceChip(
+              label: s,
+              selected: s == _subject,
+              onTap: () {
                 final chaps = _chaptersBySubject[s] ?? [];
                 setState(() {
                   _subject = s;
@@ -243,6 +234,7 @@ class _CheatSheetScreenState extends State<CheatSheetScreen> {
         const SizedBox(height: 8),
         TextField(
           controller: _chapterController,
+          style: GoogleFonts.inter(fontSize: 14, color: AppColors.textDark),
           decoration: InputDecoration(
             hintText: 'e.g., Electrostatics, Trigonometry, Coordination Compounds...',
             filled: true,
@@ -259,6 +251,7 @@ class _CheatSheetScreenState extends State<CheatSheetScreen> {
               return ActionChip(
                 label: Text(c, style: GoogleFonts.inter(fontSize: 12, color: AppColors.textDark)),
                 backgroundColor: AppColors.lavenderTint,
+                side: BorderSide(color: AppColors.cardBorder),
                 onPressed: () => setState(() {
                   _chapterController.text = c;
                   _errorMsg = null;
@@ -283,7 +276,7 @@ class _CheatSheetScreenState extends State<CheatSheetScreen> {
           height: 54,
           child: ElevatedButton.icon(
             style: ElevatedButton.styleFrom(
-              backgroundColor: AppColors.deepLavender,
+              backgroundColor: AppColors.primaryAction,
               foregroundColor: Colors.white,
               shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
             ),
@@ -299,14 +292,19 @@ class _CheatSheetScreenState extends State<CheatSheetScreen> {
               style: GoogleFonts.poppins(fontSize: 15, fontWeight: FontWeight.w700, color: AppColors.textDark)),
           const SizedBox(height: 10),
           ..._savedSheets.map(
-            (s) => Card(
-              color: AppColors.paperCard,
-              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
+            (s) => Container(
+              margin: const EdgeInsets.only(bottom: 10),
+              decoration: BoxDecoration(
+                color: AppColors.paperCard,
+                borderRadius: BorderRadius.circular(16),
+                border: Border.all(color: AppColors.cardBorder),
+                boxShadow: AppColors.cardShadow,
+              ),
               child: ListTile(
-                leading: const Icon(Icons.description_rounded, color: AppColors.deepLavender),
-                title: Text(s.title, style: GoogleFonts.poppins(fontWeight: FontWeight.w600, fontSize: 13.5)),
-                subtitle: Text('${s.subject} • ${s.chapter}'),
-                trailing: const Icon(Icons.arrow_forward_ios_rounded, size: 15),
+                leading: Icon(Icons.description_rounded, color: AppColors.primaryText),
+                title: Text(s.title, style: GoogleFonts.poppins(fontWeight: FontWeight.w600, fontSize: 13.5, color: AppColors.textDark)),
+                subtitle: Text('${s.subject} • ${s.chapter}', style: GoogleFonts.inter(fontSize: 12, color: AppColors.textMuted)),
+                trailing: Icon(Icons.arrow_forward_ios_rounded, size: 15, color: AppColors.textSubtle),
                 onTap: () => setState(() => _sheet = s),
               ),
             ),
@@ -320,12 +318,9 @@ class _CheatSheetScreenState extends State<CheatSheetScreen> {
     return ListView(
       padding: const EdgeInsets.all(18),
       children: [
-        Container(
+        LavenderHeroBanner(
           padding: const EdgeInsets.all(18),
-          decoration: BoxDecoration(
-            color: AppColors.deepLavender,
-            borderRadius: BorderRadius.circular(20),
-          ),
+          borderRadius: 22,
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
@@ -341,7 +336,7 @@ class _CheatSheetScreenState extends State<CheatSheetScreen> {
                     child: ElevatedButton.icon(
                       style: ElevatedButton.styleFrom(
                         backgroundColor: AppColors.creamPeach,
-                        foregroundColor: AppColors.textDark,
+                        foregroundColor: const Color(0xFF2D2342),
                       ),
                       onPressed: _isExporting ? null : _exportPdf,
                       icon: const Icon(Icons.picture_as_pdf_rounded, size: 18),
@@ -366,7 +361,7 @@ class _CheatSheetScreenState extends State<CheatSheetScreen> {
           _sectionCard(
             title: 'Key Formulas',
             icon: Icons.functions_rounded,
-            accent: AppColors.deepLavender,
+            accent: AppColors.primaryText,
             child: Column(
               children: sheet.keyFormulas
                   .map(
@@ -375,14 +370,14 @@ class _CheatSheetScreenState extends State<CheatSheetScreen> {
                       margin: const EdgeInsets.only(bottom: 8),
                       padding: const EdgeInsets.all(12),
                       decoration: BoxDecoration(
-                        color: AppColors.lavenderSoft.withOpacity(0.55),
+                        color: AppColors.lavenderTint,
                         borderRadius: BorderRadius.circular(12),
                       ),
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
                           Text(f['name'] ?? '',
-                              style: GoogleFonts.poppins(fontWeight: FontWeight.w700, fontSize: 13.5, color: AppColors.deepLavender)),
+                              style: GoogleFonts.poppins(fontWeight: FontWeight.w700, fontSize: 13.5, color: AppColors.primaryText)),
                           const SizedBox(height: 4),
                           MathText(
                             f['formula'] ?? '',
@@ -408,7 +403,7 @@ class _CheatSheetScreenState extends State<CheatSheetScreen> {
           _sectionCard(
             title: 'Important Definitions',
             icon: Icons.menu_book_rounded,
-            accent: AppColors.lavender,
+            accent: AppColors.lavenderLight,
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: sheet.definitions
@@ -433,7 +428,7 @@ class _CheatSheetScreenState extends State<CheatSheetScreen> {
           _sectionCard(
             title: 'Board-Important High-Yield Points',
             icon: Icons.star_rounded,
-            accent: Colors.green,
+            accent: AppColors.successText,
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: sheet.highYieldPoints
@@ -463,7 +458,7 @@ class _CheatSheetScreenState extends State<CheatSheetScreen> {
           _sectionCard(
             title: 'Memory Tricks & Mnemonics',
             icon: Icons.lightbulb_rounded,
-            accent: AppColors.deepLavender,
+            accent: AppColors.primaryText,
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: sheet.quickMnemonics
@@ -489,8 +484,9 @@ class _CheatSheetScreenState extends State<CheatSheetScreen> {
       padding: const EdgeInsets.all(16),
       decoration: BoxDecoration(
         color: AppColors.paperCard,
-        borderRadius: BorderRadius.circular(18),
-        border: Border.all(color: AppColors.rule),
+        borderRadius: BorderRadius.circular(20),
+        border: Border.all(color: AppColors.cardBorder),
+        boxShadow: AppColors.cardShadow,
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -499,7 +495,7 @@ class _CheatSheetScreenState extends State<CheatSheetScreen> {
             children: [
               Icon(icon, color: accent, size: 20),
               const SizedBox(width: 8),
-              Text(title, style: GoogleFonts.poppins(fontWeight: FontWeight.w700, fontSize: 15, color: accent)),
+              Expanded(child: Text(title, style: GoogleFonts.poppins(fontWeight: FontWeight.w700, fontSize: 15, color: accent))),
             ],
           ),
           const SizedBox(height: 10),

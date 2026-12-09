@@ -11,6 +11,7 @@ import '../widgets/animated_scale_press.dart';
 import '../widgets/fade_slide_in.dart';
 import '../widgets/lavender_widgets.dart';
 import '../widgets/page_transitions.dart';
+import '../widgets/student_avatar.dart';
 import '../widgets/three_d_icons.dart';
 import '../services/auth_service.dart';
 import '../services/web_audio_helper.dart';
@@ -124,7 +125,7 @@ class _HomeScreenState extends State<HomeScreen> {
         decoration: BoxDecoration(
           color: AppColors.paperCard,
           borderRadius: const BorderRadius.vertical(top: Radius.circular(30)),
-          border: Border(top: BorderSide(color: AppColors.rule)),
+          border: Border(top: BorderSide(color: AppColors.cardBorder)),
           boxShadow: [
             BoxShadow(
               color: Colors.black.withOpacity(0.18),
@@ -133,7 +134,7 @@ class _HomeScreenState extends State<HomeScreen> {
             ),
           ],
         ),
-        padding: const EdgeInsets.fromLTRB(22, 12, 22, 26),
+        padding: const EdgeInsets.fromLTRB(20, 12, 20, 24),
         child: SafeArea(
           top: false,
           child: Column(
@@ -155,18 +156,18 @@ class _HomeScreenState extends State<HomeScreen> {
               Row(
                 children: [
                   Container(
-                    width: 56,
-                    height: 56,
+                    width: 54,
+                    height: 54,
                     decoration: BoxDecoration(
                       color: AppColors.lavenderTint,
                       borderRadius: BorderRadius.circular(18),
                       border: Border.all(
                         color: AppColors.borderHighlight,
-                        width: 1.4,
+                        width: 1.3,
                       ),
                     ),
                     child: const Center(
-                      child: Robot3DMascot(size: 46),
+                      child: Robot3DMascot(size: 44),
                     ),
                   ),
                   const SizedBox(width: 14),
@@ -192,10 +193,10 @@ class _HomeScreenState extends State<HomeScreen> {
                                 vertical: 3,
                               ),
                               decoration: BoxDecoration(
-                                color: AppColors.lightGreen.withOpacity(0.16),
+                                color: AppColors.successBg,
                                 borderRadius: BorderRadius.circular(10),
                                 border: Border.all(
-                                  color: AppColors.lightGreen.withOpacity(0.45),
+                                  color: AppColors.successText.withOpacity(0.32),
                                 ),
                               ),
                               child: Row(
@@ -205,7 +206,7 @@ class _HomeScreenState extends State<HomeScreen> {
                                     width: 6,
                                     height: 6,
                                     decoration: BoxDecoration(
-                                      color: AppColors.lightGreen,
+                                      color: AppColors.successText,
                                       shape: BoxShape.circle,
                                     ),
                                   ),
@@ -215,7 +216,7 @@ class _HomeScreenState extends State<HomeScreen> {
                                     style: GoogleFonts.inter(
                                       fontSize: 10.5,
                                       fontWeight: FontWeight.w600,
-                                      color: AppColors.lightGreen,
+                                      color: AppColors.successText,
                                     ),
                                   ),
                                 ],
@@ -225,7 +226,9 @@ class _HomeScreenState extends State<HomeScreen> {
                         ),
                         const SizedBox(height: 2),
                         Text(
-                          'Choose how you want to connect with your mentor',
+                          'Talk live or type doubts — pick your mode',
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
                           style: GoogleFonts.inter(
                             fontSize: 12.5,
                             color: AppColors.textMuted,
@@ -251,17 +254,8 @@ class _HomeScreenState extends State<HomeScreen> {
                             _openAiChat(startInVoice: true);
                           },
                           child: Container(
-                            padding: const EdgeInsets.all(16),
                             decoration: BoxDecoration(
-                              gradient: const LinearGradient(
-                                begin: Alignment.topLeft,
-                                end: Alignment.bottomRight,
-                                colors: [
-                                  Color(0xFF6B5AF7),
-                                  Color(0xFF4F3CC9),
-                                  Color(0xFF39299A),
-                                ],
-                              ),
+                              gradient: AppColors.primaryGradient,
                               borderRadius: BorderRadius.circular(22),
                               border: Border.all(
                                 color: Colors.white.withOpacity(0.18),
@@ -269,101 +263,159 @@ class _HomeScreenState extends State<HomeScreen> {
                               ),
                               boxShadow: [
                                 BoxShadow(
-                                  color: AppColors.primaryAction.withOpacity(0.36),
-                                  blurRadius: 20,
+                                  color: AppColors.deepLavender.withOpacity(0.32),
+                                  blurRadius: 18,
                                   offset: const Offset(0, 8),
                                 ),
                               ],
                             ),
-                            child: Stack(
-                              children: [
-                                Positioned(
-                                  top: -22,
-                                  right: -22,
-                                  child: Container(
-                                    width: 80,
-                                    height: 80,
-                                    decoration: BoxDecoration(
-                                      shape: BoxShape.circle,
-                                      color: Colors.white.withOpacity(0.08),
+                            child: ClipRRect(
+                              borderRadius: BorderRadius.circular(21),
+                              child: Stack(
+                                children: [
+                                  Positioned(
+                                    top: -28,
+                                    right: -24,
+                                    child: Container(
+                                      width: 96,
+                                      height: 96,
+                                      decoration: BoxDecoration(
+                                        shape: BoxShape.circle,
+                                        color: Colors.white.withOpacity(0.08),
+                                      ),
                                     ),
                                   ),
-                                ),
-                                Column(
-                                  crossAxisAlignment: CrossAxisAlignment.start,
-                                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                                  children: [
-                                    Row(
-                                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                                  Positioned(
+                                    bottom: -32,
+                                    left: -24,
+                                    child: Container(
+                                      width: 82,
+                                      height: 82,
+                                      decoration: BoxDecoration(
+                                        shape: BoxShape.circle,
+                                        color: AppColors.creamPeach.withOpacity(0.10),
+                                      ),
+                                    ),
+                                  ),
+                                  Padding(
+                                    padding: const EdgeInsets.all(16),
+                                    child: Column(
                                       crossAxisAlignment: CrossAxisAlignment.start,
+                                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
                                       children: [
-                                        ThreeDIconBadge.mic(size: 46),
+                                        Row(
+                                          mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                                          crossAxisAlignment: CrossAxisAlignment.start,
+                                          children: [
+                                            Container(
+                                              width: 44,
+                                              height: 44,
+                                              decoration: BoxDecoration(
+                                                color: Colors.white.withOpacity(0.18),
+                                                borderRadius: BorderRadius.circular(14),
+                                                border: Border.all(
+                                                  color: Colors.white.withOpacity(0.28),
+                                                ),
+                                              ),
+                                              child: const Icon(
+                                                Icons.mic_rounded,
+                                                color: Colors.white,
+                                                size: 24,
+                                              ),
+                                            ),
+                                            Container(
+                                              padding: const EdgeInsets.symmetric(
+                                                horizontal: 8,
+                                                vertical: 4,
+                                              ),
+                                              decoration: BoxDecoration(
+                                                color: Colors.white.withOpacity(0.18),
+                                                borderRadius: BorderRadius.circular(10),
+                                              ),
+                                              child: Row(
+                                                mainAxisSize: MainAxisSize.min,
+                                                children: [
+                                                  Container(
+                                                    width: 5.5,
+                                                    height: 5.5,
+                                                    decoration: const BoxDecoration(
+                                                      color: AppColors.creamPeach,
+                                                      shape: BoxShape.circle,
+                                                    ),
+                                                  ),
+                                                  const SizedBox(width: 4),
+                                                  Text(
+                                                    'LIVE',
+                                                    style: GoogleFonts.poppins(
+                                                      fontSize: 9.5,
+                                                      fontWeight: FontWeight.w700,
+                                                      letterSpacing: 0.7,
+                                                      color: Colors.white,
+                                                    ),
+                                                  ),
+                                                ],
+                                              ),
+                                            ),
+                                          ],
+                                        ),
+                                        const SizedBox(height: 16),
+                                        Column(
+                                          crossAxisAlignment: CrossAxisAlignment.start,
+                                          children: [
+                                            Text(
+                                              tr(context, 'voice'),
+                                              style: GoogleFonts.poppins(
+                                                fontSize: 16.5,
+                                                fontWeight: FontWeight.w700,
+                                                color: Colors.white,
+                                              ),
+                                            ),
+                                            const SizedBox(height: 4),
+                                            Text(
+                                              'Talk live for doubts, careers & colleges',
+                                              style: GoogleFonts.inter(
+                                                fontSize: 11.5,
+                                                color: Colors.white.withOpacity(0.86),
+                                                height: 1.35,
+                                              ),
+                                            ),
+                                          ],
+                                        ),
+                                        const SizedBox(height: 14),
                                         Container(
                                           padding: const EdgeInsets.symmetric(
-                                            horizontal: 8,
-                                            vertical: 3,
+                                            horizontal: 11,
+                                            vertical: 7,
                                           ),
                                           decoration: BoxDecoration(
                                             color: Colors.white.withOpacity(0.18),
-                                            borderRadius: BorderRadius.circular(10),
+                                            borderRadius: BorderRadius.circular(12),
                                           ),
-                                          child: Text(
-                                            'LIVE',
-                                            style: GoogleFonts.poppins(
-                                              fontSize: 9.5,
-                                              fontWeight: FontWeight.w700,
-                                              letterSpacing: 0.7,
-                                              color: Colors.white,
-                                            ),
-                                          ),
-                                        ),
-                                      ],
-                                    ),
-                                    const SizedBox(height: 16),
-                                    Column(
-                                      crossAxisAlignment: CrossAxisAlignment.start,
-                                      children: [
-                                        Text(
-                                          tr(context, 'voice'),
-                                          style: GoogleFonts.poppins(
-                                            fontSize: 16,
-                                            fontWeight: FontWeight.w700,
-                                            color: Colors.white,
-                                          ),
-                                        ),
-                                        const SizedBox(height: 4),
-                                        Text(
-                                          'Talk live for doubts, careers & colleges',
-                                          style: GoogleFonts.inter(
-                                            fontSize: 11.5,
-                                            color: Colors.white.withOpacity(0.86),
-                                            height: 1.35,
+                                          child: Row(
+                                            mainAxisSize: MainAxisSize.min,
+                                            children: [
+                                              Text(
+                                                'Start Voice',
+                                                style: GoogleFonts.poppins(
+                                                  fontSize: 11.5,
+                                                  fontWeight: FontWeight.w600,
+                                                  color: Colors.white,
+                                                ),
+                                              ),
+                                              const SizedBox(width: 4),
+                                              const Icon(
+                                                Icons.arrow_forward_rounded,
+                                                size: 14,
+                                                color: Colors.white,
+                                              ),
+                                            ],
                                           ),
                                         ),
                                       ],
                                     ),
-                                    const SizedBox(height: 14),
-                                    Row(
-                                      children: [
-                                        Text(
-                                          'Start Voice',
-                                          style: GoogleFonts.poppins(
-                                            fontSize: 11.5,
-                                            fontWeight: FontWeight.w600,
-                                            color: Colors.white,
-                                          ),
-                                        ),
-                                        const SizedBox(width: 4),
-                                        const Icon(
-                                          Icons.arrow_forward_rounded,
-                                          size: 14,
-                                          color: Colors.white,
-                                        ),
-                                      ],
-                                    ),
-                                  ],
-                                ),
-                              ],
+                                  ),
+                                ],
+                              ),
                             ),
                           ),
                         ),
@@ -378,95 +430,127 @@ class _HomeScreenState extends State<HomeScreen> {
                             _openAiChat(startInVoice: false);
                           },
                           child: Container(
-                            padding: const EdgeInsets.all(16),
                             decoration: BoxDecoration(
-                              color: AppColors.paper,
+                              color: AppColors.lavenderSurface,
                               borderRadius: BorderRadius.circular(22),
                               border: Border.all(
                                 color: AppColors.borderHighlight,
-                                width: 1.5,
+                                width: 1.3,
                               ),
-                              boxShadow: [
-                                BoxShadow(
-                                  color: AppColors.deepLavender.withOpacity(0.10),
-                                  blurRadius: 16,
-                                  offset: const Offset(0, 6),
-                                ),
-                              ],
+                              boxShadow: AppColors.cardShadow,
                             ),
-                            child: Column(
-                              crossAxisAlignment: CrossAxisAlignment.start,
-                              mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                              children: [
-                                Row(
-                                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                                  crossAxisAlignment: CrossAxisAlignment.start,
-                                  children: [
-                                    ThreeDIconBadge.chat(size: 46),
-                                    Container(
-                                      padding: const EdgeInsets.symmetric(
-                                        horizontal: 8,
-                                        vertical: 3,
-                                      ),
+                            child: ClipRRect(
+                              borderRadius: BorderRadius.circular(21),
+                              child: Stack(
+                                children: [
+                                  Positioned(
+                                    top: -28,
+                                    right: -24,
+                                    child: Container(
+                                      width: 96,
+                                      height: 96,
                                       decoration: BoxDecoration(
-                                        color: AppColors.lavenderTint,
-                                        borderRadius: BorderRadius.circular(10),
+                                        shape: BoxShape.circle,
+                                        color: AppColors.lavender.withOpacity(0.09),
                                       ),
-                                      child: Text(
-                                        'CHAT',
-                                        style: GoogleFonts.poppins(
-                                          fontSize: 9.5,
-                                          fontWeight: FontWeight.w700,
-                                          letterSpacing: 0.7,
-                                          color: AppColors.primaryText,
+                                    ),
+                                  ),
+                                  Padding(
+                                    padding: const EdgeInsets.all(16),
+                                    child: Column(
+                                      crossAxisAlignment: CrossAxisAlignment.start,
+                                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                                      children: [
+                                        Row(
+                                          mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                                          crossAxisAlignment: CrossAxisAlignment.start,
+                                          children: [
+                                            const ThreeDIconBadge(
+                                              icon: Icons.forum_rounded,
+                                              baseColor: AppColors.lavender,
+                                              secondaryColor: AppColors.deepLavender,
+                                              size: 44,
+                                              iconSize: 22,
+                                            ),
+                                            Container(
+                                              padding: const EdgeInsets.symmetric(
+                                                horizontal: 8,
+                                                vertical: 4,
+                                              ),
+                                              decoration: BoxDecoration(
+                                                color: AppColors.lavenderTint,
+                                                borderRadius: BorderRadius.circular(10),
+                                              ),
+                                              child: Text(
+                                                'CHAT',
+                                                style: GoogleFonts.poppins(
+                                                  fontSize: 9.5,
+                                                  fontWeight: FontWeight.w700,
+                                                  letterSpacing: 0.7,
+                                                  color: AppColors.primaryText,
+                                                ),
+                                              ),
+                                            ),
+                                          ],
                                         ),
-                                      ),
+                                        const SizedBox(height: 16),
+                                        Column(
+                                          crossAxisAlignment: CrossAxisAlignment.start,
+                                          children: [
+                                            Text(
+                                              'Chat',
+                                              style: GoogleFonts.poppins(
+                                                fontSize: 16.5,
+                                                fontWeight: FontWeight.w700,
+                                                color: AppColors.textDark,
+                                              ),
+                                            ),
+                                            const SizedBox(height: 4),
+                                            Text(
+                                              'Type doubts, formulas & snap photos',
+                                              style: GoogleFonts.inter(
+                                                fontSize: 11.5,
+                                                color: AppColors.textMuted,
+                                                height: 1.35,
+                                              ),
+                                            ),
+                                          ],
+                                        ),
+                                        const SizedBox(height: 14),
+                                        Container(
+                                          padding: const EdgeInsets.symmetric(
+                                            horizontal: 11,
+                                            vertical: 7,
+                                          ),
+                                          decoration: BoxDecoration(
+                                            color: AppColors.lavenderTint,
+                                            borderRadius: BorderRadius.circular(12),
+                                          ),
+                                          child: Row(
+                                            mainAxisSize: MainAxisSize.min,
+                                            children: [
+                                              Text(
+                                                'Open Chat',
+                                                style: GoogleFonts.poppins(
+                                                  fontSize: 11.5,
+                                                  fontWeight: FontWeight.w600,
+                                                  color: AppColors.primaryText,
+                                                ),
+                                              ),
+                                              const SizedBox(width: 4),
+                                              Icon(
+                                                Icons.arrow_forward_rounded,
+                                                size: 14,
+                                                color: AppColors.primaryText,
+                                              ),
+                                            ],
+                                          ),
+                                        ),
+                                      ],
                                     ),
-                                  ],
-                                ),
-                                const SizedBox(height: 16),
-                                Column(
-                                  crossAxisAlignment: CrossAxisAlignment.start,
-                                  children: [
-                                    Text(
-                                      'Chat',
-                                      style: GoogleFonts.poppins(
-                                        fontSize: 16,
-                                        fontWeight: FontWeight.w700,
-                                        color: AppColors.textDark,
-                                      ),
-                                    ),
-                                    const SizedBox(height: 4),
-                                    Text(
-                                      'Type doubts, formulas & snap photos',
-                                      style: GoogleFonts.inter(
-                                        fontSize: 11.5,
-                                        color: AppColors.textMuted,
-                                        height: 1.35,
-                                      ),
-                                    ),
-                                  ],
-                                ),
-                                const SizedBox(height: 14),
-                                Row(
-                                  children: [
-                                    Text(
-                                      'Open Chat',
-                                      style: GoogleFonts.poppins(
-                                        fontSize: 11.5,
-                                        fontWeight: FontWeight.w600,
-                                        color: AppColors.primaryText,
-                                      ),
-                                    ),
-                                    const SizedBox(width: 4),
-                                    Icon(
-                                      Icons.arrow_forward_rounded,
-                                      size: 14,
-                                      color: AppColors.primaryText,
-                                    ),
-                                  ],
-                                ),
-                              ],
+                                  ),
+                                ],
+                              ),
                             ),
                           ),
                         ),
@@ -478,10 +562,11 @@ class _HomeScreenState extends State<HomeScreen> {
               const SizedBox(height: 14),
               Container(
                 width: double.infinity,
-                padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 9),
+                padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
                 decoration: BoxDecoration(
-                  color: AppColors.lavenderTint.withOpacity(0.55),
+                  color: AppColors.lavenderSurface,
                   borderRadius: BorderRadius.circular(14),
+                  border: Border.all(color: AppColors.cardBorder),
                 ),
                 child: Row(
                   mainAxisAlignment: MainAxisAlignment.center,
@@ -619,7 +704,15 @@ class _HomeScreenState extends State<HomeScreen> {
     return Container(
       decoration: BoxDecoration(
         color: AppColors.paperCard,
-        border: Border(top: BorderSide(color: AppColors.rule, width: 1)),
+        borderRadius: const BorderRadius.vertical(top: Radius.circular(24)),
+        border: Border(top: BorderSide(color: AppColors.cardBorder, width: 1)),
+        boxShadow: [
+          BoxShadow(
+            color: AppColors.deepLavender.withOpacity(0.08),
+            blurRadius: 20,
+            offset: const Offset(0, -6),
+          ),
+        ],
       ),
       child: SafeArea(
         top: false,
@@ -1055,7 +1148,6 @@ class _HomeDashboardBodyState extends State<_HomeDashboardBody> {
 
     final displayName =
         widget.studentName.trim().isNotEmpty ? widget.studentName.trim() : 'Amit';
-    final avatar = avatarOptions[widget.avatarIndex % avatarOptions.length];
     final subjects = _subjects();
 
     return Container(
@@ -1073,13 +1165,9 @@ class _HomeDashboardBodyState extends State<_HomeDashboardBody> {
                 AnimatedScalePress(
                   child: GestureDetector(
                     onTap: widget.onOpenSettings,
-                    child: ThreeDIconBadge(
-                      icon: avatar.icon,
-                      baseColor: avatar.gradient.first,
-                      secondaryColor: avatar.gradient.last,
-                      size: 44,
-                      iconSize: 21,
-                      isCircle: true,
+                    child: StudentAvatar(
+                      avatarIndex: widget.avatarIndex,
+                      size: 46,
                     ),
                   ),
                 ),
@@ -1188,11 +1276,121 @@ class _HomeDashboardBodyState extends State<_HomeDashboardBody> {
             ),
           ),
 
-          const SizedBox(height: 16),
+          const SizedBox(height: 18),
 
-          // ── 1B. Live Board Exam Countdown & Daily Streak Strip ──
+          // ── 2. Today's Focus Hero Card (Primary Visual Anchor) ──
           FadeSlideIn(
             index: 1,
+            child: LavenderHeroBanner(
+              onTap: () => widget.onSelectTab(1),
+              child: Column(
+                children: [
+                  Row(
+                    children: [
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Container(
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 9,
+                                vertical: 3.5,
+                              ),
+                              decoration: BoxDecoration(
+                                color: Colors.white.withOpacity(0.16),
+                                borderRadius: BorderRadius.circular(10),
+                              ),
+                              child: Text(
+                                tr(context, 'todays_focus'),
+                                style: GoogleFonts.inter(
+                                  fontSize: 11,
+                                  fontWeight: FontWeight.w600,
+                                  color: Colors.white.withOpacity(0.95),
+                                ),
+                              ),
+                            ),
+                            const SizedBox(height: 8),
+                            Text(
+                              '${_summary.todayMinutes} of ${_summary.dailyGoalMinutes} min today',
+                              style: GoogleFonts.poppins(
+                                fontSize: 20,
+                                fontWeight: FontWeight.w700,
+                                color: Colors.white,
+                                letterSpacing: -0.3,
+                              ),
+                            ),
+                            const SizedBox(height: 5),
+                            Text(
+                              '${_summary.xpPoints} XP · Level ${(_summary.xpPoints ~/ 250) + 1} · ${_summary.quizzesTaken} Quizzes',
+                              style: GoogleFonts.inter(
+                                fontSize: 12,
+                                fontWeight: FontWeight.w500,
+                                color: AppColors.lavenderSoft,
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                      const SizedBox(width: 12),
+                      AnimatedProgressRing(
+                        progress: (_summary.dailyGoalPercent / 100.0).clamp(0.0, 1.0),
+                        size: 76,
+                        strokeWidth: 7.5,
+                        progressColor: AppColors.creamPeach,
+                        trackColor: Colors.white.withOpacity(0.18),
+                        child: Column(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            Text(
+                              '${_summary.dailyGoalPercent}%',
+                              style: GoogleFonts.poppins(
+                                fontSize: 16,
+                                fontWeight: FontWeight.w700,
+                                color: Colors.white,
+                                height: 1.0,
+                              ),
+                            ),
+                            Text(
+                              'GOAL',
+                              style: GoogleFonts.inter(
+                                fontSize: 8.5,
+                                fontWeight: FontWeight.w700,
+                                letterSpacing: 0.6,
+                                color: Colors.white.withOpacity(0.75),
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 16),
+                  Divider(
+                    height: 1,
+                    color: Colors.white.withOpacity(0.16),
+                  ),
+                  const SizedBox(height: 12),
+                  Row(
+                    children: [
+                      for (int i = 0; i < _focusGoals.take(3).length; i++) ...[
+                        if (i > 0) const SizedBox(width: 8),
+                        _buildGoalChip(
+                          (_focusGoals[i]['label'] ?? '').toString(),
+                          _focusGoals[i]['done'] == true,
+                        ),
+                      ],
+                    ],
+                  ),
+                ],
+              ),
+            ),
+          ),
+
+          const SizedBox(height: 14),
+
+          // ── 2B. Live Board Exam Countdown & Daily XP Strip ──
+          FadeSlideIn(
+            index: 2,
             child: ValueListenableBuilder<String>(
               valueListenable: examTargetDateNotifier,
               builder: (context, _, __) {
@@ -1205,7 +1403,8 @@ class _HomeDashboardBodyState extends State<_HomeDashboardBody> {
                         decoration: BoxDecoration(
                           color: AppColors.paperCard,
                           borderRadius: BorderRadius.circular(18),
-                          border: Border.all(color: AppColors.rule),
+                          border: Border.all(color: AppColors.cardBorder),
+                          boxShadow: AppColors.cardShadow,
                         ),
                         child: Row(
                           children: [
@@ -1220,16 +1419,23 @@ class _HomeDashboardBodyState extends State<_HomeDashboardBody> {
                               child: Column(
                                 crossAxisAlignment: CrossAxisAlignment.start,
                                 children: [
-                                  Text('$daysLeft Days',
-                                      style: GoogleFonts.poppins(
-                                          fontWeight: FontWeight.w800,
-                                          fontSize: 15,
-                                          color: AppColors.textDark)),
-                                  Text('Board Countdown',
-                                      maxLines: 1,
-                                      overflow: TextOverflow.ellipsis,
-                                      style: GoogleFonts.inter(
-                                          fontSize: 11, color: AppColors.textMuted)),
+                                  Text(
+                                    '$daysLeft Days',
+                                    style: GoogleFonts.poppins(
+                                      fontWeight: FontWeight.w800,
+                                      fontSize: 15,
+                                      color: AppColors.textDark,
+                                    ),
+                                  ),
+                                  Text(
+                                    'Board Countdown',
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
+                                    style: GoogleFonts.inter(
+                                      fontSize: 11,
+                                      color: AppColors.textMuted,
+                                    ),
+                                  ),
                                 ],
                               ),
                             ),
@@ -1244,7 +1450,8 @@ class _HomeDashboardBodyState extends State<_HomeDashboardBody> {
                         decoration: BoxDecoration(
                           color: AppColors.paperCard,
                           borderRadius: BorderRadius.circular(18),
-                          border: Border.all(color: AppColors.rule),
+                          border: Border.all(color: AppColors.cardBorder),
+                          boxShadow: AppColors.cardShadow,
                         ),
                         child: Row(
                           children: [
@@ -1254,16 +1461,23 @@ class _HomeDashboardBodyState extends State<_HomeDashboardBody> {
                               child: Column(
                                 crossAxisAlignment: CrossAxisAlignment.start,
                                 children: [
-                                  Text('${_summary.xpPoints} XP',
-                                      style: GoogleFonts.poppins(
-                                          fontWeight: FontWeight.w800,
-                                          fontSize: 15,
-                                          color: AppColors.textDark)),
-                                  Text('${_summary.todayMinutes}/${_summary.dailyGoalMinutes}m Today',
-                                      maxLines: 1,
-                                      overflow: TextOverflow.ellipsis,
-                                      style: GoogleFonts.inter(
-                                          fontSize: 11, color: AppColors.textMuted)),
+                                  Text(
+                                    '${_summary.xpPoints} XP',
+                                    style: GoogleFonts.poppins(
+                                      fontWeight: FontWeight.w800,
+                                      fontSize: 15,
+                                      color: AppColors.textDark,
+                                    ),
+                                  ),
+                                  Text(
+                                    '${_summary.todayMinutes}/${_summary.dailyGoalMinutes}m Today',
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
+                                    style: GoogleFonts.inter(
+                                      fontSize: 11,
+                                      color: AppColors.textMuted,
+                                    ),
+                                  ),
                                 ],
                               ),
                             ),
@@ -1277,31 +1491,55 @@ class _HomeDashboardBodyState extends State<_HomeDashboardBody> {
             ),
           ),
 
-          const SizedBox(height: 16),
+          const SizedBox(height: 22),
 
-          // ── 1C. Smart AI Study Tools Grid (Pomodoro, Viva, Flashcards, Cheat Sheet, Quiz, Careers) ──
+          // ── 3. Smart AI Study Tools Grid (3 compact + 2 featured wide tiles) ──
           FadeSlideIn(
-            index: 1,
+            index: 3,
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Text(
-                  'Smart Study Tools',
-                  style: GoogleFonts.poppins(
-                    fontSize: 15.5,
-                    fontWeight: FontWeight.w700,
-                    color: AppColors.textDark,
-                  ),
+                Row(
+                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                  children: [
+                    Text(
+                      'Smart Study Tools',
+                      style: GoogleFonts.poppins(
+                        fontSize: 16.5,
+                        fontWeight: FontWeight.w700,
+                        color: AppColors.textDark,
+                      ),
+                    ),
+                    Container(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 9,
+                        vertical: 3,
+                      ),
+                      decoration: BoxDecoration(
+                        color: AppColors.lavenderTint,
+                        borderRadius: BorderRadius.circular(10),
+                      ),
+                      child: Text(
+                        'AI Powered',
+                        style: GoogleFonts.inter(
+                          fontSize: 10.5,
+                          fontWeight: FontWeight.w600,
+                          color: AppColors.primaryText,
+                        ),
+                      ),
+                    ),
+                  ],
                 ),
-                const SizedBox(height: 10),
+                const SizedBox(height: 12),
                 Row(
                   children: [
                     Expanded(
                       child: SizedBox(
-                        height: 102,
+                        height: 112,
                         child: _toolTile(
                           icon: Icons.timer_rounded,
                           label: 'Pomodoro',
+                          subtitle: '25m Focus',
                           color: AppColors.deepLavender,
                           onTap: () async {
                             await Navigator.of(context).push(FadeSlidePageRoute(page: const PomodoroScreen()));
@@ -1313,10 +1551,11 @@ class _HomeDashboardBodyState extends State<_HomeDashboardBody> {
                     const SizedBox(width: 10),
                     Expanded(
                       child: SizedBox(
-                        height: 102,
+                        height: 112,
                         child: _toolTile(
                           icon: Icons.record_voice_over_rounded,
                           label: 'Oral Viva',
+                          subtitle: 'Voice Prep',
                           color: AppColors.marigoldDeep,
                           onTap: () async {
                             await Navigator.of(context).push(FadeSlidePageRoute(page: const VivaScreen()));
@@ -1328,10 +1567,11 @@ class _HomeDashboardBodyState extends State<_HomeDashboardBody> {
                     const SizedBox(width: 10),
                     Expanded(
                       child: SizedBox(
-                        height: 102,
+                        height: 112,
                         child: _toolTile(
                           icon: Icons.style_rounded,
                           label: 'Flashcards',
+                          subtitle: 'Swipe Cards',
                           color: AppColors.lavender,
                           onTap: () async {
                             await Navigator.of(context).push(FadeSlidePageRoute(page: const FlashcardsScreen()));
@@ -1346,170 +1586,33 @@ class _HomeDashboardBodyState extends State<_HomeDashboardBody> {
                 Row(
                   children: [
                     Expanded(
-                      child: SizedBox(
-                        height: 102,
-                        child: _toolTile(
-                          icon: Icons.picture_as_pdf_rounded,
-                          label: 'Cheat Sheet',
-                          color: Colors.teal,
-                          onTap: () async {
-                            await Navigator.of(context).push(FadeSlidePageRoute(page: const CheatSheetScreen()));
-                            _loadLiveStats();
-                          },
-                        ),
+                      child: _wideToolTile(
+                        icon: Icons.picture_as_pdf_rounded,
+                        label: 'Cheat Sheet',
+                        subtitle: '1-Page PDF',
+                        color: AppColors.subjectEnglish,
+                        onTap: () async {
+                          await Navigator.of(context).push(FadeSlidePageRoute(page: const CheatSheetScreen()));
+                          _loadLiveStats();
+                        },
                       ),
                     ),
                     const SizedBox(width: 10),
                     Expanded(
-                      child: SizedBox(
-                        height: 102,
-                        child: _toolTile(
-                          icon: Icons.quiz_rounded,
-                          label: 'AI Quiz',
-                          color: Colors.indigo,
-                          onTap: () async {
-                            await Navigator.of(context).push(FadeSlidePageRoute(page: const QuizScreen()));
-                            _loadLiveStats();
-                          },
-                        ),
+                      child: _wideToolTile(
+                        icon: Icons.quiz_rounded,
+                        label: 'AI Quiz',
+                        subtitle: 'Board MCQs',
+                        color: AppColors.subjectPhysics,
+                        onTap: () async {
+                          await Navigator.of(context).push(FadeSlidePageRoute(page: const QuizScreen()));
+                          _loadLiveStats();
+                        },
                       ),
                     ),
                   ],
                 ),
               ],
-            ),
-          ),
-
-          const SizedBox(height: 20),
-
-          // ── 2. Today's Focus Card ──
-          FadeSlideIn(
-            index: 1,
-            child: AnimatedScalePress(
-              child: GestureDetector(
-                onTap: () => widget.onSelectTab(1),
-                child: Container(
-                  decoration: BoxDecoration(
-                    gradient: AppColors.primaryGradient,
-                    borderRadius: BorderRadius.circular(24),
-                    boxShadow: [
-                      BoxShadow(
-                        color: AppColors.deepLavender.withOpacity(0.28),
-                        blurRadius: 22,
-                        offset: const Offset(0, 10),
-                      ),
-                    ],
-                  ),
-                  child: ClipRRect(
-                    borderRadius: BorderRadius.circular(24),
-                    child: Stack(
-                      children: [
-                        Positioned(
-                          top: -36,
-                          right: -28,
-                          child: Container(
-                            width: 132,
-                            height: 132,
-                            decoration: BoxDecoration(
-                              shape: BoxShape.circle,
-                              color: Colors.white.withOpacity(0.07),
-                            ),
-                          ),
-                        ),
-                        Positioned(
-                          bottom: -44,
-                          left: -24,
-                          child: Container(
-                            width: 118,
-                            height: 118,
-                            decoration: BoxDecoration(
-                              shape: BoxShape.circle,
-                              color: Colors.white.withOpacity(0.05),
-                            ),
-                          ),
-                        ),
-                        Padding(
-                          padding: const EdgeInsets.all(20),
-                          child: Column(
-                    children: [
-                      Row(
-                        children: [
-                          Expanded(
-                            child: Column(
-                              crossAxisAlignment: CrossAxisAlignment.start,
-                              children: [
-                                Text(
-                                  tr(context, 'todays_focus'),
-                                  style: GoogleFonts.inter(
-                                    fontSize: 12.5,
-                                    fontWeight: FontWeight.w500,
-                                    color: Colors.white.withOpacity(0.76),
-                                  ),
-                                ),
-                                const SizedBox(height: 4),
-                                Text(
-                                  '${_summary.todayMinutes} of ${_summary.dailyGoalMinutes} min today',
-                                  style: GoogleFonts.poppins(
-                                    fontSize: 19,
-                                    fontWeight: FontWeight.w700,
-                                    color: Colors.white,
-                                    letterSpacing: -0.3,
-                                  ),
-                                ),
-                                const SizedBox(height: 6),
-                                Text(
-                                  '${_summary.xpPoints} XP · Level ${(_summary.xpPoints ~/ 250) + 1} · ${_summary.quizzesTaken} Quizzes',
-                                  style: GoogleFonts.inter(
-                                    fontSize: 12,
-                                    fontWeight: FontWeight.w500,
-                                    color: AppColors.lavenderSoft,
-                                  ),
-                                ),
-                              ],
-                            ),
-                          ),
-                          AnimatedProgressRing(
-                            progress: (_summary.dailyGoalPercent / 100.0).clamp(0.0, 1.0),
-                            size: 74,
-                            strokeWidth: 7,
-                            progressColor: AppColors.lavenderSoft,
-                            trackColor: Colors.white.withOpacity(0.18),
-                            child: Text(
-                              '${_summary.dailyGoalPercent}%',
-                              style: GoogleFonts.poppins(
-                                fontSize: 16.5,
-                                fontWeight: FontWeight.w700,
-                                color: Colors.white,
-                              ),
-                            ),
-                          ),
-                        ],
-                      ),
-                      const SizedBox(height: 16),
-                      Divider(
-                        height: 1,
-                        color: Colors.white.withOpacity(0.14),
-                      ),
-                      const SizedBox(height: 13),
-                      Row(
-                        children: [
-                          for (int i = 0; i < _focusGoals.take(3).length; i++) ...[
-                            if (i > 0) const SizedBox(width: 8),
-                            _buildGoalChip(
-                              (_focusGoals[i]['label'] ?? '').toString(),
-                              _focusGoals[i]['done'] == true,
-                            ),
-                          ],
-                        ],
-                      ),
-                    ],
-                  ),
-                        ),
-                      ],
-                    ),
-                  ),
-                ),
-              ),
             ),
           ),
 
@@ -1663,17 +1766,38 @@ class _HomeDashboardBodyState extends State<_HomeDashboardBody> {
                       decoration: BoxDecoration(
                         color: AppColors.paperCard,
                         borderRadius: BorderRadius.circular(20),
-                        border: Border.all(color: AppColors.rule),
-                        boxShadow: [
-                          BoxShadow(
-                            color: AppColors.deepLavender.withOpacity(0.05),
-                            blurRadius: 14,
-                            offset: const Offset(0, 4),
-                          ),
-                        ],
+                        border: Border.all(color: AppColors.cardBorder),
+                        boxShadow: AppColors.cardShadow,
                       ),
                       child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
+                          Container(
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 9,
+                              vertical: 3,
+                            ),
+                            decoration: BoxDecoration(
+                              color: (_nextChapter?['is_weak'] == true)
+                                  ? AppColors.marigoldDeep.withOpacity(0.14)
+                                  : AppColors.lavenderTint,
+                              borderRadius: BorderRadius.circular(8),
+                            ),
+                            child: Text(
+                              (_nextChapter?['is_weak'] == true)
+                                  ? 'PRIORITY FOCUS'
+                                  : 'UP NEXT',
+                              style: GoogleFonts.poppins(
+                                fontSize: 9.5,
+                                fontWeight: FontWeight.w700,
+                                letterSpacing: 0.7,
+                                color: (_nextChapter?['is_weak'] == true)
+                                    ? AppColors.marigoldDeep
+                                    : AppColors.primaryText,
+                              ),
+                            ),
+                          ),
+                          const SizedBox(height: 11),
                           Row(
                             children: [
                               ThreeDIconBadge(
@@ -1886,11 +2010,29 @@ class _HomeDashboardBodyState extends State<_HomeDashboardBody> {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              ThreeDIconBadge(
-                icon: icon,
-                baseColor: iconColor,
-                size: 42,
-                iconSize: 21,
+              Row(
+                mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                children: [
+                  ThreeDIconBadge(
+                    icon: icon,
+                    baseColor: iconColor,
+                    size: 42,
+                    iconSize: 21,
+                  ),
+                  Container(
+                    width: 28,
+                    height: 28,
+                    decoration: BoxDecoration(
+                      color: AppColors.lavenderSurface,
+                      shape: BoxShape.circle,
+                    ),
+                    child: Icon(
+                      Icons.arrow_forward_rounded,
+                      size: 14,
+                      color: AppColors.primaryText,
+                    ),
+                  ),
+                ],
               ),
               const SizedBox(height: 12),
               Text(
@@ -1919,6 +2061,7 @@ class _HomeDashboardBodyState extends State<_HomeDashboardBody> {
   Widget _toolTile({
     required IconData icon,
     required String label,
+    required String subtitle,
     required Color color,
     required VoidCallback onTap,
   }) {
@@ -1926,18 +2069,12 @@ class _HomeDashboardBodyState extends State<_HomeDashboardBody> {
       child: GestureDetector(
         onTap: onTap,
         child: Container(
-          padding: const EdgeInsets.all(10),
+          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 11),
           decoration: BoxDecoration(
             color: AppColors.paperCard,
-            borderRadius: BorderRadius.circular(18),
-            border: Border.all(color: AppColors.rule),
-            boxShadow: [
-              BoxShadow(
-                color: color.withOpacity(0.06),
-                blurRadius: 10,
-                offset: const Offset(0, 3),
-              ),
-            ],
+            borderRadius: BorderRadius.circular(20),
+            border: Border.all(color: AppColors.cardBorder),
+            boxShadow: AppColors.cardShadow,
           ),
           child: Column(
             mainAxisAlignment: MainAxisAlignment.center,
@@ -1945,8 +2082,8 @@ class _HomeDashboardBodyState extends State<_HomeDashboardBody> {
               ThreeDIconBadge(
                 icon: icon,
                 baseColor: color,
-                size: 44,
-                iconSize: 22,
+                size: 42,
+                iconSize: 21,
               ),
               const SizedBox(height: 8),
               Text(
@@ -1954,10 +2091,86 @@ class _HomeDashboardBodyState extends State<_HomeDashboardBody> {
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
                 style: GoogleFonts.poppins(
-                  fontSize: 11.5,
+                  fontSize: 12,
                   fontWeight: FontWeight.w600,
                   color: AppColors.textDark,
                 ),
+              ),
+              Text(
+                subtitle,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: GoogleFonts.inter(
+                  fontSize: 10,
+                  fontWeight: FontWeight.w500,
+                  color: AppColors.textMuted,
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _wideToolTile({
+    required IconData icon,
+    required String label,
+    required String subtitle,
+    required Color color,
+    required VoidCallback onTap,
+  }) {
+    return AnimatedScalePress(
+      child: GestureDetector(
+        onTap: onTap,
+        child: Container(
+          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 12),
+          decoration: BoxDecoration(
+            color: AppColors.paperCard,
+            borderRadius: BorderRadius.circular(20),
+            border: Border.all(color: AppColors.cardBorder),
+            boxShadow: AppColors.cardShadow,
+          ),
+          child: Row(
+            children: [
+              ThreeDIconBadge(
+                icon: icon,
+                baseColor: color,
+                size: 40,
+                iconSize: 20,
+              ),
+              const SizedBox(width: 10),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Text(
+                      label,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: GoogleFonts.poppins(
+                        fontSize: 12.5,
+                        fontWeight: FontWeight.w600,
+                        color: AppColors.textDark,
+                      ),
+                    ),
+                    Text(
+                      subtitle,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: GoogleFonts.inter(
+                        fontSize: 10.5,
+                        color: AppColors.textMuted,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              Icon(
+                Icons.chevron_right_rounded,
+                size: 18,
+                color: AppColors.textSubtle,
               ),
             ],
           ),

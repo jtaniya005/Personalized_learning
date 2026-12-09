@@ -8,6 +8,7 @@ import '../widgets/fade_slide_in.dart';
 import '../widgets/lavender_widgets.dart';
 import '../widgets/custom_theme_switch.dart';
 import '../widgets/page_transitions.dart';
+import '../widgets/student_avatar.dart';
 import '../widgets/three_d_icons.dart';
 import '../models/mock_data.dart';
 import 'auth_choice_screen.dart';
@@ -215,19 +216,18 @@ class _SettingsScreenState extends State<SettingsScreen> {
                       ),
                       const SizedBox(height: 10),
                       SizedBox(
-                        height: 58,
+                        height: 60,
                         child: ListView.separated(
                           scrollDirection: Axis.horizontal,
                           itemCount: avatarOptions.length,
                           separatorBuilder: (_, __) => const SizedBox(width: 10),
                           itemBuilder: (context, i) {
-                            final a = avatarOptions[i];
                             final selected = tempAvatar == i;
                             return GestureDetector(
                               onTap: () => setSheetState(() => tempAvatar = i),
                               child: AnimatedContainer(
                                 duration: const Duration(milliseconds: 180),
-                                padding: const EdgeInsets.all(2),
+                                padding: const EdgeInsets.all(2.5),
                                 decoration: BoxDecoration(
                                   shape: BoxShape.circle,
                                   border: Border.all(
@@ -237,13 +237,10 @@ class _SettingsScreenState extends State<SettingsScreen> {
                                     width: 2.5,
                                   ),
                                 ),
-                                child: ThreeDIconBadge(
-                                  icon: a.icon,
-                                  baseColor: a.gradient.first,
-                                  secondaryColor: a.gradient.last,
-                                  size: 46,
-                                  iconSize: 21,
-                                  isCircle: true,
+                                child: StudentAvatar(
+                                  avatarIndex: i,
+                                  size: 48,
+                                  showBorder: !selected,
                                 ),
                               ),
                             );
@@ -747,7 +744,6 @@ class _SettingsScreenState extends State<SettingsScreen> {
     AppThemeScope.of(context);
     AppLocale.of(context);
 
-    final avatar = avatarOptions[avatarIndex % avatarOptions.length];
     final canPop = !widget.isEmbedded && Navigator.of(context).canPop();
 
     return Scaffold(
@@ -840,13 +836,9 @@ class _SettingsScreenState extends State<SettingsScreen> {
                           children: [
                             Row(
                               children: [
-                                ThreeDIconBadge(
-                                  icon: avatar.icon,
-                                  baseColor: avatar.gradient.first,
-                                  secondaryColor: avatar.gradient.last,
-                                  size: 54,
-                                  iconSize: 25,
-                                  isCircle: true,
+                                StudentAvatar(
+                                  avatarIndex: avatarIndex,
+                                  size: 56,
                                 ),
                                 const SizedBox(width: 14),
                                 Expanded(

@@ -3,8 +3,11 @@ import 'package:google_fonts/google_fonts.dart';
 
 import '../state/app_settings.dart';
 import '../theme/app_theme.dart';
+import '../widgets/animated_scale_press.dart';
 import '../widgets/fade_slide_in.dart';
+import '../widgets/lavender_widgets.dart';
 import '../widgets/page_transitions.dart';
+import '../widgets/shimmer_loader.dart';
 import '../widgets/three_d_icons.dart';
 import '../services/auth_service.dart';
 import '../services/learning_api_service.dart';
@@ -247,7 +250,7 @@ class _StudyMaterialScreenState extends State<StudyMaterialScreen> {
                     _actionPill(
                       icon: Icons.style_rounded,
                       label: 'Flashcards',
-                      color: AppColors.deepLavender,
+                      color: AppColors.primaryText,
                       onTap: () {
                         Navigator.pop(ctx);
                         Navigator.of(context).push(
@@ -269,7 +272,7 @@ class _StudyMaterialScreenState extends State<StudyMaterialScreen> {
                     _actionPill(
                       icon: Icons.bolt_rounded,
                       label: 'Take Quiz',
-                      color: AppColors.lavender,
+                      color: AppColors.lavenderLight,
                       onTap: () {
                         Navigator.pop(ctx);
                         Navigator.of(context).push(
@@ -280,7 +283,7 @@ class _StudyMaterialScreenState extends State<StudyMaterialScreen> {
                     _actionPill(
                       icon: Icons.timer_rounded,
                       label: 'Focus 25m',
-                      color: Colors.teal,
+                      color: AppColors.subjectEnglish,
                       onTap: () {
                         Navigator.pop(ctx);
                         Navigator.of(context).push(
@@ -291,7 +294,7 @@ class _StudyMaterialScreenState extends State<StudyMaterialScreen> {
                     _actionPill(
                       icon: Icons.auto_awesome_rounded,
                       label: 'Ask AI Buddy',
-                      color: AppColors.primaryAction,
+                      color: AppColors.primaryText,
                       onTap: () {
                         Navigator.pop(ctx);
                         Navigator.of(context).push(
@@ -420,61 +423,81 @@ class _StudyMaterialScreenState extends State<StudyMaterialScreen> {
             const SizedBox(height: 16),
 
             // Progress Summary Banner
-            Container(
-              padding: const EdgeInsets.all(18),
-              decoration: BoxDecoration(
-                gradient: const LinearGradient(colors: [AppColors.deepLavender, AppColors.lavender]),
-                borderRadius: BorderRadius.circular(20),
-              ),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Row(
-                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                    children: [
-                      Text('Syllabus Completion',
-                          style: GoogleFonts.poppins(fontWeight: FontWeight.w600, color: Colors.white)),
-                      Text('${(_overallProgress * 100).round()}%',
+            FadeSlideIn(
+              index: 1,
+              child: LavenderHeroBanner(
+                padding: const EdgeInsets.all(18),
+                borderRadius: 22,
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Row(
+                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                      children: [
+                        Text(
+                          'Syllabus Completion',
+                          style: GoogleFonts.poppins(fontWeight: FontWeight.w600, color: Colors.white),
+                        ),
+                        Text(
+                          '${(_overallProgress * 100).round()}%',
                           style: GoogleFonts.poppins(
-                              fontWeight: FontWeight.w800, fontSize: 18, color: AppColors.creamPeach)),
-                    ],
-                  ),
-                  const SizedBox(height: 8),
-                  LinearProgressIndicator(
-                    value: _overallProgress,
-                    minHeight: 8,
-                    borderRadius: BorderRadius.circular(6),
-                    backgroundColor: Colors.white.withOpacity(0.22),
-                    color: AppColors.creamPeach,
-                  ),
-                  if (_careerRecs.isNotEmpty) ...[
-                    const SizedBox(height: 10),
-                    GestureDetector(
-                      onTap: () => Navigator.of(context).push(FadeSlidePageRoute(page: const CareerRoadmapScreen())),
-                      child: Row(
-                        children: [
-                          ThreeDIconBadge.compass(size: 22),
-                          const SizedBox(width: 8),
-                          Expanded(
-                            child: Text(
-                              '${_careerRecs.length} Career Pathways matched to your marks · Explore',
-                              style: GoogleFonts.inter(fontSize: 12, color: Colors.white.withOpacity(0.95)),
-                            ),
+                            fontWeight: FontWeight.w800,
+                            fontSize: 19,
+                            color: AppColors.creamPeach,
                           ),
-                          const Icon(Icons.arrow_forward_rounded, size: 15, color: Colors.white),
-                        ],
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: 10),
+                    ClipRRect(
+                      borderRadius: BorderRadius.circular(6),
+                      child: LinearProgressIndicator(
+                        value: _overallProgress,
+                        minHeight: 8,
+                        backgroundColor: Colors.white.withOpacity(0.22),
+                        color: AppColors.creamPeach,
                       ),
                     ),
+                    if (_careerRecs.isNotEmpty) ...[
+                      const SizedBox(height: 12),
+                      GestureDetector(
+                        onTap: () => Navigator.of(context).push(
+                          FadeSlidePageRoute(page: const CareerRoadmapScreen()),
+                        ),
+                        child: Container(
+                          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 7),
+                          decoration: BoxDecoration(
+                            color: Colors.white.withOpacity(0.12),
+                            borderRadius: BorderRadius.circular(12),
+                          ),
+                          child: Row(
+                            children: [
+                              ThreeDIconBadge.compass(size: 24),
+                              const SizedBox(width: 8),
+                              Expanded(
+                                child: Text(
+                                  '${_careerRecs.length} Career Pathways matched to your marks · Explore',
+                                  style: GoogleFonts.inter(fontSize: 12, color: Colors.white.withOpacity(0.95)),
+                                ),
+                              ),
+                              const Icon(Icons.arrow_forward_rounded, size: 15, color: Colors.white),
+                            ],
+                          ),
+                        ),
+                      ),
+                    ],
                   ],
-                ],
+                ),
               ),
             ),
             const SizedBox(height: 16),
 
             // Personalized Daily Study Plan Routine (from backend profile)
             if (dailyRoutine.isNotEmpty) ...[
-              Text('Your AI Daily Routine',
-                  style: GoogleFonts.poppins(fontWeight: FontWeight.w700, fontSize: 14.5, color: AppColors.textDark)),
+              Text(
+                'Your AI Daily Routine',
+                style: GoogleFonts.poppins(fontWeight: FontWeight.w700, fontSize: 14.5, color: AppColors.textDark),
+              ),
               const SizedBox(height: 8),
               ...dailyRoutine.take(3).map(
                     (slot) => Container(
@@ -482,20 +505,42 @@ class _StudyMaterialScreenState extends State<StudyMaterialScreen> {
                       padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
                       decoration: BoxDecoration(
                         color: AppColors.paperCard,
-                        borderRadius: BorderRadius.circular(14),
-                        border: Border.all(color: AppColors.rule),
+                        borderRadius: BorderRadius.circular(16),
+                        border: Border.all(color: AppColors.cardBorder),
+                        boxShadow: AppColors.cardShadow,
                       ),
                       child: Row(
                         children: [
-                          Icon(Icons.schedule_rounded, size: 16, color: AppColors.primaryAction),
-                          const SizedBox(width: 8),
-                          Text('${slot['time'] ?? ''}: ',
-                              style: GoogleFonts.poppins(fontWeight: FontWeight.w600, fontSize: 12, color: AppColors.primaryAction)),
+                          Container(
+                            padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+                            decoration: BoxDecoration(
+                              color: AppColors.lavenderTint,
+                              borderRadius: BorderRadius.circular(8),
+                            ),
+                            child: Row(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                Icon(Icons.schedule_rounded, size: 13, color: AppColors.primaryText),
+                                const SizedBox(width: 4),
+                                Text(
+                                  '${slot['time'] ?? ''}',
+                                  style: GoogleFonts.poppins(
+                                    fontWeight: FontWeight.w600,
+                                    fontSize: 11,
+                                    color: AppColors.primaryText,
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                          const SizedBox(width: 10),
                           Expanded(
-                            child: Text((slot['activity'] ?? '').toString(),
-                                maxLines: 1,
-                                overflow: TextOverflow.ellipsis,
-                                style: GoogleFonts.inter(fontSize: 12.5, color: AppColors.textDark)),
+                            child: Text(
+                              (slot['activity'] ?? '').toString(),
+                              maxLines: 2,
+                              overflow: TextOverflow.ellipsis,
+                              style: GoogleFonts.inter(fontSize: 12.5, color: AppColors.textDark),
+                            ),
                           ),
                         ],
                       ),
@@ -512,17 +557,10 @@ class _StudyMaterialScreenState extends State<StudyMaterialScreen> {
                 itemCount: _filters.length,
                 separatorBuilder: (_, __) => const SizedBox(width: 8),
                 itemBuilder: (ctx, i) {
-                  final active = _selectedFilter == i;
-                  return ChoiceChip(
-                    label: Text(_filters[i]),
-                    selected: active,
-                    selectedColor: AppColors.deepLavender,
-                    labelStyle: TextStyle(
-                      color: active ? Colors.white : AppColors.textDark,
-                      fontWeight: FontWeight.w600,
-                      fontSize: 12.5,
-                    ),
-                    onSelected: (_) => setState(() => _selectedFilter = i),
+                  return LavenderChoiceChip(
+                    label: _filters[i],
+                    selected: _selectedFilter == i,
+                    onTap: () => setState(() => _selectedFilter = i),
                   );
                 },
               ),
@@ -530,10 +568,7 @@ class _StudyMaterialScreenState extends State<StudyMaterialScreen> {
             const SizedBox(height: 16),
 
             if (_isLoading)
-              const Padding(
-                padding: EdgeInsets.all(32),
-                child: Center(child: CircularProgressIndicator(color: AppColors.deepLavender)),
-              )
+              const ShimmerListSkeleton(includeHero: false, itemCount: 3, itemHeight: 118)
             else
               ..._filteredTasks.map((task) {
                 final subject = task['subject'] as String;
@@ -548,28 +583,24 @@ class _StudyMaterialScreenState extends State<StudyMaterialScreen> {
                     color: AppColors.paperCard,
                     borderRadius: BorderRadius.circular(20),
                     border: Border.all(
-                      color: isWeak ? AppColors.marigoldDeep.withOpacity(0.55) : AppColors.rule,
-                      width: isWeak ? 1.4 : 1.0,
+                      color: isWeak ? AppColors.marigoldDeep.withOpacity(0.55) : AppColors.cardBorder,
+                      width: isWeak ? 1.4 : 1.1,
                     ),
+                    boxShadow: AppColors.cardShadow,
                   ),
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
                       InkWell(
+                        borderRadius: BorderRadius.circular(14),
                         onTap: () => _openTaskActions(task),
                         child: Row(
                           children: [
-                            Container(
-                              width: 44,
-                              height: 44,
-                              decoration: BoxDecoration(
-                                color: isWeak ? AppColors.marigoldDeep.withOpacity(0.14) : AppColors.lavenderTint,
-                                borderRadius: BorderRadius.circular(14),
-                              ),
-                              child: Icon(
-                                task['icon'] as IconData,
-                                color: isWeak ? AppColors.marigoldDeep : AppColors.primaryAction,
-                              ),
+                            ThreeDIconBadge(
+                              icon: task['icon'] as IconData,
+                              baseColor: isWeak ? AppColors.marigoldDeep : AppColors.primaryAction,
+                              size: 44,
+                              iconSize: 21,
                             ),
                             const SizedBox(width: 12),
                             Expanded(
@@ -578,14 +609,23 @@ class _StudyMaterialScreenState extends State<StudyMaterialScreen> {
                                 children: [
                                   Row(
                                     children: [
-                                      Text(subject,
+                                      Flexible(
+                                        child: Text(
+                                          subject,
+                                          maxLines: 1,
+                                          overflow: TextOverflow.ellipsis,
                                           style: GoogleFonts.inter(
-                                              fontSize: 11.5,
-                                              fontWeight: FontWeight.w700,
-                                              color: isWeak ? AppColors.marigoldDeep : AppColors.lavender)),
+                                            fontSize: 11.5,
+                                            fontWeight: FontWeight.w700,
+                                            color: isWeak ? AppColors.marigoldDeep : AppColors.primaryText,
+                                          ),
+                                        ),
+                                      ),
                                       const SizedBox(width: 6),
-                                      Text('• ${task['hours']}',
-                                          style: GoogleFonts.inter(fontSize: 11.5, color: AppColors.textMuted)),
+                                      Text(
+                                        '• ${task['hours']}',
+                                        style: GoogleFonts.inter(fontSize: 11.5, color: AppColors.textMuted),
+                                      ),
                                       if (isWeak) ...[
                                         const SizedBox(width: 6),
                                         Container(
@@ -594,41 +634,66 @@ class _StudyMaterialScreenState extends State<StudyMaterialScreen> {
                                             color: AppColors.marigoldDeep.withOpacity(0.15),
                                             borderRadius: BorderRadius.circular(6),
                                           ),
-                                          child: Text('Priority',
-                                              style: GoogleFonts.inter(
-                                                  fontSize: 10,
-                                                  fontWeight: FontWeight.w700,
-                                                  color: AppColors.marigoldDeep)),
+                                          child: Text(
+                                            'Priority',
+                                            style: GoogleFonts.inter(
+                                              fontSize: 10,
+                                              fontWeight: FontWeight.w700,
+                                              color: AppColors.marigoldDeep,
+                                            ),
+                                          ),
                                         ),
                                       ],
                                     ],
                                   ),
                                   const SizedBox(height: 2),
-                                  Text(title,
-                                      style: GoogleFonts.poppins(
-                                          fontSize: 15, fontWeight: FontWeight.w700, color: AppColors.textDark)),
-                                  Text(task['subtitle'] as String,
-                                      maxLines: 1,
-                                      overflow: TextOverflow.ellipsis,
-                                      style: GoogleFonts.inter(fontSize: 12, color: AppColors.textMuted)),
+                                  Text(
+                                    title,
+                                    style: GoogleFonts.poppins(
+                                      fontSize: 15,
+                                      fontWeight: FontWeight.w700,
+                                      color: AppColors.textDark,
+                                    ),
+                                  ),
+                                  Text(
+                                    task['subtitle'] as String,
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
+                                    style: GoogleFonts.inter(fontSize: 12, color: AppColors.textMuted),
+                                  ),
                                 ],
                               ),
                             ),
-                            Text('${(prog * 100).round()}%',
+                            const SizedBox(width: 8),
+                            Container(
+                              padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+                              decoration: BoxDecoration(
+                                color: AppColors.lavenderTint,
+                                borderRadius: BorderRadius.circular(10),
+                              ),
+                              child: Text(
+                                '${(prog * 100).round()}%',
                                 style: GoogleFonts.poppins(
-                                    fontSize: 13, fontWeight: FontWeight.w700, color: AppColors.deepLavender)),
+                                  fontSize: 12,
+                                  fontWeight: FontWeight.w700,
+                                  color: AppColors.primaryText,
+                                ),
+                              ),
+                            ),
                           ],
                         ),
                       ),
-                      const SizedBox(height: 10),
-                      LinearProgressIndicator(
-                        value: prog,
-                        minHeight: 6,
-                        borderRadius: BorderRadius.circular(4),
-                        backgroundColor: AppColors.lavenderSoft,
-                        color: isWeak ? AppColors.marigoldDeep : AppColors.deepLavender,
+                      const SizedBox(height: 12),
+                      ClipRRect(
+                        borderRadius: BorderRadius.circular(5),
+                        child: LinearProgressIndicator(
+                          value: prog,
+                          minHeight: 6,
+                          backgroundColor: AppColors.lavenderTint,
+                          color: isWeak ? AppColors.marigoldDeep : AppColors.primaryAction,
+                        ),
                       ),
-                      const SizedBox(height: 10),
+                      const SizedBox(height: 12),
                       // Quick per-chapter Flashcards / Cheat Sheet / Quiz actions
                       Row(
                         children: [
@@ -673,30 +738,36 @@ class _StudyMaterialScreenState extends State<StudyMaterialScreen> {
     required VoidCallback onTap,
   }) {
     return Expanded(
-      child: InkWell(
-        onTap: onTap,
-        borderRadius: BorderRadius.circular(10),
-        child: Container(
-          padding: const EdgeInsets.symmetric(vertical: 7),
-          decoration: BoxDecoration(
-            color: AppColors.paper,
-            borderRadius: BorderRadius.circular(10),
-            border: Border.all(color: AppColors.rule),
-          ),
-          child: Row(
-            mainAxisAlignment: MainAxisAlignment.center,
-            children: [
-              Icon(icon, size: 14, color: AppColors.deepLavender),
-              const SizedBox(width: 4),
-              Text(
-                label,
-                style: GoogleFonts.inter(
-                  fontSize: 11.5,
-                  fontWeight: FontWeight.w600,
-                  color: AppColors.textDark,
+      child: AnimatedScalePress(
+        child: InkWell(
+          onTap: onTap,
+          borderRadius: BorderRadius.circular(12),
+          child: Container(
+            padding: const EdgeInsets.symmetric(vertical: 8),
+            decoration: BoxDecoration(
+              color: AppColors.lavenderSurface,
+              borderRadius: BorderRadius.circular(12),
+              border: Border.all(color: AppColors.cardBorder),
+            ),
+            child: Row(
+              mainAxisAlignment: MainAxisAlignment.center,
+              children: [
+                Icon(icon, size: 14, color: AppColors.primaryText),
+                const SizedBox(width: 4),
+                Flexible(
+                  child: Text(
+                    label,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: GoogleFonts.inter(
+                      fontSize: 11.5,
+                      fontWeight: FontWeight.w600,
+                      color: AppColors.textDark,
+                    ),
+                  ),
                 ),
-              ),
-            ],
+              ],
+            ),
           ),
         ),
       ),

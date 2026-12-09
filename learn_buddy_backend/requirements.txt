@@ -10,6 +10,8 @@ supabase
 python-jose[cryptography]
 bcrypt
 firebase-admin
+google-auth
+requests
 httpx
 pytesseract
 opencv-python-headless

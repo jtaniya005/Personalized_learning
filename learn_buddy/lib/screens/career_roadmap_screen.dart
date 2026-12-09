@@ -1,7 +1,14 @@
 import 'package:flutter/material.dart';
 import 'package:google_fonts/google_fonts.dart';
+import '../state/app_settings.dart';
 import '../theme/app_theme.dart';
 import '../services/learning_api_service.dart';
+import '../widgets/animated_scale_press.dart';
+import '../widgets/empty_state.dart';
+import '../widgets/fade_slide_in.dart';
+import '../widgets/lavender_widgets.dart';
+import '../widgets/shimmer_loader.dart';
+import '../widgets/three_d_icons.dart';
 
 class CareerRoadmapScreen extends StatefulWidget {
   const CareerRoadmapScreen({super.key});
@@ -163,42 +170,89 @@ class _CareerRoadmapScreenState extends State<CareerRoadmapScreen> {
 
               // Visual Timeline: Stream -> Exams -> Colleges -> Skills
               Text('Step-by-Step Career Roadmap',
-                  style: GoogleFonts.poppins(fontSize: 15, fontWeight: FontWeight.w700, color: AppColors.deepLavender)),
+                  style: GoogleFonts.poppins(fontSize: 15, fontWeight: FontWeight.w700, color: AppColors.primaryText)),
               const SizedBox(height: 10),
-              ...roadmap.map(
-                (step) => Container(
-                  margin: const EdgeInsets.only(bottom: 10),
-                  padding: const EdgeInsets.all(14),
-                  decoration: BoxDecoration(
-                    color: AppColors.paperCard,
-                    borderRadius: BorderRadius.circular(14),
-                    border: Border.all(color: AppColors.rule),
-                  ),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
+              ...List.generate(roadmap.length, (idx) {
+                final step = roadmap[idx];
+                final isLast = idx == roadmap.length - 1;
+                return IntrinsicHeight(
+                  child: Row(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
                     children: [
-                      Text((step['stage'] ?? '').toString(),
-                          style: GoogleFonts.poppins(fontWeight: FontWeight.w700, fontSize: 13.5, color: AppColors.deepLavender)),
-                      const SizedBox(height: 4),
-                      Text((step['detail'] ?? '').toString(),
-                          style: GoogleFonts.inter(fontSize: 13, color: AppColors.textDark)),
+                      SizedBox(
+                        width: 24,
+                        child: Column(
+                          children: [
+                            Container(
+                              width: 14,
+                              height: 14,
+                              margin: const EdgeInsets.only(top: 14),
+                              decoration: BoxDecoration(
+                                gradient: AppColors.primaryGradient,
+                                shape: BoxShape.circle,
+                                border: Border.all(color: AppColors.paperCard, width: 2),
+                              ),
+                            ),
+                            if (!isLast)
+                              Expanded(
+                                child: Container(
+                                  width: 2,
+                                  color: AppColors.borderHighlight,
+                                ),
+                              ),
+                          ],
+                        ),
+                      ),
+                      const SizedBox(width: 8),
+                      Expanded(
+                        child: Container(
+                          margin: const EdgeInsets.only(bottom: 10),
+                          padding: const EdgeInsets.all(14),
+                          decoration: BoxDecoration(
+                            color: AppColors.paperCard,
+                            borderRadius: BorderRadius.circular(16),
+                            border: Border.all(color: AppColors.cardBorder),
+                            boxShadow: AppColors.cardShadow,
+                          ),
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text(
+                                (step['stage'] ?? '').toString(),
+                                style: GoogleFonts.poppins(
+                                  fontWeight: FontWeight.w700,
+                                  fontSize: 13.5,
+                                  color: AppColors.primaryText,
+                                ),
+                              ),
+                              const SizedBox(height: 4),
+                              Text(
+                                (step['detail'] ?? '').toString(),
+                                style: GoogleFonts.inter(fontSize: 13, color: AppColors.textDark, height: 1.4),
+                              ),
+                            ],
+                          ),
+                        ),
+                      ),
                     ],
                   ),
-                ),
-              ),
+                );
+              }),
 
               if (exams.isNotEmpty) ...[
                 const SizedBox(height: 12),
                 Text('Key Entrance Exams',
-                    style: GoogleFonts.poppins(fontSize: 15, fontWeight: FontWeight.w700, color: AppColors.deepLavender)),
+                    style: GoogleFonts.poppins(fontSize: 15, fontWeight: FontWeight.w700, color: AppColors.primaryText)),
                 const SizedBox(height: 8),
                 ...exams.map(
                   (e) => ListTile(
                     dense: true,
                     contentPadding: EdgeInsets.zero,
                     leading: const Icon(Icons.assignment_turned_in_rounded, color: AppColors.marigoldDeep),
-                    title: Text((e['name'] ?? '').toString(), style: GoogleFonts.poppins(fontWeight: FontWeight.w600, fontSize: 13.5)),
-                    subtitle: Text('${e['level'] ?? ''} • ${e['when'] ?? ''}'),
+                    title: Text((e['name'] ?? '').toString(),
+                        style: GoogleFonts.poppins(fontWeight: FontWeight.w600, fontSize: 13.5, color: AppColors.textDark)),
+                    subtitle: Text('${e['level'] ?? ''} • ${e['when'] ?? ''}',
+                        style: GoogleFonts.inter(color: AppColors.textMuted)),
                   ),
                 ),
               ],
@@ -206,13 +260,17 @@ class _CareerRoadmapScreenState extends State<CareerRoadmapScreen> {
               if (colleges.isNotEmpty) ...[
                 const SizedBox(height: 12),
                 Text('Top Indian Colleges',
-                    style: GoogleFonts.poppins(fontSize: 15, fontWeight: FontWeight.w700, color: AppColors.deepLavender)),
+                    style: GoogleFonts.poppins(fontSize: 15, fontWeight: FontWeight.w700, color: AppColors.primaryText)),
                 const SizedBox(height: 8),
                 Wrap(
                   spacing: 8,
                   runSpacing: 8,
                   children: colleges
-                      .map((c) => Chip(label: Text(c), backgroundColor: AppColors.lavenderSoft))
+                      .map((c) => Chip(
+                            label: Text(c, style: GoogleFonts.inter(fontSize: 12, color: AppColors.textDark)),
+                            backgroundColor: AppColors.lavenderTint,
+                            side: BorderSide(color: AppColors.cardBorder),
+                          ))
                       .toList(),
                 ),
               ],
@@ -220,15 +278,16 @@ class _CareerRoadmapScreenState extends State<CareerRoadmapScreen> {
               if (skills.isNotEmpty) ...[
                 const SizedBox(height: 14),
                 Text('Core Skills to Build',
-                    style: GoogleFonts.poppins(fontSize: 15, fontWeight: FontWeight.w700, color: AppColors.deepLavender)),
+                    style: GoogleFonts.poppins(fontSize: 15, fontWeight: FontWeight.w700, color: AppColors.primaryText)),
                 const SizedBox(height: 8),
                 Wrap(
                   spacing: 8,
                   runSpacing: 8,
                   children: skills
                       .map((s) => Chip(
-                            label: Text(s),
-                            backgroundColor: AppColors.warmCream,
+                            label: Text(s, style: GoogleFonts.inter(fontSize: 12, color: AppColors.textDark)),
+                            backgroundColor: AppColors.warmCreamSurface,
+                            side: BorderSide(color: AppColors.cardBorder),
                           ))
                       .toList(),
                 ),
@@ -242,12 +301,14 @@ class _CareerRoadmapScreenState extends State<CareerRoadmapScreen> {
 
   @override
   Widget build(BuildContext context) {
+    AppThemeScope.of(context);
     return Scaffold(
       backgroundColor: AppColors.paper,
       appBar: AppBar(
         title: Text('Career Roadmaps', style: GoogleFonts.poppins(fontWeight: FontWeight.w700, color: AppColors.textDark)),
         actions: [
           TextButton.icon(
+            style: TextButton.styleFrom(foregroundColor: AppColors.primaryText),
             onPressed: _openAptitudeQuiz,
             icon: const Icon(Icons.auto_awesome_rounded, size: 18),
             label: const Text('Aptitude Quiz'),
@@ -257,7 +318,7 @@ class _CareerRoadmapScreenState extends State<CareerRoadmapScreen> {
       body: Column(
         children: [
           SizedBox(
-            height: 48,
+            height: 44,
             child: ListView.separated(
               padding: const EdgeInsets.symmetric(horizontal: 16),
               scrollDirection: Axis.horizontal,
@@ -266,16 +327,10 @@ class _CareerRoadmapScreenState extends State<CareerRoadmapScreen> {
               itemBuilder: (ctx, i) {
                 final s = _streams[i];
                 final active = s == _selectedStream;
-                return ChoiceChip(
-                  label: Text(s),
+                return LavenderChoiceChip(
+                  label: s,
                   selected: active,
-                  selectedColor: AppColors.deepLavender,
-                  checkmarkColor: Colors.white,
-                  labelStyle: TextStyle(
-                    color: active ? Colors.white : AppColors.textDark,
-                    fontWeight: FontWeight.w600,
-                  ),
-                  onSelected: (_) {
+                  onTap: () {
                     setState(() => _selectedStream = s);
                     _loadCareers(stream: s);
                   },
@@ -286,113 +341,112 @@ class _CareerRoadmapScreenState extends State<CareerRoadmapScreen> {
           const SizedBox(height: 8),
           Expanded(
             child: _isLoading
-                ? const Center(child: CircularProgressIndicator(color: AppColors.deepLavender))
+                ? const Padding(
+                    padding: EdgeInsets.all(16),
+                    child: ShimmerListSkeleton(includeHero: false, itemCount: 4, itemHeight: 112),
+                  )
                 : _careers.isEmpty
-                    ? Center(
-                        child: Padding(
-                          padding: const EdgeInsets.all(24),
-                          child: Column(
-                            mainAxisSize: MainAxisSize.min,
-                            children: [
-                              Icon(Icons.explore_off_rounded, size: 48, color: AppColors.textMuted),
-                              const SizedBox(height: 10),
-                              Text(
-                                'Could not load career roadmaps from backend.',
-                                textAlign: TextAlign.center,
-                                style: GoogleFonts.poppins(fontWeight: FontWeight.w600, color: AppColors.textDark),
-                              ),
-                              const SizedBox(height: 12),
-                              ElevatedButton.icon(
-                                onPressed: () => _loadCareers(stream: _selectedStream),
-                                icon: const Icon(Icons.refresh_rounded),
-                                label: const Text('Retry'),
-                              ),
-                            ],
-                          ),
-                        ),
+                    ? EmptyState(
+                        icon: Icons.explore_off_rounded,
+                        title: 'Could Not Load Roadmaps',
+                        message: 'Ensure the backend server is reachable and try refreshing your career pathways.',
+                        buttonText: 'Retry',
+                        onAction: () => _loadCareers(stream: _selectedStream),
                       )
                     : ListView.builder(
-                    padding: const EdgeInsets.all(16),
-                    itemCount: _careers.length,
-                    itemBuilder: (ctx, i) {
-                      final c = _careers[i];
-                      final matchPct = c['match_percent'];
-                      return GestureDetector(
-                        onTap: () => _openRoadmapDetail(c),
-                        child: Container(
-                          margin: const EdgeInsets.only(bottom: 14),
-                          padding: const EdgeInsets.all(18),
-                          decoration: BoxDecoration(
-                            color: AppColors.paperCard,
-                            borderRadius: BorderRadius.circular(20),
-                            border: Border.all(color: AppColors.rule),
-                          ),
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              Row(
-                                children: [
-                                  Expanded(
-                                    child: Text(
-                                      (c['title'] ?? '').toString(),
-                                      style: GoogleFonts.poppins(
-                                        fontSize: 15.5,
-                                        fontWeight: FontWeight.w700,
-                                        color: AppColors.textDark,
-                                      ),
-                                    ),
+                        padding: const EdgeInsets.all(16),
+                        itemCount: _careers.length,
+                        itemBuilder: (ctx, i) {
+                          final c = _careers[i];
+                          final matchPct = c['match_percent'];
+                          return FadeSlideIn(
+                            index: i.clamp(0, 6),
+                            child: AnimatedScalePress(
+                              child: GestureDetector(
+                                onTap: () => _openRoadmapDetail(c),
+                                child: Container(
+                                  margin: const EdgeInsets.only(bottom: 14),
+                                  padding: const EdgeInsets.all(18),
+                                  decoration: BoxDecoration(
+                                    color: AppColors.paperCard,
+                                    borderRadius: BorderRadius.circular(20),
+                                    border: Border.all(color: AppColors.cardBorder),
+                                    boxShadow: AppColors.cardShadow,
                                   ),
-                                  if (matchPct != null)
-                                    Container(
-                                      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
-                                      decoration: BoxDecoration(
-                                        color: Colors.green.withOpacity(0.14),
-                                        borderRadius: BorderRadius.circular(14),
+                                  child: Column(
+                                    crossAxisAlignment: CrossAxisAlignment.start,
+                                    children: [
+                                      Row(
+                                        children: [
+                                          ThreeDIconBadge.compass(size: 38),
+                                          const SizedBox(width: 12),
+                                          Expanded(
+                                            child: Text(
+                                              (c['title'] ?? '').toString(),
+                                              style: GoogleFonts.poppins(
+                                                fontSize: 15.5,
+                                                fontWeight: FontWeight.w700,
+                                                color: AppColors.textDark,
+                                              ),
+                                            ),
+                                          ),
+                                          if (matchPct != null)
+                                            Container(
+                                              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+                                              decoration: BoxDecoration(
+                                                color: AppColors.successBg,
+                                                borderRadius: BorderRadius.circular(14),
+                                              ),
+                                              child: Text(
+                                                '$matchPct% Match',
+                                                style: GoogleFonts.inter(
+                                                  fontSize: 11.5,
+                                                  fontWeight: FontWeight.w700,
+                                                  color: AppColors.successText,
+                                                ),
+                                              ),
+                                            ),
+                                        ],
                                       ),
-                                      child: Text(
-                                        '$matchPct% Match',
-                                        style: GoogleFonts.inter(
-                                          fontSize: 11.5,
-                                          fontWeight: FontWeight.w700,
-                                          color: Colors.green,
-                                        ),
+                                      const SizedBox(height: 10),
+                                      Text(
+                                        (c['tagline'] ?? '').toString(),
+                                        style: GoogleFonts.inter(fontSize: 13, color: AppColors.textMuted, height: 1.4),
                                       ),
-                                    ),
-                                ],
-                              ),
-                              const SizedBox(height: 6),
-                              Text(
-                                (c['tagline'] ?? '').toString(),
-                                style: GoogleFonts.inter(fontSize: 13, color: AppColors.textMuted),
-                              ),
-                              const SizedBox(height: 10),
-                              Row(
-                                mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                                children: [
-                                  Text(
-                                    '${c['stream'] ?? ''} • ${c['avg_salary'] ?? ''}',
-                                    style: GoogleFonts.inter(
-                                      fontSize: 12,
-                                      fontWeight: FontWeight.w600,
-                                      color: AppColors.lavender,
-                                    ),
+                                      const SizedBox(height: 12),
+                                      Row(
+                                        mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                                        children: [
+                                          Expanded(
+                                            child: Text(
+                                              '${c['stream'] ?? ''} • ${c['avg_salary'] ?? ''}',
+                                              maxLines: 1,
+                                              overflow: TextOverflow.ellipsis,
+                                              style: GoogleFonts.inter(
+                                                fontSize: 12,
+                                                fontWeight: FontWeight.w600,
+                                                color: AppColors.lavenderLight,
+                                              ),
+                                            ),
+                                          ),
+                                          Text(
+                                            'View Timeline →',
+                                            style: GoogleFonts.poppins(
+                                              fontSize: 12,
+                                              fontWeight: FontWeight.w700,
+                                              color: AppColors.primaryText,
+                                            ),
+                                          ),
+                                        ],
+                                      ),
+                                    ],
                                   ),
-                                  Text(
-                                    'View Timeline →',
-                                    style: GoogleFonts.poppins(
-                                      fontSize: 12,
-                                      fontWeight: FontWeight.w700,
-                                      color: AppColors.deepLavender,
-                                    ),
-                                  ),
-                                ],
+                                ),
                               ),
-                            ],
-                          ),
-                        ),
-                      );
-                    },
-                  ),
+                            ),
+                          );
+                        },
+                      ),
           ),
         ],
       ),

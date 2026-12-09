@@ -19,6 +19,12 @@ class UserLogin(BaseModel):
     password: str
 
 
+class GoogleAuthRequest(BaseModel):
+    id_token: Optional[str] = None
+    access_token: Optional[str] = None
+    firebase_id_token: Optional[str] = None
+
+
 class UserDetailsUpdate(BaseModel):
     name: Optional[str] = None
     student_class: Optional[int] = None
@@ -88,6 +94,7 @@ class TokenResponse(BaseModel):
     access_token: str
     token_type: str = "bearer"
     user: UserOut
+    is_new_user: bool = False
 
 
 class UserProfileUpdate(BaseModel):

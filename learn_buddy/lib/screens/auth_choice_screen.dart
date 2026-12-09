@@ -206,8 +206,67 @@ class _AuthChoiceScreenState extends State<AuthChoiceScreen> {
     }
   }
 
+  Future<void> _signInWithGoogle() async {
+    if (_isLoading) return;
+    setState(() {
+      _isLoading = true;
+      _errorMessage = null;
+    });
+
+    try {
+      final res = await AuthService.signInWithGoogle();
+      if (!mounted) return;
+
+      if (res['success'] == true) {
+        final user = res['user'] as Map<String, dynamic>?;
+        final isNewUser = res['is_new_user'] == true;
+        final needsOnboarding = isNewUser ||
+            (user != null &&
+                user['board'] == null &&
+                ((user['subjects'] as List?)?.isEmpty ?? true));
+
+        if (needsOnboarding) {
+          Navigator.of(context).pushAndRemoveUntil(
+            FadeSlidePageRoute(
+              page: StudentDetailsScreen(initialUser: user),
+            ),
+            (route) => false,
+          );
+        } else {
+          Navigator.of(context).pushAndRemoveUntil(
+            FadeSlidePageRoute(
+              page: HomeScreen(
+                studentClass: (user?['student_class'] as num?)?.toInt() ?? 10,
+                studentName: (user?['name'] ?? 'Student').toString(),
+                avatarIndex: (user?['avatar_index'] as num?)?.toInt() ?? 0,
+              ),
+            ),
+            (route) => false,
+          );
+        }
+      } else if (res['cancelled'] != true) {
+        setState(() {
+          _errorMessage =
+              (res['message'] ?? 'Could not sign in with Google.').toString();
+        });
+      }
+    } catch (e) {
+      if (mounted) {
+        setState(() => _errorMessage = e.toString());
+      }
+    } finally {
+      if (mounted) {
+        setState(() => _isLoading = false);
+      }
+    }
+  }
+
   void _socialLogin(String provider) async {
     if (_isLoading) return;
+    if (provider == 'Google') {
+      await _signInWithGoogle();
+      return;
+    }
     final cached = AuthService.currentUser;
     // Quick one-tap social login into Home, clearing Login from back stack
     Navigator.of(context).pushAndRemoveUntil(
@@ -421,12 +480,12 @@ class _AuthChoiceScreenState extends State<AuthChoiceScreen> {
                 mainAxisAlignment: MainAxisAlignment.center,
                 children: [
                   _buildSocialButton(
-                    onTap: () => _socialLogin('Google'),
+                    onTap: _isLoading ? null : () => _socialLogin('Google'),
                     child: const _GoogleGMark(size: 20),
                   ),
                   const SizedBox(width: 16),
                   _buildSocialButton(
-                    onTap: () => _socialLogin('Microsoft'),
+                    onTap: _isLoading ? null : () => _socialLogin('Microsoft'),
                     child: SizedBox(
                       width: 18,
                       height: 18,
@@ -446,7 +505,7 @@ class _AuthChoiceScreenState extends State<AuthChoiceScreen> {
                   ),
                   const SizedBox(width: 16),
                   _buildSocialButton(
-                    onTap: () => _socialLogin('Apple'),
+                    onTap: _isLoading ? null : () => _socialLogin('Apple'),
                     child: Icon(
                       Icons.apple,
                       color: AppColors.textDark,
@@ -515,28 +574,31 @@ class _AuthChoiceScreenState extends State<AuthChoiceScreen> {
   }
 
   Widget _buildSocialButton({
-    required VoidCallback onTap,
+    required VoidCallback? onTap,
     required Widget child,
   }) {
     return AnimatedScalePress(
-      child: Container(
-        width: 52,
-        height: 52,
-        decoration: BoxDecoration(
-          color: AppColors.paperCard,
-          shape: BoxShape.circle,
-          border: Border.all(color: AppColors.cardBorder, width: 1.2),
-          boxShadow: AppColors.cardShadow,
-        ),
-        child: Material(
-          color: Colors.transparent,
-          shape: const CircleBorder(),
-          child: InkWell(
-            onTap: onTap,
-            customBorder: const CircleBorder(),
-            splashColor: AppColors.lavender.withOpacity(0.16),
-            highlightColor: AppColors.lavender.withOpacity(0.08),
-            child: Center(child: child),
+      child: Opacity(
+        opacity: onTap == null ? 0.5 : 1.0,
+        child: Container(
+          width: 52,
+          height: 52,
+          decoration: BoxDecoration(
+            color: AppColors.paperCard,
+            shape: BoxShape.circle,
+            border: Border.all(color: AppColors.cardBorder, width: 1.2),
+            boxShadow: AppColors.cardShadow,
+          ),
+          child: Material(
+            color: Colors.transparent,
+            shape: const CircleBorder(),
+            child: InkWell(
+              onTap: onTap,
+              customBorder: const CircleBorder(),
+              splashColor: AppColors.lavender.withOpacity(0.16),
+              highlightColor: AppColors.lavender.withOpacity(0.08),
+              child: Center(child: child),
+            ),
           ),
         ),
       ),

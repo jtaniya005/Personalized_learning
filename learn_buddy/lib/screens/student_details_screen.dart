@@ -10,6 +10,7 @@ import '../theme/app_theme.dart';
 import '../models/mock_data.dart';
 import '../widgets/lavender_widgets.dart';
 import '../widgets/page_transitions.dart';
+import '../widgets/student_avatar.dart';
 import '../widgets/three_d_icons.dart';
 import '../services/auth_service.dart';
 import 'home_screen.dart';
@@ -621,30 +622,30 @@ class _StudentDetailsScreenState extends State<StudentDetailsScreen> {
         ),
         const SizedBox(height: 10),
         SizedBox(
-          height: 58,
+          height: 62,
           child: ListView.separated(
             scrollDirection: Axis.horizontal,
             itemCount: avatarOptions.length,
             separatorBuilder: (_, __) => const SizedBox(width: 10),
             itemBuilder: (context, i) {
-              final a = avatarOptions[i];
               final isSel = selectedAvatarIndex == i;
               return GestureDetector(
                 onTap: () => setState(() => selectedAvatarIndex = i),
                 child: AnimatedContainer(
                   duration: const Duration(milliseconds: 180),
-                  width: 52,
-                  height: 52,
+                  padding: const EdgeInsets.all(2.5),
                   decoration: BoxDecoration(
-                    gradient: LinearGradient(colors: a.gradient),
                     shape: BoxShape.circle,
                     border: Border.all(
                       color: isSel ? AppColors.primaryAction : Colors.transparent,
-                      width: 3,
+                      width: 2.5,
                     ),
                   ),
-                  alignment: Alignment.center,
-                  child: Icon(a.icon, color: Colors.white, size: 22),
+                  child: StudentAvatar(
+                    avatarIndex: i,
+                    size: 50,
+                    showBorder: !isSel,
+                  ),
                 ),
               );
             },

@@ -1,0 +1,23 @@
+{
+  "version": "0.2.0",
+  "configurations": [
+    {
+      "name": "Learn Buddy (Chrome :5000)",
+      "cwd": "learn_buddy",
+      "request": "launch",
+      "type": "dart",
+      "program": "lib/main.dart",
+      "deviceId": "chrome",
+      "args": [
+        "--web-port=5000"
+      ]
+    },
+    {
+      "name": "Learn Buddy (Android / Mobile)",
+      "cwd": "learn_buddy",
+      "request": "launch",
+      "type": "dart",
+      "program": "lib/main.dart"
+    }
+  ]
+}

@@ -14,6 +14,8 @@ class User(Base):
     email = Column(String, unique=True, index=True, nullable=True)
     phone = Column(String, unique=True, index=True, nullable=True)
     password_hash = Column(String, nullable=True)
+    google_id = Column(String, unique=True, index=True, nullable=True)
+    auth_provider = Column(String, nullable=False, default="email")
 
     # Student Academic Details
     student_class = Column(Integer, nullable=False, default=10)  # 10 or 12
