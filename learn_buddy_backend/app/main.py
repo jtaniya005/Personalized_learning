@@ -40,18 +40,56 @@ from app.services.ai.prompt_manager import prompt_manager
 
 
 def _ensure_user_columns():
-    """Safely adds newly introduced columns to existing SQLite/Postgres 'users' tables."""
+    """Safely adds any missing columns from the User model to existing SQLite/Postgres 'users' tables."""
     try:
         inspector = inspect(engine)
         if "users" not in inspector.get_table_names():
             return
         existing = {col["name"] for col in inspector.get_columns("users")}
+        is_pg = engine.url.drivername.startswith("postgres")
+        json_empty_arr = "'[]'::json" if is_pg else "'[]'"
+        json_empty_obj = "'{}'::json" if is_pg else "'{}'"
+        bool_false = "FALSE" if is_pg else "0"
+        bool_true = "TRUE" if is_pg else "1"
+
         migrations = [
+            ("name", "VARCHAR NOT NULL DEFAULT 'Student'"),
+            ("email", "VARCHAR"),
+            ("phone", "VARCHAR"),
+            ("password_hash", "VARCHAR"),
+            ("student_class", "INTEGER NOT NULL DEFAULT 10"),
+            ("school", "VARCHAR"),
+            ("board", "VARCHAR"),
+            ("stream", "VARCHAR"),
+            ("subjects", f"JSON NOT NULL DEFAULT {json_empty_arr}"),
+            ("avatar_index", "INTEGER NOT NULL DEFAULT 0"),
+            ("profile_photo", "TEXT"),
+            ("daily_goal_minutes", "INTEGER NOT NULL DEFAULT 30"),
+            ("marksheet_data", f"JSON NOT NULL DEFAULT {json_empty_obj}"),
+            ("marksheet_history", f"JSON NOT NULL DEFAULT {json_empty_arr}"),
+            ("performance_category", "VARCHAR"),
+            ("weak_subjects", f"JSON NOT NULL DEFAULT {json_empty_arr}"),
+            ("strong_subjects", f"JSON NOT NULL DEFAULT {json_empty_arr}"),
+            ("study_plan", f"JSON NOT NULL DEFAULT {json_empty_obj}"),
+            ("career_recommendations", f"JSON NOT NULL DEFAULT {json_empty_arr}"),
+            ("dark_mode", f"BOOLEAN NOT NULL DEFAULT {bool_false}"),
+            ("language", "VARCHAR NOT NULL DEFAULT 'en'"),
+            ("buddy_tone", "VARCHAR NOT NULL DEFAULT 'friendly'"),
+            ("daily_reminder_on", f"BOOLEAN NOT NULL DEFAULT {bool_true}"),
+            ("reminder_time", "VARCHAR NOT NULL DEFAULT '19:00'"),
+            ("streak_alert_on", f"BOOLEAN NOT NULL DEFAULT {bool_true}"),
+            ("streak_days", "INTEGER NOT NULL DEFAULT 0"),
             ("xp_points", "INTEGER NOT NULL DEFAULT 0"),
             ("exam_target_date", "VARCHAR"),
+<<<<<<< HEAD
             ("marksheet_history", "JSON DEFAULT '[]'"),
             ("google_id", "VARCHAR"),
             ("auth_provider", "VARCHAR NOT NULL DEFAULT 'email'"),
+=======
+            ("is_active", f"BOOLEAN NOT NULL DEFAULT {bool_true}"),
+            ("created_at", "TIMESTAMP DEFAULT CURRENT_TIMESTAMP"),
+            ("updated_at", "TIMESTAMP DEFAULT CURRENT_TIMESTAMP"),
+>>>>>>> 03f059835b7795900cc6a4f4394f8478108795fd
         ]
         with engine.begin() as conn:
             for col_name, col_def in migrations:
