@@ -65,13 +65,20 @@ class _QuizScreenState extends State<QuizScreen> {
   List<String> _chaptersFor(String subject) {
     final effectiveClass = _showAllClass12Subjects ? 12 : _studentClass;
     final canon = StaticCurriculum.canonicalSubject(subject);
+    final List<String> base;
     if (effectiveClass == 12 && StaticCurriculum.class12Chapters.containsKey(canon)) {
-      return StaticCurriculum.class12Chapters[canon]!;
+      base = StaticCurriculum.class12Chapters[canon]!;
+    } else if (_chaptersBySubject.containsKey(subject) && _chaptersBySubject[subject]!.isNotEmpty) {
+      base = _chaptersBySubject[subject]!;
+    } else {
+      base = StaticCurriculum.getChapters(effectiveClass, subject);
     }
-    if (_chaptersBySubject.containsKey(subject) && _chaptersBySubject[subject]!.isNotEmpty) {
-      return _chaptersBySubject[subject]!;
-    }
-    return StaticCurriculum.getChapters(effectiveClass, subject);
+    return CurriculumCatalog.ensureMinimumChapters(
+      effectiveClass,
+      subject,
+      base,
+      minCount: 10,
+    );
   }
 
   List<QuizQuestion> _questions = [];

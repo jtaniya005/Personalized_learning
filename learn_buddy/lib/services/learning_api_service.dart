@@ -49,7 +49,12 @@ class LearningApiService {
   }
 
   /// Loads the logged-in student's real enrolled subjects & COMPLETE static NCERT chapter lists
+<<<<<<< HEAD
   /// (falling back cleanly to backend chapters / `CurriculumCatalog` for custom subjects).
+=======
+  /// from `StaticCurriculum` and backend `/api/v1/subjects`, falling back cleanly to
+  /// `CurriculumCatalog` so every subject always has at least 10 chapters even offline.
+>>>>>>> 609afef8f3720ca8097dd02e1f815d32612cb378
   static Future<({List<String> subjects, Map<String, List<String>> chaptersBySubject})>
       loadStudentSubjectsAndChapters() async {
     final user = AuthService.currentUser;
@@ -86,7 +91,12 @@ class LearningApiService {
       if (names.isNotEmpty) subjects = names;
     }
 
+<<<<<<< HEAD
     // Always supply the COMPLETE static NCERT chapter catalog (10–15 chapters per subject)
+=======
+    // Supply the COMPLETE static NCERT chapter catalog (10–15 chapters per subject)
+    // and ensure every subject always has at least 10 chapters via CurriculumCatalog.
+>>>>>>> 609afef8f3720ca8097dd02e1f815d32612cb378
     for (final s in subjects) {
       final staticChaps = StaticCurriculum.getChapters(effectiveCls, s);
       final canon = StaticCurriculum.canonicalSubject(s);
@@ -96,6 +106,7 @@ class LearningApiService {
                   : StaticCurriculum.class10Chapters.containsKey(canon)) ||
               StaticCurriculum.class12Chapters.containsKey(canon) ||
               StaticCurriculum.class10Chapters.containsKey(canon);
+<<<<<<< HEAD
       if (hasOfficialStatic && staticChaps.isNotEmpty) {
         chaptersBySubject[s] = staticChaps;
       } else {
@@ -106,6 +117,17 @@ class LearningApiService {
           minCount: 10,
         );
       }
+=======
+      final base = (hasOfficialStatic && staticChaps.isNotEmpty)
+          ? staticChaps
+          : (chaptersBySubject[s] ?? staticChaps);
+      chaptersBySubject[s] = CurriculumCatalog.ensureMinimumChapters(
+        effectiveCls,
+        s,
+        base,
+        minCount: 10,
+      );
+>>>>>>> 609afef8f3720ca8097dd02e1f815d32612cb378
     }
 
     return (subjects: subjects, chaptersBySubject: chaptersBySubject);
