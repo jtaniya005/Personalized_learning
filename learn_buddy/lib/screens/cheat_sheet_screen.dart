@@ -221,9 +221,8 @@ class _CheatSheetScreenState extends State<CheatSheetScreen> {
                 setState(() {
                   _subject = s;
                   _errorMsg = null;
-                  if (chaps.isNotEmpty) {
-                    _chapterController.text = chaps.first;
-                  }
+                  _chapterController.text =
+                      chaps.isNotEmpty ? chaps.first : '$s Core Revision';
                 });
               },
             );

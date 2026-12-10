@@ -67,6 +67,7 @@ class AuthService {
     await prefs.remove('auth_jwt_token');
     await prefs.remove('auth_user_json');
     await prefs.remove('pref_exam_target_date');
+    await prefs.remove('local_recent_quiz_attempts_v1');
     try {
       await _buildGoogleSignIn().signOut();
     } catch (_) {}

@@ -693,44 +693,51 @@ class _AuthChoiceScreenState extends State<AuthChoiceScreen> {
               ),
               const SizedBox(height: 20),
 
-              // ── Social Login Buttons: Google, Microsoft, Apple ──
-              Row(
-                mainAxisAlignment: MainAxisAlignment.center,
-                children: [
-                  _buildSocialButton(
-                    onTap: _isLoading ? null : () => _socialLogin('Google'),
-                    child: const _GoogleGMark(size: 20),
-                  ),
-                  const SizedBox(width: 16),
-                  _buildSocialButton(
-                    onTap: _isLoading ? null : () => _socialLogin('Microsoft'),
-                    child: SizedBox(
-                      width: 18,
-                      height: 18,
-                      child: GridView.count(
-                        crossAxisCount: 2,
-                        mainAxisSpacing: 2,
-                        crossAxisSpacing: 2,
-                        physics: const NeverScrollableScrollPhysics(),
-                        children: const [
-                          ColoredBox(color: Color(0xFFF25022)),
-                          ColoredBox(color: Color(0xFF7FBA00)),
-                          ColoredBox(color: Color(0xFF00A4EF)),
-                          ColoredBox(color: Color(0xFFFFB900)),
-                        ],
+              // ── Social Login Button: Google Only ──
+              Center(
+                child: AnimatedScalePress(
+                  child: Opacity(
+                    opacity: _isLoading ? 0.5 : 1.0,
+                    child: Container(
+                      decoration: BoxDecoration(
+                        color: AppColors.paperCard,
+                        borderRadius: BorderRadius.circular(28),
+                        border: Border.all(color: AppColors.cardBorder, width: 1.3),
+                        boxShadow: AppColors.cardShadow,
+                      ),
+                      child: Material(
+                        color: Colors.transparent,
+                        borderRadius: BorderRadius.circular(28),
+                        child: InkWell(
+                          key: const Key('google_signin_btn'),
+                          onTap: _isLoading ? null : () => _socialLogin('Google'),
+                          borderRadius: BorderRadius.circular(28),
+                          child: Padding(
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 24,
+                              vertical: 13,
+                            ),
+                            child: Row(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                const _GoogleGMark(size: 20),
+                                const SizedBox(width: 10),
+                                Text(
+                                  'Continue with Google',
+                                  style: GoogleFonts.poppins(
+                                    fontSize: 13.5,
+                                    fontWeight: FontWeight.w600,
+                                    color: AppColors.textDark,
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                        ),
                       ),
                     ),
                   ),
-                  const SizedBox(width: 16),
-                  _buildSocialButton(
-                    onTap: _isLoading ? null : () => _socialLogin('Apple'),
-                    child: Icon(
-                      Icons.apple,
-                      color: AppColors.textDark,
-                      size: 22,
-                    ),
-                  ),
-                ],
+                ),
               ),
               const SizedBox(height: 24),
             ],

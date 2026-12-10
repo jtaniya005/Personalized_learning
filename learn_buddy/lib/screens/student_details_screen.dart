@@ -1235,19 +1235,18 @@ class _StudentDetailsScreenState extends State<StudentDetailsScreen> {
           ),
         ),
         const SizedBox(height: 10),
-        SizedBox(
-          height: 62,
-          child: ListView.separated(
-            scrollDirection: Axis.horizontal,
-            itemCount: avatarOptions.length,
-            separatorBuilder: (_, __) => const SizedBox(width: 10),
-            itemBuilder: (context, i) {
+        Center(
+          child: Wrap(
+            spacing: 12,
+            runSpacing: 12,
+            alignment: WrapAlignment.center,
+            children: List.generate(avatarOptions.length, (i) {
               final isSel = selectedAvatarIndex == i;
               return GestureDetector(
                 onTap: () => setState(() => selectedAvatarIndex = i),
                 child: AnimatedContainer(
                   duration: const Duration(milliseconds: 180),
-                  padding: const EdgeInsets.all(2.5),
+                  padding: const EdgeInsets.all(3),
                   decoration: BoxDecoration(
                     shape: BoxShape.circle,
                     border: Border.all(
@@ -1257,12 +1256,12 @@ class _StudentDetailsScreenState extends State<StudentDetailsScreen> {
                   ),
                   child: StudentAvatar(
                     avatarIndex: i,
-                    size: 50,
+                    size: 52,
                     showBorder: !isSel,
                   ),
                 ),
               );
-            },
+            }),
           ),
         ),
         const SizedBox(height: 18),

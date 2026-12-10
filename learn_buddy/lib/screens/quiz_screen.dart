@@ -1,6 +1,8 @@
 import 'dart:async';
+import 'dart:convert';
 import 'package:flutter/material.dart';
 import 'package:google_fonts/google_fonts.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 import '../state/app_settings.dart';
 import '../theme/app_theme.dart';
 import '../services/auth_service.dart';
@@ -99,10 +101,11 @@ class _QuizScreenState extends State<QuizScreen> {
         (AuthService.currentUser?['student_class'] as num?)?.toInt() ?? 10;
 
     if (!useAiGenerator) {
-      // Instant 0ms load from built-in Class 10 & 12 board quiz bank
+      // Instant 0ms load strictly matched to Class + Subject + Chapter/Topic
       final qs = QuizBank.getQuestions(
         studentClass: studentClass,
         subject: _subject,
+        chapter: chap,
         difficulty: _difficulty,
         count: 5,
       );
@@ -148,6 +151,7 @@ class _QuizScreenState extends State<QuizScreen> {
       qs = QuizBank.getQuestions(
         studentClass: studentClass,
         subject: _subject,
+        chapter: chap,
         difficulty: _difficulty,
         count: 5,
       );
@@ -220,6 +224,27 @@ class _QuizScreenState extends State<QuizScreen> {
         .length;
     final localTotal = _questions.length;
     final localPct = localTotal > 0 ? (localCorrect / localTotal * 100.0) : 0.0;
+    final scoreRounded = double.parse(localPct.toStringAsFixed(1));
+
+    // Persist attempt locally so Progress screen ALWAYS shows latest quiz marks even offline
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      final raw = prefs.getString('local_recent_quiz_attempts_v1');
+      final list = raw != null && raw.isNotEmpty
+          ? (jsonDecode(raw) as List).whereType<Map<String, dynamic>>().toList()
+          : <Map<String, dynamic>>[];
+      list.insert(0, {
+        'id': 'local_${DateTime.now().millisecondsSinceEpoch}',
+        'subject': _subject,
+        'chapter': _chapter,
+        'correct': localCorrect,
+        'total': localTotal,
+        'score_percent': (res?['score_percent'] as num?)?.toDouble() ?? scoreRounded,
+        'completed_at': DateTime.now().toIso8601String(),
+      });
+      if (list.length > 25) list.removeRange(25, list.length);
+      await prefs.setString('local_recent_quiz_attempts_v1', jsonEncode(list));
+    } catch (_) {}
 
     if (!mounted) return;
     setState(() {
@@ -229,7 +254,7 @@ class _QuizScreenState extends State<QuizScreen> {
           {
             'correct_answers': localCorrect,
             'total_questions': localTotal,
-            'score_percent': double.parse(localPct.toStringAsFixed(1)),
+            'score_percent': scoreRounded,
             'xp_earned': localCorrect * 15,
             'needs_revision': localPct < 60,
           };

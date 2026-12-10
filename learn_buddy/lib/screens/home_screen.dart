@@ -16,7 +16,6 @@ import '../widgets/three_d_icons.dart';
 import '../services/auth_service.dart';
 import '../services/web_audio_helper.dart';
 import '../services/learning_api_service.dart';
-import 'study_material_screen.dart';
 import 'ai_chat_screen.dart';
 import 'progress_screen.dart';
 import 'settings_screen.dart';
@@ -46,6 +45,7 @@ class HomeScreen extends StatefulWidget {
 
 class _HomeScreenState extends State<HomeScreen> {
   int navIndex = 0;
+  int _progressInitialTab = 0;
   late int studentClass = widget.studentClass;
   late String studentName = widget.studentName;
   late int avatarIndex = widget.avatarIndex;
@@ -241,11 +241,12 @@ class _HomeScreenState extends State<HomeScreen> {
               ),
               const SizedBox(height: 20),
 
-              // ── Side-by-side Elevated Mode Cards ──
+              // ── Side-by-side 3D Extruded Tactile Mode Cards ──
               IntrinsicHeight(
                 child: Row(
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
+                    // 3D Live Voice Card
                     Expanded(
                       child: AnimatedScalePress(
                         child: GestureDetector(
@@ -254,167 +255,209 @@ class _HomeScreenState extends State<HomeScreen> {
                             _openAiChat(startInVoice: true);
                           },
                           child: Container(
+                            padding: const EdgeInsets.only(bottom: 6),
                             decoration: BoxDecoration(
-                              gradient: AppColors.primaryGradient,
-                              borderRadius: BorderRadius.circular(22),
-                              border: Border.all(
-                                color: Colors.white.withOpacity(0.18),
-                                width: 1.2,
-                              ),
+                              color: const Color(0xFF2B1D5E),
+                              borderRadius: BorderRadius.circular(24),
                               boxShadow: [
                                 BoxShadow(
-                                  color: AppColors.deepLavender.withOpacity(0.32),
-                                  blurRadius: 18,
-                                  offset: const Offset(0, 8),
+                                  color: const Color(0xFF4C33A8).withOpacity(0.42),
+                                  blurRadius: 20,
+                                  spreadRadius: -2,
+                                  offset: const Offset(0, 12),
                                 ),
                               ],
                             ),
-                            child: ClipRRect(
-                              borderRadius: BorderRadius.circular(21),
-                              child: Stack(
-                                children: [
-                                  Positioned(
-                                    top: -28,
-                                    right: -24,
-                                    child: Container(
-                                      width: 96,
-                                      height: 96,
-                                      decoration: BoxDecoration(
-                                        shape: BoxShape.circle,
-                                        color: Colors.white.withOpacity(0.08),
-                                      ),
-                                    ),
-                                  ),
-                                  Positioned(
-                                    bottom: -32,
-                                    left: -24,
-                                    child: Container(
-                                      width: 82,
-                                      height: 82,
-                                      decoration: BoxDecoration(
-                                        shape: BoxShape.circle,
-                                        color: AppColors.creamPeach.withOpacity(0.10),
-                                      ),
-                                    ),
-                                  ),
-                                  Padding(
-                                    padding: const EdgeInsets.all(16),
-                                    child: Column(
-                                      crossAxisAlignment: CrossAxisAlignment.start,
-                                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                                      children: [
-                                        Row(
-                                          mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                                          crossAxisAlignment: CrossAxisAlignment.start,
-                                          children: [
-                                            Container(
-                                              width: 44,
-                                              height: 44,
-                                              decoration: BoxDecoration(
-                                                color: Colors.white.withOpacity(0.18),
-                                                borderRadius: BorderRadius.circular(14),
-                                                border: Border.all(
-                                                  color: Colors.white.withOpacity(0.28),
-                                                ),
-                                              ),
-                                              child: const Icon(
-                                                Icons.mic_rounded,
-                                                color: Colors.white,
-                                                size: 24,
-                                              ),
-                                            ),
-                                            Container(
-                                              padding: const EdgeInsets.symmetric(
-                                                horizontal: 8,
-                                                vertical: 4,
-                                              ),
-                                              decoration: BoxDecoration(
-                                                color: Colors.white.withOpacity(0.18),
-                                                borderRadius: BorderRadius.circular(10),
-                                              ),
-                                              child: Row(
-                                                mainAxisSize: MainAxisSize.min,
-                                                children: [
-                                                  Container(
-                                                    width: 5.5,
-                                                    height: 5.5,
-                                                    decoration: const BoxDecoration(
-                                                      color: AppColors.creamPeach,
-                                                      shape: BoxShape.circle,
-                                                    ),
-                                                  ),
-                                                  const SizedBox(width: 4),
-                                                  Text(
-                                                    'LIVE',
-                                                    style: GoogleFonts.poppins(
-                                                      fontSize: 9.5,
-                                                      fontWeight: FontWeight.w700,
-                                                      letterSpacing: 0.7,
-                                                      color: Colors.white,
-                                                    ),
-                                                  ),
-                                                ],
-                                              ),
-                                            ),
-                                          ],
-                                        ),
-                                        const SizedBox(height: 16),
-                                        Column(
-                                          crossAxisAlignment: CrossAxisAlignment.start,
-                                          children: [
-                                            Text(
-                                              tr(context, 'voice'),
-                                              style: GoogleFonts.poppins(
-                                                fontSize: 16.5,
-                                                fontWeight: FontWeight.w700,
-                                                color: Colors.white,
-                                              ),
-                                            ),
-                                            const SizedBox(height: 4),
-                                            Text(
-                                              'Talk live for doubts, careers & colleges',
-                                              style: GoogleFonts.inter(
-                                                fontSize: 11.5,
-                                                color: Colors.white.withOpacity(0.86),
-                                                height: 1.35,
-                                              ),
-                                            ),
-                                          ],
-                                        ),
-                                        const SizedBox(height: 14),
-                                        Container(
-                                          padding: const EdgeInsets.symmetric(
-                                            horizontal: 11,
-                                            vertical: 7,
-                                          ),
-                                          decoration: BoxDecoration(
-                                            color: Colors.white.withOpacity(0.18),
-                                            borderRadius: BorderRadius.circular(12),
-                                          ),
-                                          child: Row(
-                                            mainAxisSize: MainAxisSize.min,
-                                            children: [
-                                              Text(
-                                                'Start Voice',
-                                                style: GoogleFonts.poppins(
-                                                  fontSize: 11.5,
-                                                  fontWeight: FontWeight.w600,
-                                                  color: Colors.white,
-                                                ),
-                                              ),
-                                              const SizedBox(width: 4),
-                                              const Icon(
-                                                Icons.arrow_forward_rounded,
-                                                size: 14,
-                                                color: Colors.white,
-                                              ),
+                            child: Container(
+                              decoration: BoxDecoration(
+                                gradient: const LinearGradient(
+                                  begin: Alignment.topLeft,
+                                  end: Alignment.bottomRight,
+                                  colors: [
+                                    Color(0xFF8B74F7),
+                                    Color(0xFF5D46C4),
+                                    Color(0xFF3E2C8D),
+                                  ],
+                                  stops: [0.0, 0.52, 1.0],
+                                ),
+                                borderRadius: BorderRadius.circular(23),
+                                border: Border.all(
+                                  color: Colors.white.withOpacity(0.32),
+                                  width: 1.3,
+                                ),
+                              ),
+                              child: ClipRRect(
+                                borderRadius: BorderRadius.circular(22),
+                                child: Stack(
+                                  children: [
+                                    // Top glossy 3D specular highlight arc
+                                    Positioned(
+                                      top: -12,
+                                      left: -10,
+                                      right: -10,
+                                      child: Container(
+                                        height: 54,
+                                        decoration: BoxDecoration(
+                                          borderRadius: BorderRadius.circular(40),
+                                          gradient: LinearGradient(
+                                            begin: Alignment.topCenter,
+                                            end: Alignment.bottomCenter,
+                                            colors: [
+                                              Colors.white.withOpacity(0.28),
+                                              Colors.white.withOpacity(0.0),
                                             ],
                                           ),
                                         ),
-                                      ],
+                                      ),
                                     ),
-                                  ),
-                                ],
+                                    // 3D Floating Volumetric Sphere (Top Right)
+                                    Positioned(
+                                      top: -26,
+                                      right: -22,
+                                      child: Container(
+                                        width: 96,
+                                        height: 96,
+                                        decoration: BoxDecoration(
+                                          shape: BoxShape.circle,
+                                          gradient: RadialGradient(
+                                            center: const Alignment(-0.35, -0.35),
+                                            colors: [
+                                              Colors.white.withOpacity(0.26),
+                                              Colors.white.withOpacity(0.05),
+                                              Colors.transparent,
+                                            ],
+                                          ),
+                                        ),
+                                      ),
+                                    ),
+                                    // 3D Warm Glow Orb (Bottom Left)
+                                    Positioned(
+                                      bottom: -30,
+                                      left: -24,
+                                      child: Container(
+                                        width: 88,
+                                        height: 88,
+                                        decoration: BoxDecoration(
+                                          shape: BoxShape.circle,
+                                          gradient: RadialGradient(
+                                            colors: [
+                                              AppColors.creamPeach.withOpacity(0.24),
+                                              AppColors.creamPeach.withOpacity(0.0),
+                                            ],
+                                          ),
+                                        ),
+                                      ),
+                                    ),
+                                    Padding(
+                                      padding: const EdgeInsets.all(16),
+                                      child: Column(
+                                        crossAxisAlignment: CrossAxisAlignment.start,
+                                        mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                                        children: [
+                                          Row(
+                                            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                                            crossAxisAlignment: CrossAxisAlignment.start,
+                                            children: [
+                                              ThreeDIconBadge.mic(size: 44),
+                                              Container(
+                                                padding: const EdgeInsets.symmetric(
+                                                  horizontal: 9,
+                                                  vertical: 4,
+                                                ),
+                                                decoration: BoxDecoration(
+                                                  color: Colors.black.withOpacity(0.22),
+                                                  borderRadius: BorderRadius.circular(12),
+                                                  border: Border.all(
+                                                    color: Colors.white.withOpacity(0.26),
+                                                  ),
+                                                ),
+                                                child: Row(
+                                                  mainAxisSize: MainAxisSize.min,
+                                                  children: [
+                                                    Container(
+                                                      width: 6,
+                                                      height: 6,
+                                                      decoration: const BoxDecoration(
+                                                        color: Color(0xFF4ADE80),
+                                                        shape: BoxShape.circle,
+                                                      ),
+                                                    ),
+                                                    const SizedBox(width: 5),
+                                                    Text(
+                                                      'LIVE',
+                                                      style: GoogleFonts.poppins(
+                                                        fontSize: 9.5,
+                                                        fontWeight: FontWeight.w700,
+                                                        letterSpacing: 0.7,
+                                                        color: Colors.white,
+                                                      ),
+                                                    ),
+                                                  ],
+                                                ),
+                                              ),
+                                            ],
+                                          ),
+                                          const SizedBox(height: 16),
+                                          Column(
+                                            crossAxisAlignment: CrossAxisAlignment.start,
+                                            children: [
+                                              Text(
+                                                tr(context, 'voice'),
+                                                style: GoogleFonts.poppins(
+                                                  fontSize: 17,
+                                                  fontWeight: FontWeight.w800,
+                                                  color: Colors.white,
+                                                ),
+                                              ),
+                                              const SizedBox(height: 4),
+                                              Text(
+                                                'Talk live for doubts, careers & colleges',
+                                                style: GoogleFonts.inter(
+                                                  fontSize: 11.5,
+                                                  color: Colors.white.withOpacity(0.88),
+                                                  height: 1.35,
+                                                ),
+                                              ),
+                                            ],
+                                          ),
+                                          const SizedBox(height: 14),
+                                          Container(
+                                            padding: const EdgeInsets.symmetric(
+                                              horizontal: 12,
+                                              vertical: 8,
+                                            ),
+                                            decoration: BoxDecoration(
+                                              color: Colors.white.withOpacity(0.22),
+                                              borderRadius: BorderRadius.circular(14),
+                                              border: Border.all(
+                                                color: Colors.white.withOpacity(0.32),
+                                              ),
+                                            ),
+                                            child: Row(
+                                              mainAxisSize: MainAxisSize.min,
+                                              children: [
+                                                Text(
+                                                  'Start Voice',
+                                                  style: GoogleFonts.poppins(
+                                                    fontSize: 11.5,
+                                                    fontWeight: FontWeight.w700,
+                                                    color: Colors.white,
+                                                  ),
+                                                ),
+                                                const SizedBox(width: 4),
+                                                const Icon(
+                                                  Icons.arrow_forward_rounded,
+                                                  size: 14,
+                                                  color: Colors.white,
+                                                ),
+                                              ],
+                                            ),
+                                          ),
+                                        ],
+                                      ),
+                                    ),
+                                  ],
+                                ),
                               ),
                             ),
                           ),
@@ -422,6 +465,7 @@ class _HomeScreenState extends State<HomeScreen> {
                       ),
                     ),
                     const SizedBox(width: 12),
+                    // 3D Text Chat Card
                     Expanded(
                       child: AnimatedScalePress(
                         child: GestureDetector(
@@ -430,126 +474,203 @@ class _HomeScreenState extends State<HomeScreen> {
                             _openAiChat(startInVoice: false);
                           },
                           child: Container(
+                            padding: const EdgeInsets.only(bottom: 6),
                             decoration: BoxDecoration(
-                              color: AppColors.lavenderSurface,
-                              borderRadius: BorderRadius.circular(22),
-                              border: Border.all(
-                                color: AppColors.borderHighlight,
-                                width: 1.3,
-                              ),
-                              boxShadow: AppColors.cardShadow,
+                              color: isDarkNotifier.value
+                                  ? const Color(0xFF1A1633)
+                                  : const Color(0xFFD4CAFA),
+                              borderRadius: BorderRadius.circular(24),
+                              boxShadow: [
+                                BoxShadow(
+                                  color: AppColors.deepLavender.withOpacity(0.18),
+                                  blurRadius: 18,
+                                  spreadRadius: -2,
+                                  offset: const Offset(0, 10),
+                                ),
+                              ],
                             ),
-                            child: ClipRRect(
-                              borderRadius: BorderRadius.circular(21),
-                              child: Stack(
-                                children: [
-                                  Positioned(
-                                    top: -28,
-                                    right: -24,
-                                    child: Container(
-                                      width: 96,
-                                      height: 96,
-                                      decoration: BoxDecoration(
-                                        shape: BoxShape.circle,
-                                        color: AppColors.lavender.withOpacity(0.09),
-                                      ),
-                                    ),
-                                  ),
-                                  Padding(
-                                    padding: const EdgeInsets.all(16),
-                                    child: Column(
-                                      crossAxisAlignment: CrossAxisAlignment.start,
-                                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                                      children: [
-                                        Row(
-                                          mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                                          crossAxisAlignment: CrossAxisAlignment.start,
-                                          children: [
-                                            const ThreeDIconBadge(
-                                              icon: Icons.forum_rounded,
-                                              baseColor: AppColors.lavender,
-                                              secondaryColor: AppColors.deepLavender,
-                                              size: 44,
-                                              iconSize: 22,
-                                            ),
-                                            Container(
-                                              padding: const EdgeInsets.symmetric(
-                                                horizontal: 8,
-                                                vertical: 4,
-                                              ),
-                                              decoration: BoxDecoration(
-                                                color: AppColors.lavenderTint,
-                                                borderRadius: BorderRadius.circular(10),
-                                              ),
-                                              child: Text(
-                                                'CHAT',
-                                                style: GoogleFonts.poppins(
-                                                  fontSize: 9.5,
-                                                  fontWeight: FontWeight.w700,
-                                                  letterSpacing: 0.7,
-                                                  color: AppColors.primaryText,
-                                                ),
-                                              ),
-                                            ),
-                                          ],
-                                        ),
-                                        const SizedBox(height: 16),
-                                        Column(
-                                          crossAxisAlignment: CrossAxisAlignment.start,
-                                          children: [
-                                            Text(
-                                              'Chat',
-                                              style: GoogleFonts.poppins(
-                                                fontSize: 16.5,
-                                                fontWeight: FontWeight.w700,
-                                                color: AppColors.textDark,
-                                              ),
-                                            ),
-                                            const SizedBox(height: 4),
-                                            Text(
-                                              'Type doubts, formulas & snap photos',
-                                              style: GoogleFonts.inter(
-                                                fontSize: 11.5,
-                                                color: AppColors.textMuted,
-                                                height: 1.35,
-                                              ),
-                                            ),
-                                          ],
-                                        ),
-                                        const SizedBox(height: 14),
-                                        Container(
-                                          padding: const EdgeInsets.symmetric(
-                                            horizontal: 11,
-                                            vertical: 7,
-                                          ),
-                                          decoration: BoxDecoration(
-                                            color: AppColors.lavenderTint,
-                                            borderRadius: BorderRadius.circular(12),
-                                          ),
-                                          child: Row(
-                                            mainAxisSize: MainAxisSize.min,
-                                            children: [
-                                              Text(
-                                                'Open Chat',
-                                                style: GoogleFonts.poppins(
-                                                  fontSize: 11.5,
-                                                  fontWeight: FontWeight.w600,
-                                                  color: AppColors.primaryText,
-                                                ),
-                                              ),
-                                              const SizedBox(width: 4),
-                                              Icon(
-                                                Icons.arrow_forward_rounded,
-                                                size: 14,
-                                                color: AppColors.primaryText,
-                                              ),
+                            child: Container(
+                              decoration: BoxDecoration(
+                                gradient: LinearGradient(
+                                  begin: Alignment.topLeft,
+                                  end: Alignment.bottomRight,
+                                  colors: isDarkNotifier.value
+                                      ? const [
+                                          Color(0xFF2D2752),
+                                          Color(0xFF211C3F),
+                                        ]
+                                      : const [
+                                          Color(0xFFFFFFFF),
+                                          Color(0xFFF3EEFF),
+                                          Color(0xFFE7DFFE),
+                                        ],
+                                ),
+                                borderRadius: BorderRadius.circular(23),
+                                border: Border.all(
+                                  color: AppColors.borderHighlight,
+                                  width: 1.4,
+                                ),
+                              ),
+                              child: ClipRRect(
+                                borderRadius: BorderRadius.circular(22),
+                                child: Stack(
+                                  children: [
+                                    // Top glossy highlight
+                                    Positioned(
+                                      top: -12,
+                                      left: -10,
+                                      right: -10,
+                                      child: Container(
+                                        height: 48,
+                                        decoration: BoxDecoration(
+                                          borderRadius: BorderRadius.circular(36),
+                                          gradient: LinearGradient(
+                                            begin: Alignment.topCenter,
+                                            end: Alignment.bottomCenter,
+                                            colors: [
+                                              Colors.white.withOpacity(isDarkNotifier.value ? 0.10 : 0.80),
+                                              Colors.white.withOpacity(0.0),
                                             ],
                                           ),
                                         ),
-                                      ],
+                                      ),
                                     ),
-                                  ),
-                                ],
+                                    // 3D Volumetric Bubble (Top Right)
+                                    Positioned(
+                                      top: -26,
+                                      right: -22,
+                                      child: Container(
+                                        width: 96,
+                                        height: 96,
+                                        decoration: BoxDecoration(
+                                          shape: BoxShape.circle,
+                                          gradient: RadialGradient(
+                                            center: const Alignment(-0.3, -0.3),
+                                            colors: [
+                                              AppColors.lavender.withOpacity(0.24),
+                                              AppColors.lavender.withOpacity(0.03),
+                                              Colors.transparent,
+                                            ],
+                                          ),
+                                        ),
+                                      ),
+                                    ),
+                                    // 3D Accent Ring (Bottom Left)
+                                    Positioned(
+                                      bottom: -24,
+                                      left: -20,
+                                      child: Container(
+                                        width: 72,
+                                        height: 72,
+                                        decoration: BoxDecoration(
+                                          shape: BoxShape.circle,
+                                          border: Border.all(
+                                            color: AppColors.lavender.withOpacity(0.18),
+                                            width: 8,
+                                          ),
+                                        ),
+                                      ),
+                                    ),
+                                    Padding(
+                                      padding: const EdgeInsets.all(16),
+                                      child: Column(
+                                        crossAxisAlignment: CrossAxisAlignment.start,
+                                        mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                                        children: [
+                                          Row(
+                                            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                                            crossAxisAlignment: CrossAxisAlignment.start,
+                                            children: [
+                                              ThreeDIconBadge.chat(size: 44),
+                                              Container(
+                                                padding: const EdgeInsets.symmetric(
+                                                  horizontal: 9,
+                                                  vertical: 4,
+                                                ),
+                                                decoration: BoxDecoration(
+                                                  color: AppColors.lavenderTint,
+                                                  borderRadius: BorderRadius.circular(12),
+                                                  border: Border.all(
+                                                    color: AppColors.borderHighlight,
+                                                  ),
+                                                ),
+                                                child: Text(
+                                                  'CHAT',
+                                                  style: GoogleFonts.poppins(
+                                                    fontSize: 9.5,
+                                                    fontWeight: FontWeight.w700,
+                                                    letterSpacing: 0.7,
+                                                    color: AppColors.primaryText,
+                                                  ),
+                                                ),
+                                              ),
+                                            ],
+                                          ),
+                                          const SizedBox(height: 16),
+                                          Column(
+                                            crossAxisAlignment: CrossAxisAlignment.start,
+                                            children: [
+                                              Text(
+                                                'Chat',
+                                                style: GoogleFonts.poppins(
+                                                  fontSize: 17,
+                                                  fontWeight: FontWeight.w800,
+                                                  color: AppColors.textDark,
+                                                ),
+                                              ),
+                                              const SizedBox(height: 4),
+                                              Text(
+                                                'Type doubts, formulas & snap photos',
+                                                style: GoogleFonts.inter(
+                                                  fontSize: 11.5,
+                                                  color: AppColors.textMuted,
+                                                  height: 1.35,
+                                                ),
+                                              ),
+                                            ],
+                                          ),
+                                          const SizedBox(height: 14),
+                                          Container(
+                                            padding: const EdgeInsets.symmetric(
+                                              horizontal: 12,
+                                              vertical: 8,
+                                            ),
+                                            decoration: BoxDecoration(
+                                              gradient: AppColors.primaryGradient,
+                                              borderRadius: BorderRadius.circular(14),
+                                              boxShadow: [
+                                                BoxShadow(
+                                                  color: AppColors.primaryAction.withOpacity(0.26),
+                                                  blurRadius: 8,
+                                                  offset: const Offset(0, 3),
+                                                ),
+                                              ],
+                                            ),
+                                            child: Row(
+                                              mainAxisSize: MainAxisSize.min,
+                                              children: [
+                                                Text(
+                                                  'Open Chat',
+                                                  style: GoogleFonts.poppins(
+                                                    fontSize: 11.5,
+                                                    fontWeight: FontWeight.w700,
+                                                    color: Colors.white,
+                                                  ),
+                                                ),
+                                                const SizedBox(width: 4),
+                                                const Icon(
+                                                  Icons.arrow_forward_rounded,
+                                                  size: 14,
+                                                  color: Colors.white,
+                                                ),
+                                              ],
+                                            ),
+                                          ),
+                                        ],
+                                      ),
+                                    ),
+                                  ],
+                                ),
                               ),
                             ),
                           ),
@@ -611,14 +732,24 @@ class _HomeScreenState extends State<HomeScreen> {
         studentClass: studentClass,
         studentName: studentName,
         avatarIndex: avatarIndex,
-        onSelectTab: (idx) => setState(() => navIndex = idx),
+        onSelectTab: (idx) {
+          setState(() {
+            if (idx == 99) {
+              // Shortcut from Subjects / Continue Learning -> Progress > Subjects & Chapters
+              _progressInitialTab = 1;
+              navIndex = 1;
+            } else {
+              _progressInitialTab = 0;
+              navIndex = idx.clamp(0, 2);
+            }
+          });
+        },
         onOpenSettings: _openSettings,
         onOpenAiChat: _showAskBuddyModePicker,
       ),
-      const ProgressScreen(),
-      StudyMaterialScreen(
-        studentClass: studentClass,
-        studentName: studentName,
+      ProgressScreen(
+        key: ValueKey('progress_$_progressInitialTab'),
+        initialTab: _progressInitialTab,
       ),
       SettingsScreen(
         studentClass: studentClass,
@@ -688,11 +819,6 @@ class _HomeScreenState extends State<HomeScreen> {
         icon: Icons.bar_chart_outlined,
         activeIcon: Icons.bar_chart_rounded,
         label: tr(context, 'nav_progress'),
-      ),
-      (
-        icon: Icons.menu_book_outlined,
-        activeIcon: Icons.menu_book_rounded,
-        label: tr(context, 'nav_learn'),
       ),
       (
         icon: Icons.person_outline_rounded,
@@ -1746,7 +1872,7 @@ class _HomeDashboardBodyState extends State<_HomeDashboardBody> {
                       ),
                     ),
                     GestureDetector(
-                      onTap: () => widget.onSelectTab(2),
+                      onTap: () => widget.onSelectTab(99),
                       child: Text(
                         tr(context, 'view_all'),
                         style: GoogleFonts.poppins(
@@ -1774,7 +1900,7 @@ class _HomeDashboardBodyState extends State<_HomeDashboardBody> {
 
                       return AnimatedScalePress(
                         child: GestureDetector(
-                          onTap: () => widget.onSelectTab(2),
+                          onTap: () => widget.onSelectTab(99),
                           child: Container(
                             width: 126,
                             padding: const EdgeInsets.all(14),
@@ -1870,7 +1996,7 @@ class _HomeDashboardBodyState extends State<_HomeDashboardBody> {
                 const SizedBox(height: 12),
                 AnimatedScalePress(
                   child: GestureDetector(
-                    onTap: () => widget.onSelectTab(2),
+                    onTap: () => widget.onSelectTab(99),
                     child: Container(
                       padding: const EdgeInsets.all(16),
                       decoration: BoxDecoration(

@@ -129,6 +129,7 @@ class UnifiedLiveAudioSession:
         self.current_ai_transcript = ""
         self.ai_spoke_this_turn = False
         self.filler_sent_this_turn = False
+        self.interrupted_turn = False
 
     def _build_system_prompt(self, past_memory_str: str) -> str:
         cat_info = CATEGORIES.get(self.category, CATEGORIES["average"])
@@ -408,14 +409,20 @@ STUDENT PROFILE (ALREADY KNOWN — NEVER ASK THE STUDENT THEIR NAME, CLASS, BOAR
                                 ]
                             )
                         )
+                elif msg_type == "interrupt":
+                    # Client explicitly interrupted AI (barge-in or tap): discard any remaining old turn audio
+                    self.interrupted_turn = True
+                    self.ai_spoke_this_turn = False
+                    self.current_ai_transcript = ""
+                    await self.ws.send_json({"type": "interrupted"})
                 elif msg_type == "user_turn_end":
-                    try:
-                        await session.send(end_of_turn=True)
-                    except Exception as err:
-                        print(f"[GeminiLive] end_of_turn note: {err}")
+                    # Gemini Live's native automatic_activity_detection handles end-of-speech cleanly;
+                    # do NOT force a second end_of_turn here (which previously caused duplicate/repeated replies).
+                    pass
                 elif msg_type == "text_prompt":
                     text = (data.get("text") or "").strip()
                     if text:
+                        self.interrupted_turn = False
                         self.last_user_query = text
                         self.current_user_transcript = text
                         await session.send(input=text, end_of_turn=True)
@@ -582,10 +589,14 @@ STUDENT PROFILE (ALREADY KNOWN — NEVER ASK THE STUDENT THEIR NAME, CLASS, BOAR
                     # 2. Stream audio & transcripts back to client
                     if server_content is not None:
                         if getattr(server_content, "interrupted", False):
+                            self.interrupted_turn = False
+                            self.current_ai_transcript = ""
                             await self.ws.send_json({"type": "interrupted"})
 
                         in_trans = getattr(server_content, "input_transcription", None)
                         if in_trans and getattr(in_trans, "text", None):
+                            # Fresh user speech clears any previous interrupted-turn discard guard
+                            self.interrupted_turn = False
                             chunk = str(in_trans.text)
                             self.current_user_transcript += chunk
                             self.last_user_query = self.current_user_transcript.strip()
@@ -595,7 +606,7 @@ STUDENT PROFILE (ALREADY KNOWN — NEVER ASK THE STUDENT THEIR NAME, CLASS, BOAR
                             })
 
                         out_trans = getattr(server_content, "output_transcription", None)
-                        if out_trans and getattr(out_trans, "text", None):
+                        if out_trans and getattr(out_trans, "text", None) and not self.interrupted_turn:
                             chunk = _INTERNAL_META_RE.sub("", str(out_trans.text))
                             if chunk:
                                 self.current_ai_transcript += chunk
@@ -605,7 +616,7 @@ STUDENT PROFILE (ALREADY KNOWN — NEVER ASK THE STUDENT THEIR NAME, CLASS, BOAR
                                 })
 
                         model_turn = server_content.model_turn
-                        if model_turn is not None:
+                        if model_turn is not None and not self.interrupted_turn:
                             for part in model_turn.parts:
                                 if part.inline_data and part.inline_data.data:
                                     self.ai_spoke_this_turn = True
@@ -627,11 +638,13 @@ STUDENT PROFILE (ALREADY KNOWN — NEVER ASK THE STUDENT THEIR NAME, CLASS, BOAR
                         if getattr(server_content, "turn_complete", False):
                             was_greeting = not self.initial_greeting_done
                             self.initial_greeting_done = True
+                            was_interrupted = self.interrupted_turn
+                            self.interrupted_turn = False
 
                             ai_text = _INTERNAL_META_RE.sub(" ", self.current_ai_transcript).strip()
                             user_text = (self.current_user_transcript or self.last_user_query).strip()
 
-                            if not was_greeting and ai_text and user_text:
+                            if not was_greeting and not was_interrupted and ai_text and user_text:
                                 try:
                                     await asyncio.to_thread(
                                         chroma_journey_service.log_interaction,
@@ -652,7 +665,8 @@ STUDENT PROFILE (ALREADY KNOWN — NEVER ASK THE STUDENT THEIR NAME, CLASS, BOAR
                             self.ai_spoke_this_turn = False
                             self.filler_sent_this_turn = False
 
-                            await self.ws.send_json({"type": "turn_complete"})
+                            if not was_interrupted:
+                                await self.ws.send_json({"type": "turn_complete"})
             except asyncio.CancelledError:
                 break
             except Exception as e:

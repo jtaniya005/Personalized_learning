@@ -225,19 +225,18 @@ class _SettingsScreenState extends State<SettingsScreen> {
                         ),
                       ),
                       const SizedBox(height: 10),
-                      SizedBox(
-                        height: 60,
-                        child: ListView.separated(
-                          scrollDirection: Axis.horizontal,
-                          itemCount: avatarOptions.length,
-                          separatorBuilder: (_, __) => const SizedBox(width: 10),
-                          itemBuilder: (context, i) {
+                      Center(
+                        child: Wrap(
+                          spacing: 12,
+                          runSpacing: 12,
+                          alignment: WrapAlignment.center,
+                          children: List.generate(avatarOptions.length, (i) {
                             final selected = tempAvatar == i;
                             return GestureDetector(
                               onTap: () => setSheetState(() => tempAvatar = i),
                               child: AnimatedContainer(
                                 duration: const Duration(milliseconds: 180),
-                                padding: const EdgeInsets.all(2.5),
+                                padding: const EdgeInsets.all(3),
                                 decoration: BoxDecoration(
                                   shape: BoxShape.circle,
                                   border: Border.all(
@@ -249,12 +248,12 @@ class _SettingsScreenState extends State<SettingsScreen> {
                                 ),
                                 child: StudentAvatar(
                                   avatarIndex: i,
-                                  size: 48,
+                                  size: 50,
                                   showBorder: !selected,
                                 ),
                               ),
                             );
-                          },
+                          }),
                         ),
                       ),
                       const SizedBox(height: 14),

@@ -39,6 +39,7 @@ async def create_or_get_cheat_sheet(
             db.query(SavedCheatSheet)
             .filter(
                 SavedCheatSheet.user_id == current_user.id,
+                SavedCheatSheet.student_class == student_class,
                 SavedCheatSheet.subject == payload.subject,
                 SavedCheatSheet.chapter == payload.chapter,
             )

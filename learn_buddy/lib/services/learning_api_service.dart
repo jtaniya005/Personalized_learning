@@ -362,6 +362,8 @@ class LearningApiService {
     bool forceRefresh = false,
   }) async {
     try {
+      final studentClass =
+          (AuthService.currentUser?['student_class'] as num?)?.toInt() ?? 10;
       final res = await http
           .post(
             Uri.parse('$_v1/flashcards/generate'),
@@ -372,6 +374,7 @@ class LearningApiService {
               'card_type': cardType,
               'count': count,
               'force_refresh': forceRefresh,
+              'student_class': studentClass,
             }),
           )
           .timeout(const Duration(seconds: 35));
@@ -428,6 +431,8 @@ class LearningApiService {
     bool forceRefresh = false,
   }) async {
     try {
+      final studentClass =
+          (AuthService.currentUser?['student_class'] as num?)?.toInt() ?? 10;
       final res = await http
           .post(
             Uri.parse('$_v1/revision/cheat-sheet'),
@@ -436,6 +441,7 @@ class LearningApiService {
               'subject': subject,
               'chapter': chapter,
               'force_refresh': forceRefresh,
+              'student_class': studentClass,
             }),
           )
           .timeout(const Duration(seconds: 35));

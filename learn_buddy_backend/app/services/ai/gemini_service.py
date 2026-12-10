@@ -429,22 +429,24 @@ Return ONLY a valid JSON array (no markdown outside JSON) where each element has
         card_type: str = "Mixed",
         count: int = 10,
     ) -> List[Dict[str, Any]]:
-        """Generates concise flip flashcards for 5-minute revision."""
+        """Generates strictly chapter- & subject-matched flip flashcards for Class 10/12 revision."""
         client = get_gemini_client()
-        prompt = f"""Generate {count} high-yield exam revision flashcards for an Indian Class {student_class} board student.
+        prompt = f"""Generate {count} high-yield NCERT/Board exam revision flashcards for an Indian Class {student_class} student.
 Subject: {subject}
-Chapter: {chapter}
+Chapter / Topic: {chapter}
 Focus Type: {card_type} (Formulas / Definitions / Reactions / Dates / Mixed)
 
-Make every card super practical for last-minute board revision:
-- Wrap mathematical formulas and equations in clean LaTeX `$ ... $` (e.g., `$\\sin^2\\theta + \\cos^2\\theta = 1$`, `$x = \\frac{{-b \\pm \\sqrt{{b^2 - 4ac}}}}{{2a}}$`, `$\\frac{{1}}{{f}} = \\frac{{1}}{{v}} + \\frac{{1}}{{u}}$`).
-- Separate multiple formulas on the same card using newline `\\n` instead of `|`.
-- Always include a catchy, easy-to-remember memory trick / mnemonic / exam shortcut in "memory_tip".
+STRICT ACCURACY & TOPIC LOCK:
+- EVERY single flashcard MUST belong EXCLUSIVELY to Class {student_class} {subject}, specifically the chapter/topic "{chapter}".
+- NEVER include concepts, formulas, or facts from other chapters or subjects (for example, do NOT put Ohm's Law inside Light or Life Processes, and do NOT put Class 12 Calculus inside Class 10 Real Numbers).
+- Wrap mathematical formulas and equations in clean LaTeX `$ ... $` (e.g., `$\\sin^2\\theta + \\cos^2\\theta = 1$`).
+- Separate multiple formulas on the same card using newline `\\n`.
+- Always include a catchy, chapter-specific memory trick / mnemonic / exam shortcut in "memory_tip".
 
 Return ONLY a valid JSON array of objects, each with:
-- "front": string (short question, formula prompt, reaction prompt, or term)
-- "back": string (crisp answer with exact formula / equation / units / key date)
-- "memory_tip": string (short mnemonic, Hindi/English memory trick, or exam shortcut)
+- "front": string (short question, formula prompt, reaction prompt, or term strictly from "{chapter}")
+- "back": string (crisp, accurate NCERT answer with exact formula / equation / units / key date)
+- "memory_tip": string (short mnemonic or exam shortcut)
 - "difficulty": "easy" | "medium" | "hard"
 """
         try:
@@ -454,12 +456,13 @@ Return ONLY a valid JSON array of objects, each with:
                     model=self.model_name,
                     contents=[types.Content(role="user", parts=[types.Part.from_text(text=prompt)])],
                     config=types.GenerateContentConfig(
-                        temperature=0.5,
-                        max_output_tokens=2000,
+                        temperature=0.35,
+                        max_output_tokens=3000,
                         response_mime_type="application/json",
+                        thinking_config=types.ThinkingConfig(thinking_budget=0),
                     ),
                 ),
-                timeout=25.0,
+                timeout=22.0,
             )
             raw_cards = _unwrap_json_list(_extract_json_block(res.text), ("cards", "flashcards", "items"))
             normalized = []
@@ -474,7 +477,7 @@ Return ONLY a valid JSON array of objects, each with:
                         "difficulty": str(c.get("difficulty") or "medium").lower(),
                     })
             if normalized:
-                return normalized
+                return normalized[:count]
         except Exception as e:
             print(f"[GeminiService] generate_flashcards fallback triggered: {e}")
 
@@ -486,168 +489,124 @@ Return ONLY a valid JSON array of objects, each with:
         sub = (subject or "").lower()
         ch = (chapter or "").lower()
 
-        if "phys" in sub or "electric" in ch or "ohm" in ch or "light" in ch or "optic" in ch:
-            if "light" in ch or "optic" in ch or "lens" in ch or "mirror" in ch:
+        # Chapter-specific accurate fallbacks (checked BEFORE broad subject match)
+        if "real number" in ch or "euclid" in ch or "hcf" in ch:
+            return [
+                {"front": "HCF × LCM Relationship", "back": r"$\text{HCF}(a, b) \times \text{LCM}(a, b) = a \times b$", "memory_tip": "Valid for any TWO positive integers a and b (not 3 numbers directly!).", "difficulty": "easy"},
+                {"front": "Fundamental Theorem of Arithmetic", "back": "Every composite number can be uniquely factorised as a product of primes, apart from factor order.", "memory_tip": "Prime factorisation is like a number's unique DNA fingerprint.", "difficulty": "easy"},
+                {"front": "Proving √p is Irrational (e.g., √2, √3, √5)", "back": "Assume √p = a/b (coprime integers) → p divides a² → p divides a → p divides b → Contradiction!", "memory_tip": "Always write 'where a and b are coprime integers, b ≠ 0' for full 3 marks.", "difficulty": "medium"},
+                {"front": "Can 6ⁿ or 4ⁿ end with digit 0?", "back": "No! Ending in 0 requires both prime factors 2 and 5; 6ⁿ = (2×3)ⁿ has no factor of 5.", "memory_tip": "Zero at the end ALWAYS needs the (2 × 5) pair.", "difficulty": "medium"},
+            ]
+
+        if "polynomial" in ch or "quadratic" in ch:
+            return [
+                {"front": "Quadratic Formula & Discriminant", "back": r"$x = \frac{-b \pm \sqrt{b^2 - 4ac}}{2a}, \quad D = b^2 - 4ac$", "memory_tip": "D > 0: 2 distinct real roots | D = 0: equal roots | D < 0: no real roots.", "difficulty": "easy"},
+                {"front": "Sum & Product of Zeroes (ax² + bx + c)", "back": r"$\alpha + \beta = -\frac{b}{a}, \qquad \alpha\beta = \frac{c}{a}$", "memory_tip": "Sum has Minus (-b/a); Product is Positive (c/a).", "difficulty": "easy"},
+                {"front": "Forming Quadratic Polynomial from Zeroes", "back": r"$p(x) = k[x^2 - (\alpha + \beta)x + \alpha\beta]$", "memory_tip": "Remember the minus sign before the Sum of Zeroes!", "difficulty": "medium"},
+                {"front": "Geometric Meaning of Zeroes", "back": "Number of real zeroes = number of times the graph y = p(x) intersects the x-axis.", "memory_tip": "A degree-n polynomial has AT MOST n real zeroes.", "difficulty": "easy"},
+            ]
+
+        if "trig" in ch or "height" in ch or "distance" in ch:
+            return [
+                {"front": "Three Fundamental Trigonometric Identities", "back": r"$\sin^2\theta + \cos^2\theta = 1$" + "\n" + r"$1 + \tan^2\theta = \sec^2\theta$" + "\n" + r"$1 + \cot^2\theta = \csc^2\theta$", "memory_tip": "When stuck in any proof, convert all ratios to sin θ and cos θ!", "difficulty": "easy"},
+                {"front": "Standard Values at 30°, 45°, 60°", "back": r"$\sin 30^\circ = \frac{1}{2}, \; \sin 45^\circ = \frac{1}{\sqrt{2}}, \; \sin 60^\circ = \frac{\sqrt{3}}{2}$" + "\n" + r"$\tan 30^\circ = \frac{1}{\sqrt{3}}, \; \tan 45^\circ = 1, \; \tan 60^\circ = \sqrt{3}$", "memory_tip": "For sin 0°,30°,45°,60°,90° think √0/2, √1/2, √2/2, √3/2, √4/2.", "difficulty": "easy"},
+                {"front": "Angle of Elevation vs Depression", "back": "Elevation: looking UP from horizontal line.\nDepression: looking DOWN from horizontal (equal by alternate interior angles).", "memory_tip": "Always draw a neat right-triangle diagram with horizontal eye-level line!", "difficulty": "medium"},
+                {"front": "Reciprocal & Quotient Relations", "back": r"$\tan\theta = \frac{\sin\theta}{\cos\theta}, \quad \csc\theta = \frac{1}{\sin\theta}, \quad \sec\theta = \frac{1}{\cos\theta}$", "memory_tip": "SOH-CAH-TOA: Sin = Opp/Hyp, Cos = Adj/Hyp, Tan = Opp/Adj.", "difficulty": "easy"},
+            ]
+
+        if "surface" in ch or "volume" in ch or "statistic" in ch:
+            return [
+                {"front": "Cylinder, Cone & Sphere Volumes", "back": r"Cylinder: $\pi r^2 h$ | Cone: $\frac{1}{3}\pi r^2 h$ | Sphere: $\frac{4}{3}\pi r^3$", "memory_tip": "Cone volume is always 1/3rd of a cylinder of the same r and h.", "difficulty": "easy"},
+                {"front": "Slant Height & CSA of Cone", "back": r"$l = \sqrt{r^2 + h^2}, \quad \text{CSA} = \pi r l, \quad \text{TSA} = \pi r (l + r)$", "memory_tip": "For combined solids, add ONLY the visible outer surface areas!", "difficulty": "medium"},
+                {"front": "Empirical Relation (Mean, Median, Mode)", "back": r"$\text{Mode} = 3\text{ Median} - 2\text{ Mean}$", "memory_tip": "3 Med = Mode + 2 Mean (remember alphabetically: 3M = Mo + 2Me).", "difficulty": "easy"},
+                {"front": "Grouped Data Median Formula", "back": r"$\text{Median} = l + \left(\frac{\frac{n}{2} - cf}{f}\right) \times h$", "memory_tip": "cf is cumulative frequency of the class PRECEDING the median class.", "difficulty": "medium"},
+            ]
+
+        if "light" in ch or "optic" in ch or "lens" in ch or "mirror" in ch:
+            return [
+                {"front": "Mirror Formula & Magnification", "back": r"$\frac{1}{f} = \frac{1}{v} + \frac{1}{u}, \quad m = -\frac{v}{u}, \quad f = \frac{R}{2}$", "memory_tip": "Mirror has '+' in formula and '-' in magnification.", "difficulty": "easy"},
+                {"front": "Thin Lens Formula & Power", "back": r"$\frac{1}{f} = \frac{1}{v} - \frac{1}{u}, \quad m = \frac{v}{u}, \quad P = \frac{1}{f\text{ (m)}}$", "memory_tip": "Lens = Less ('-' sign); Power is in Dioptre (D), convex is +ve.", "difficulty": "easy"},
+                {"front": "Snell's Law & Refractive Index", "back": r"$\frac{\sin i}{\sin r} = n_{21} = \frac{c}{v}, \quad c = 3 \times 10^8\text{ m/s}$", "memory_tip": "Rarer→Denser bends Towards normal (RDT); Denser→Rarer Away (DRA).", "difficulty": "medium"},
+                {"front": "Young's Double Slit / Sign Convention", "back": r"Object $u < 0$ always; Concave $f < 0$, Convex $f > 0$" + ("\n" + r"Fringe width $\beta = \frac{\lambda D}{d}$" if student_class == 12 else ""), "memory_tip": "ConCAVE = Cave (-ve f); ConVEX = Victory (+ve f).", "difficulty": "medium"},
+            ]
+
+        if "electric" in ch or "ohm" in ch or "magnet" in ch or "gauss" in ch or "charge" in ch:
+            return [
+                {"front": "Ohm's Law & Electrical Power", "back": r"$V = IR, \quad P = VI = I^2 R = \frac{V^2}{R}, \quad H = I^2 R t$", "memory_tip": "VIR triangle + 1 kWh = 3.6 × 10⁶ J.", "difficulty": "easy"},
+                {"front": "Resistors in Series vs Parallel", "back": r"Series: $R_{\text{eq}} = R_1 + R_2$ | Parallel: $\frac{1}{R_{\text{eq}}} = \frac{1}{R_1} + \frac{1}{R_2}$", "memory_tip": "Series = Same Current (S-I); Parallel = Same Voltage (P-V).", "difficulty": "easy"},
+                {"front": "Fleming's Left-Hand Rule / Lorentz Force", "back": "Thumb = Force (Motion), Forefinger = Magnetic Field, Middle = Current.\n" + (r"$\vec{F} = q(\vec{v} \times \vec{B})$" if student_class == 12 else "Used in electric motors."), "memory_tip": "FBI: Forefinger = B (Field), Middle = I (Current), Thumb = F (Force).", "difficulty": "medium"},
+                {"front": "Gauss's Law & Coulomb's Law" if student_class == 12 else "Solenoid Magnetic Field", "back": (r"$F = \frac{kq_1q_2}{r^2}, \quad \Phi = \frac{q_{\text{enc}}}{\varepsilon_0}$" if student_class == 12 else "Field inside a current-carrying solenoid is uniform (parallel straight lines) and acts like a bar magnet."), "memory_tip": "Check SI units: Charge (C), Current (A), Magnetic Field (Tesla).", "difficulty": "medium"},
+            ]
+
+        if "life process" in ch or "heredity" in ch or "bio" in sub or "dna" in ch or "biotech" in ch:
+            if student_class == 12 or "dna" in ch or "biotech" in ch:
                 return [
-                    {
-                        "front": "Mirror Formula & Magnification",
-                        "back": r"$\frac{1}{f} = \frac{1}{v} + \frac{1}{u}$" + "\n" + r"$m = \frac{h'}{h} = -\frac{v}{u}, \quad f = \frac{R}{2}$",
-                        "memory_tip": "Mirror has '+' in formula and '-' in magnification (opposite signs!).",
-                        "difficulty": "easy",
-                    },
-                    {
-                        "front": "Lens Formula & Power of Lens",
-                        "back": r"$\frac{1}{f} = \frac{1}{v} - \frac{1}{u}$" + "\n" + r"$m = \frac{v}{u}, \quad P = \frac{1}{f\text{ (m)}}\text{ (Dioptre)}$",
-                        "memory_tip": "Lens = Less ('-' sign in 1/v - 1/u); Convex lens power is always +ve.",
-                        "difficulty": "easy",
-                    },
-                    {
-                        "front": "Snell's Law & Refractive Index",
-                        "back": r"$\frac{\sin i}{\sin r} = n_{21} = \frac{c}{v}$" + "\n" + r"$c = 3 \times 10^8\text{ m/s}$",
-                        "memory_tip": "Rarer to Denser → bends TOWARDS normal (RDT); Denser to Rarer → AWAY (DRA).",
-                        "difficulty": "medium",
-                    },
-                    {
-                        "front": "New Cartesian Sign Convention",
-                        "back": r"Object distance $u < 0$ (always)" + "\n" + r"Concave: $f < 0$   |   Convex: $f > 0$",
-                        "memory_tip": "ConCAVE = Cave is dark (-ve f); ConVEX = Victory (+ve f).",
-                        "difficulty": "medium",
-                    },
+                    {"front": "Central Dogma of Molecular Biology", "back": r"$\text{DNA} \xrightarrow{\text{Transcription}} \text{mRNA} \xrightarrow{\text{Translation}} \text{Protein}$", "memory_tip": "DNA Replication is semi-conservative (proved by Meselson & Stahl using ¹⁵N).", "difficulty": "easy"},
+                    {"front": "Start & Stop Codons in Genetic Code", "back": "Start codon: AUG (Methionine)\nStop codons: UAA, UAG, UGA", "memory_tip": "U Are Away (UAA), U Are Gone (UAG), U Go Away (UGA) = Stop!", "difficulty": "easy"},
+                    {"front": "PCR Three Steps & Enzyme", "back": "1. Denaturation (~94°C) → 2. Annealing → 3. Extension using thermostable Taq Polymerase.", "memory_tip": "DAE order: Denature → Anneal → Extend.", "difficulty": "medium"},
+                    {"front": "Restriction Enzymes & Gel Electrophoresis", "back": "Restriction endonucleases cut palindromic DNA sites; negatively charged DNA migrates toward positive anode in agarose gel.", "memory_tip": "Smaller DNA fragments move FASTER and farther in the gel.", "difficulty": "medium"},
                 ]
             return [
-                {
-                    "front": "Coulomb's Law & Electric Field",
-                    "back": r"$F = \frac{k q_1 q_2}{r^2}, \quad E = \frac{F}{q} = \frac{k Q}{r^2}$" + "\n" + r"$k = \frac{1}{4\pi\varepsilon_0} = 9 \times 10^9\text{ N}\cdot\text{m}^2/\text{C}^2$",
-                    "memory_tip": "Force & Electric Field both follow inverse-square law ($1/r^2$).",
-                    "difficulty": "easy",
-                },
-                {
-                    "front": "Ohm's Law & Electrical Power",
-                    "back": r"$V = IR$" + "\n" + r"$P = VI = I^2 R = \frac{V^2}{R}, \quad H = I^2 R t$",
-                    "memory_tip": "VIR triangle: cover V → I×R; cover I → V/R; cover R → V/I.",
-                    "difficulty": "easy",
-                },
-                {
-                    "front": "Resistors in Series vs Parallel",
-                    "back": r"Series: $R_{\text{eq}} = R_1 + R_2 + \dots$" + "\n" + r"Parallel: $\frac{1}{R_{\text{eq}}} = \frac{1}{R_1} + \frac{1}{R_2} + \dots$",
-                    "memory_tip": "Series = Same Current (S-I); Parallel = Same Potential (P-V).",
-                    "difficulty": "medium",
-                },
-                {
-                    "front": "Gauss's Law & Electric Flux",
-                    "back": r"$\Phi = \oint \vec{E} \cdot d\vec{A} = \frac{q_{\text{enc}}}{\varepsilon_0}$" + "\n" + r"$\varepsilon_0 = 8.854 \times 10^{-12}\text{ C}^2/\text{N}\cdot\text{m}^2$",
-                    "memory_tip": "Flux depends ONLY on charge INSIDE the closed surface, never on shape!",
-                    "difficulty": "hard",
-                },
+                {"front": "Photosynthesis Balanced Equation", "back": r"$6\text{CO}_2 + 6\text{H}_2\text{O} \xrightarrow{\text{Sunlight, Chlorophyll}} \text{C}_6\text{H}_{12}\text{O}_6 + 6\text{O}_2$", "memory_tip": "6-6-1-6 ratio: 6 CO₂ + 6 H₂O → 1 Glucose + 6 O₂.", "difficulty": "easy"},
+                {"front": "Aerobic vs Anaerobic Respiration", "back": "Aerobic (Mitochondria): Glucose → CO₂ + H₂O + 38 ATP\nAnaerobic (Yeast): Glucose → Ethanol + CO₂ + 2 ATP", "memory_tip": "Muscle cramps = Lactic acid build-up due to lack of O₂.", "difficulty": "easy"},
+                {"front": "Xylem vs Phloem Transport", "back": "Xylem: Water & minerals (upward only, unidirectional).\nPhloem: Food/sucrose translocation (bidirectional, uses ATP).", "memory_tip": "Phloem = Food ('F' sound); Xylem = Water.", "difficulty": "easy"},
+                {"front": "Mendel's Monohybrid & Dihybrid F₂ Ratios", "back": "Monohybrid Phenotypic: 3 : 1 (Genotypic 1 : 2 : 1)\nDihybrid Phenotypic: 9 : 3 : 3 : 1", "memory_tip": "Human sex determination: XX = Female, XY = Male (father determines sex).", "difficulty": "medium"},
             ]
 
-        if "chem" in sub or "reaction" in ch or "acid" in ch or "carbon" in ch:
+        if "chem" in sub or "reaction" in ch or "solution" in ch or "kinetic" in ch or "aldehyde" in ch:
+            if student_class == 12:
+                return [
+                    {"front": "Colligative Properties & Osmotic Pressure", "back": r"$\pi = i C R T, \quad \Delta T_b = i K_b m, \quad \Delta T_f = i K_f m$", "memory_tip": "Van't Hoff factor i accounts for dissociation/association of solute.", "difficulty": "easy"},
+                    {"front": "Nernst Equation (at 298 K)", "back": r"$E_{\text{cell}} = E^\circ_{\text{cell}} - \frac{0.0591}{n}\log\frac{[\text{Products}]}{[\text{Reactants}]}$", "memory_tip": "LOAN: Left Oxidation Anode Negative in galvanic cells.", "difficulty": "medium"},
+                    {"front": "First-Order Rate Constant & Half-Life", "back": r"$k = \frac{2.303}{t}\log\frac{[R]_0}{[R]}, \qquad t_{1/2} = \frac{0.693}{k}$", "memory_tip": "First-order t₁/₂ is completely independent of initial concentration!", "difficulty": "easy"},
+                    {"front": "Aldol vs Cannizzaro Reaction", "back": "Aldol: Aldehydes/ketones WITH α-H + dil. NaOH.\nCannizzaro: Aldehydes WITHOUT α-H (HCHO, PhCHO) + conc. NaOH.", "memory_tip": "Tollen's test gives Silver Mirror ONLY with aldehydes (not ketones).", "difficulty": "medium"},
+                ]
             return [
-                {
-                    "front": "Redox Reaction — Oxidation vs Reduction",
-                    "back": r"Oxidation: Loss of $e^-$ / Gain of $\text{O}$" + "\n" + r"Reduction: Gain of $e^-$ / Loss of $\text{O}$",
-                    "memory_tip": "OIL RIG: Oxidation Is Loss (of electrons), Reduction Is Gain!",
-                    "difficulty": "easy",
-                },
-                {
-                    "front": "Neutralisation & Metal-Acid Reaction",
-                    "back": r"$\text{Acid} + \text{Base} \rightarrow \text{Salt} + \text{H}_2\text{O}$" + "\n" + r"$\text{Metal} + \text{Acid} \rightarrow \text{Salt} + \text{H}_2\uparrow$",
-                    "memory_tip": "Pop sound test = Hydrogen gas ($H_2$); Lime water milky = $CO_2$ gas.",
-                    "difficulty": "easy",
-                },
-                {
-                    "front": "Plaster of Paris (POP) Formula & Setting",
-                    "back": r"$\text{CaSO}_4 \cdot \frac{1}{2}\text{H}_2\text{O} + 1\frac{1}{2}\text{H}_2\text{O} \rightarrow \text{CaSO}_4 \cdot 2\text{H}_2\text{O}$",
-                    "memory_tip": "POP has HALF water (½ H₂O); Gypsum is FULL (2 H₂O).",
-                    "difficulty": "medium",
-                },
-                {
-                    "front": "General Formulas of Hydrocarbons",
-                    "back": r"Alkane: $\text{C}_n\text{H}_{2n+2}$" + "\n" + r"Alkene: $\text{C}_n\text{H}_{2n}$" + "\n" + r"Alkyne: $\text{C}_n\text{H}_{2n-2}$",
-                    "memory_tip": "A-E-Y alphabetical order → +2, 0, -2 (subtract 2 hydrogens each step!).",
-                    "difficulty": "medium",
-                },
+                {"front": "Redox: Oxidation vs Reduction", "back": "Oxidation: Gain of Oxygen / Loss of Hydrogen or e⁻\nReduction: Loss of Oxygen / Gain of Hydrogen or e⁻", "memory_tip": "OIL RIG: Oxidation Is Loss (e⁻), Reduction Is Gain (e⁻).", "difficulty": "easy"},
+                {"front": "5 Types of Chemical Reactions", "back": "Combination, Decomposition, Displacement, Double Displacement, Redox.", "memory_tip": "Always balance atoms on LHS and RHS to obey Law of Conservation of Mass.", "difficulty": "easy"},
+                {"front": "Exothermic vs Endothermic Reactions", "back": "Exothermic releases heat (e.g., CaO + H₂O → Ca(OH)₂ + Heat, Respiration).\nEndothermic absorbs heat (e.g., thermal decomposition of CaCO₃).", "memory_tip": "EXO = Exit of heat; ENDO = Enter heat.", "difficulty": "easy"},
+                {"front": "Corrosion & Rancidity Prevention", "back": "Corrosion (rusting of Fe): prevented by galvanisation/painting.\nRancidity (fat oxidation): prevented by N₂ flushing & antioxidants.", "memory_tip": "Chips bags contain unreactive Nitrogen gas to keep snacks crisp.", "difficulty": "medium"},
             ]
 
-        if "math" in sub or "quad" in ch or "trig" in ch or "calc" in ch:
+        if "calculus" in ch or "integral" in ch or "differentiat" in ch:
             return [
-                {
-                    "front": "Quadratic Formula & Discriminant",
-                    "back": r"$x = \frac{-b \pm \sqrt{b^2 - 4ac}}{2a}$" + "\n" + r"$D = b^2 - 4ac$",
-                    "memory_tip": "D > 0: 2 real distinct roots | D = 0: equal roots | D < 0: no real roots.",
-                    "difficulty": "easy",
-                },
-                {
-                    "front": "Core Trigonometric Identities",
-                    "back": r"$\sin^2\theta + \cos^2\theta = 1$" + "\n" + r"$1 + \tan^2\theta = \sec^2\theta$" + "\n" + r"$1 + \cot^2\theta = \csc^2\theta$",
-                    "memory_tip": "SOH-CAH-TOA: Sin = Opp/Hyp, Cos = Adj/Hyp, Tan = Opp/Adj.",
-                    "difficulty": "easy",
-                },
-                {
-                    "front": "Arithmetic Progression (AP) Formulas",
-                    "back": r"$a_n = a + (n - 1)d$" + "\n" + r"$S_n = \frac{n}{2}[2a + (n - 1)d] = \frac{n}{2}(a + l)$",
-                    "memory_tip": "Always check common difference $d = a_2 - a_1$ (can be negative too!).",
-                    "difficulty": "medium",
-                },
-                {
-                    "front": "Surface Area & Volume Quick Set",
-                    "back": r"Cylinder: $V = \pi r^2 h, \; \text{CSA} = 2\pi r h$" + "\n" + r"Cone: $V = \frac{1}{3}\pi r^2 h, \; \text{CSA} = \pi r l$" + "\n" + r"Sphere: $V = \frac{4}{3}\pi r^3, \; \text{SA} = 4\pi r^2$",
-                    "memory_tip": "Cone volume is ALWAYS 1/3rd of a cylinder with same radius & height!",
-                    "difficulty": "medium",
-                },
+                {"front": "Chain Rule & Product Rule", "back": r"$\frac{d}{dx}[f(g(x))] = f'(g(x)) \cdot g'(x)$" + "\n" + r"$(uv)' = u'v + uv'$", "memory_tip": "Differentiate outer function first, then multiply by derivative of inner.", "difficulty": "easy"},
+                {"front": "Integration by Parts (ILATE Rule)", "back": r"$\int u\,dv = uv - \int v\,du$", "memory_tip": "Choose u in ILATE priority: Inverse, Log, Algebraic, Trig, Exponential.", "difficulty": "medium"},
+                {"front": "Standard Integrals Quick Set", "back": r"$\int \frac{1}{x}dx = \ln|x| + C, \quad \int e^x[f(x)+f'(x)]dx = e^x f(x) + C$", "memory_tip": "Never forget '+ C' in indefinite integrals!", "difficulty": "easy"},
+                {"front": "Second Derivative Test (Maxima/Minima)", "back": "At critical point f'(c) = 0: f''(c) < 0 → Local Maximum; f''(c) > 0 → Local Minimum.", "memory_tip": "Negative curvature (frown ∩) = Maximum; Positive (smile ∪) = Minimum.", "difficulty": "medium"},
             ]
 
-        if "sci" in sub or "bio" in sub or "life" in ch:
+        if "vector" in ch or "3d" in ch:
             return [
-                {
-                    "front": "Photosynthesis Balanced Equation",
-                    "back": r"$6\text{CO}_2 + 6\text{H}_2\text{O} \xrightarrow{\text{Sunlight}} \text{C}_6\text{H}_{12}\text{O}_6 + 6\text{O}_2$",
-                    "memory_tip": "6-6-1-6 ratio: 6 CO₂ + 6 H₂O gives 1 Glucose + 6 O₂!",
-                    "difficulty": "easy",
-                },
-                {
-                    "front": "Ohm's Law & Power (Physics Core)",
-                    "back": r"$V = IR, \quad P = VI = I^2 R = \frac{V^2}{R}$" + "\n" + r"$1\text{ kWh} = 3.6 \times 10^6\text{ J}$",
-                    "memory_tip": "1 Unit of electricity = 1 kWh = 3.6 Million Joules.",
-                    "difficulty": "easy",
-                },
-                {
-                    "front": "Aerobic vs Anaerobic Respiration",
-                    "back": r"Aerobic: $\text{Glucose} \rightarrow \text{CO}_2 + \text{H}_2\text{O} + 38\text{ ATP}$" + "\n" + r"Anaerobic: $\text{Glucose} \rightarrow \text{Ethanol} + \text{CO}_2 + 2\text{ ATP}$",
-                    "memory_tip": "Muscle cramps during sprint = Lactic Acid build-up (lack of O₂).",
-                    "difficulty": "medium",
-                },
-                {
-                    "front": "Mirror & Lens Formulas",
-                    "back": r"Mirror: $\frac{1}{f} = \frac{1}{v} + \frac{1}{u}$" + "\n" + r"Lens: $\frac{1}{f} = \frac{1}{v} - \frac{1}{u}, \quad P = \frac{1}{f\text{ (m)}}$",
-                    "memory_tip": "Lens = Less (minus sign); Mirror = More (plus sign).",
-                    "difficulty": "medium",
-                },
+                {"front": "Dot Product vs Cross Product", "back": r"$\vec{a}\cdot\vec{b} = |\vec{a}||\vec{b}|\cos\theta$ (Scalar)" + "\n" + r"$|\vec{a}\times\vec{b}| = |\vec{a}||\vec{b}|\sin\theta$ (Vector)", "memory_tip": "Perpendicular vectors → Dot product = 0; Parallel → Cross product = 0.", "difficulty": "easy"},
+                {"front": "Direction Cosines Identity", "back": r"$l^2 + m^2 + n^2 = 1$", "memory_tip": "Direction cosines are components of the unit vector along the line.", "difficulty": "easy"},
+                {"front": "Shortest Distance Between Skew Lines", "back": r"$d = \left|\frac{(\vec{b}_1 \times \vec{b}_2)\cdot(\vec{a}_2 - \vec{a}_1)}{|\vec{b}_1 \times \vec{b}_2|}\right|$", "memory_tip": "High-weightage 5-mark Class 12 Board numerical — memorize cleanly!", "difficulty": "hard"},
+                {"front": "Area of Parallelogram & Triangle", "back": r"Parallelogram: $|\vec{a}\times\vec{b}|$ | Triangle: $\frac{1}{2}|\vec{a}\times\vec{b}|$", "memory_tip": "Triangle is always half the parallelogram formed by the same two sides.", "difficulty": "medium"},
             ]
 
         return [
             {
-                "front": f"Core Principle of {chapter}",
-                "back": f"Key NCERT definition, governing law, and exam keywords for {chapter} ({subject}, Class {student_class}).",
-                "memory_tip": "Underline keywords, dates, and SI units in board answers for full marks.",
+                "front": f"Core Concept of {chapter}",
+                "back": f"Key NCERT definitions, principles, and exam keywords strictly for {chapter} ({subject}, Class {student_class}).",
+                "memory_tip": "Underline key terms, dates, and SI units in board answers for full marks.",
                 "difficulty": "easy",
             },
             {
-                "front": f"Key Formula / Framework in {chapter}",
-                "back": f"Standard symbolic formula / structured steps used in {chapter} numericals & case-based questions.",
+                "front": f"Important Rule / Formula in {chapter}",
+                "back": f"Write the exact governing law/formula and conditions used in {chapter} ({subject}).",
                 "memory_tip": "Box your final formula & answer to secure 100% step-marking.",
                 "difficulty": "medium",
             },
             {
-                "front": f"Most Repeated PYQ Pattern in {chapter}",
-                "back": f"3-mark comparison / derivation / application questions frequently tested from {chapter}.",
-                "memory_tip": "Write answers in numbered bullet points instead of long paragraphs.",
+                "front": f"High-Weightage PYQ Pattern in {chapter}",
+                "back": f"Focus on 3-mark & 5-mark structured explanations, case-study questions, and diagrams from {chapter}.",
+                "memory_tip": "Present long answers in numbered bullet points with clear headings.",
                 "difficulty": "medium",
             },
             {
                 "front": f"Common Exam Mistake in {chapter}",
-                "back": "Skipping unit conversions, sign conventions, or balanced conditions.",
-                "memory_tip": "Do a 10-second unit & sign check before moving to the next question.",
+                "back": f"Avoid skipping key definitions, units, or proper examples when answering {chapter} questions.",
+                "memory_tip": "Do a quick 10-second verification of keywords & units after each answer.",
                 "difficulty": "hard",
             },
         ]
@@ -658,19 +617,24 @@ Return ONLY a valid JSON array of objects, each with:
         chapter: str,
         student_class: int = 10,
     ) -> Dict[str, Any]:
-        """Generates a crisp 1-page exam revision cheat sheet JSON."""
+        """Generates a crisp, strictly chapter-matched 1-page exam revision cheat sheet JSON."""
         client = get_gemini_client()
-        prompt = f"""Create a crisp 1-page board-exam Revision Cheat Sheet for an Indian Class {student_class} student.
+        prompt = f"""Create an accurate, exam-ready 1-page NCERT/Board Revision Cheat Sheet for an Indian Class {student_class} student.
 Subject: {subject}
-Chapter: {chapter}
+Chapter / Topic: {chapter}
+
+STRICT TOPIC & CLASS LOCK:
+- EVERY formula, definition, high-yield point, common mistake, and mnemonic MUST belong EXCLUSIVELY to Class {student_class} {subject} — "{chapter}".
+- NEVER include unrelated formulas from other chapters or subjects (e.g., if chapter is "Life Processes" or "Nationalism in India", do NOT put Ohm's Law or Mirror Formula; instead put exact biology equations/processes or historical dates/events!).
+- Use clean LaTeX `$ ... $` for equations/formulas where relevant.
 
 Return ONLY a valid JSON object with exact keys:
 - "title": string (e.g., "Class {student_class} {subject} — {chapter} Cheat Sheet")
-- "key_formulas": array of objects [{{"name": string, "formula": string, "note": string}}] (4-6 entries)
-- "definitions": array of objects [{{"term": string, "meaning": string}}] (4-5 entries)
-- "high_yield_points": array of strings (5-6 bullet points frequently asked in board exams)
-- "common_mistakes": array of strings (3-4 frequent student mistakes to avoid)
-- "quick_mnemonics": array of strings (2-3 memory tricks or short shortcuts)
+- "key_formulas": array of objects [{{"name": string, "formula": string, "note": string}}] (4-6 entries strictly for "{chapter}")
+- "definitions": array of objects [{{"term": string, "meaning": string}}] (4-5 exact NCERT terms from "{chapter}")
+- "high_yield_points": array of strings (5-6 board-exam points strictly from "{chapter}")
+- "common_mistakes": array of strings (3-4 frequent student mistakes in "{chapter}")
+- "quick_mnemonics": array of strings (2-3 memory tricks strictly for "{chapter}")
 """
         try:
             res = await asyncio.wait_for(
@@ -679,83 +643,49 @@ Return ONLY a valid JSON object with exact keys:
                     model=self.model_name,
                     contents=[types.Content(role="user", parts=[types.Part.from_text(text=prompt)])],
                     config=types.GenerateContentConfig(
-                        temperature=0.4,
-                        max_output_tokens=2000,
+                        temperature=0.3,
+                        max_output_tokens=3000,
                         response_mime_type="application/json",
+                        thinking_config=types.ThinkingConfig(thinking_budget=0),
                     ),
                 ),
-                timeout=25.0,
+                timeout=22.0,
             )
             data = _extract_json_block(res.text)
-            if isinstance(data, dict) and "title" in data:
+            if isinstance(data, dict) and data.get("key_formulas") and data.get("definitions"):
+                data.setdefault("title", f"Class {student_class} {subject} — {chapter} Cheat Sheet")
                 return data
         except Exception as e:
             print(f"[GeminiService] generate_cheat_sheet fallback triggered: {e}")
 
-        sub = (subject or "").lower()
-        if "phys" in sub or "sci" in sub:
-            formulas = [
-                {"name": "Ohm's Law", "formula": r"$V = IR$", "note": "V in Volts, I in Amperes, R in Ohms (Ω)."},
-                {"name": "Electrical Power & Heat", "formula": r"$P = VI = I^2 R = \frac{V^2}{R}$" + "\n" + r"$H = I^2 R t$", "note": r"$1\text{ kWh} = 3.6 \times 10^6\text{ J}$."},
-                {"name": "Mirror & Lens Formula", "formula": r"Mirror: $\frac{1}{f} = \frac{1}{v} + \frac{1}{u}$" + "\n" + r"Lens: $\frac{1}{f} = \frac{1}{v} - \frac{1}{u}$", "note": r"Power $P = \frac{1}{f\text{ (m)}}$ in Dioptre (D)."},
-                {"name": "Snell's Law", "formula": r"$n = \frac{\sin i}{\sin r} = \frac{c}{v}$", "note": r"$c = 3 \times 10^8\text{ m/s}$ in vacuum."},
-            ]
-            mnemonics = [
-                "VIR Triangle: cover V → I×R, cover I → V/R, cover R → V/I.",
-                "Lens = Less ('−' sign in 1/v − 1/u); ConCAVE = Cave (−ve f), ConVEX = Victory (+ve f).",
-                "G-F-S-U Rule: Given → Formula → Substitution → SI Unit.",
-            ]
-        elif "math" in sub:
-            formulas = [
-                {"name": "Quadratic Formula", "formula": r"$x = \frac{-b \pm \sqrt{b^2 - 4ac}}{2a}$", "note": r"Discriminant $D = b^2 - 4ac$ determines nature of roots."},
-                {"name": "Trigonometric Identities", "formula": r"$\sin^2\theta + \cos^2\theta = 1$" + "\n" + r"$1 + \tan^2\theta = \sec^2\theta$", "note": "Convert everything to sin & cos when stuck in proofs."},
-                {"name": "Arithmetic Progression", "formula": r"$a_n = a + (n - 1)d$" + "\n" + r"$S_n = \frac{n}{2}[2a + (n - 1)d]$", "note": r"Also $S_n = \frac{n}{2}(a + l)$ when last term $l$ is known."},
-                {"name": "Mensuration Volumes", "formula": r"Cylinder: $\pi r^2 h$" + "\n" + r"Cone: $\frac{1}{3}\pi r^2 h$" + "\n" + r"Sphere: $\frac{4}{3}\pi r^3$", "note": "Cone volume is always 1/3 of same-base cylinder."},
-            ]
-            mnemonics = [
-                "SOH-CAH-TOA: Sin = Opp/Hyp, Cos = Adj/Hyp, Tan = Opp/Adj.",
-                "All-Silver-Tea-Cups (ASTC): Quadrants where trig ratios are positive.",
-            ]
-        elif "chem" in sub:
-            formulas = [
-                {"name": "Hydrocarbon Series", "formula": r"Alkane: $\text{C}_n\text{H}_{2n+2}$" + "\n" + r"Alkene: $\text{C}_n\text{H}_{2n}$" + "\n" + r"Alkyne: $\text{C}_n\text{H}_{2n-2}$", "note": "Subtract 2 H atoms per extra bond."},
-                {"name": "Neutralisation", "formula": r"$\text{Acid} + \text{Base} \rightarrow \text{Salt} + \text{H}_2\text{O}$", "note": "Exothermic reaction; check pH scale (0–14)."},
-                {"name": "Plaster of Paris Setting", "formula": r"$\text{CaSO}_4\cdot\frac{1}{2}\text{H}_2\text{O} + 1\frac{1}{2}\text{H}_2\text{O} \rightarrow \text{CaSO}_4\cdot 2\text{H}_2\text{O}$", "note": "POP → Gypsum on adding water."},
-                {"name": "Molarity & Ideal Gas", "formula": r"$M = \frac{n}{V\text{ (L)}}, \quad PV = nRT$", "note": r"$R = 8.314\text{ J/(mol}\cdot\text{K)}$."},
-            ]
-            mnemonics = [
-                "OIL RIG: Oxidation Is Loss (e⁻), Reduction Is Gain (e⁻).",
-                "A-E-Y alphabetical order → +2, 0, −2 for Alkane / Alkene / Alkyne.",
-            ]
-        else:
-            formulas = [
-                {"name": f"Core {chapter} Framework", "formula": f"Key Principle / Rule of {chapter}", "note": "State definition + example clearly for full marks."},
-                {"name": "Board Answer Structure", "formula": "Heading → 3 Bullet Points → Diagram/Example", "note": "CBSE examiners award marks per distinct keyword point."},
-            ]
-            mnemonics = [
-                "Underline every keyword, date, and technical term in your answer sheet.",
-                "Revise this 1-page sheet once at night and once 30 minutes before the exam.",
-            ]
-
+        # Chapter-aware fallback built directly from curated chapter flashcards so it NEVER shows wrong-chapter formulas
+        cards = self._curated_fallback_flashcards(subject, chapter, student_class)
+        formulas = [
+            {"name": c["front"], "formula": c["back"], "note": c.get("memory_tip", "")}
+            for c in cards
+        ]
+        mnemonics = [c["memory_tip"] for c in cards if c.get("memory_tip")][:3]
         return {
-            "title": f"Class {student_class} {subject} — {chapter} Revision Cheat Sheet",
+            "title": f"Class {student_class} {subject} — {chapter} Cheat Sheet",
             "key_formulas": formulas,
             "definitions": [
-                {"term": chapter, "meaning": f"Core NCERT concepts, laws, and board exam scope for {chapter} in Class {student_class} {subject}."},
-                {"term": "Key Condition / Exception", "meaning": "Boundary assumptions, SI units, or sign conventions tested in 1-mark & assertion-reason MCQs."},
+                {"term": c["front"], "meaning": c["back"].replace("$", "")}
+                for c in cards[:4]
             ],
             "high_yield_points": [
-                f"Master all NCERT in-text solved examples and back-exercise numericals from {chapter}.",
-                "Draw neat, labeled diagrams / graphs wherever applicable for full 3-mark and 5-mark credit.",
-                "Memorize exact keyword definitions & SI units used in CBSE marking schemes.",
-                "Practice the last 5 years of Previous Year Questions (PYQs) on case-based problems.",
+                f"Revise all NCERT solved examples and back exercises from Class {student_class} {subject}: {chapter}.",
+                f"Practice 3-mark and 5-mark board PYQs specifically from {chapter}.",
+                "Highlight exact NCERT keywords, formulas, SI units, or dates clearly in every answer.",
+                "Draw neat, labeled diagrams/graphs wherever applicable for full step-marking.",
             ],
             "common_mistakes": [
-                "Forgetting unit conversion (cm → m, g → kg, minutes → seconds).",
-                "Omitting formula statement before substituting numerical values.",
-                "Missing sign conventions or unbalanced chemical equations.",
+                f"Confusing formulas or sign conventions inside {chapter}.",
+                "Skipping unit conversions or failing to write the formula before substituting values.",
+                "Writing long unformatted paragraphs instead of crisp numbered points.",
             ],
-            "quick_mnemonics": mnemonics,
+            "quick_mnemonics": mnemonics or [
+                f"Revise {chapter} formulas using active recall before solving mock papers.",
+            ],
         }
 
     async def evaluate_viva(

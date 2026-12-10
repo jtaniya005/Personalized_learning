@@ -47,6 +47,7 @@ async def generate_flashcard_deck(
             db.query(FlashcardDeck)
             .filter(
                 FlashcardDeck.user_id == current_user.id,
+                FlashcardDeck.student_class == student_class,
                 FlashcardDeck.subject == payload.subject,
                 FlashcardDeck.chapter == payload.chapter,
                 FlashcardDeck.card_type == payload.card_type,

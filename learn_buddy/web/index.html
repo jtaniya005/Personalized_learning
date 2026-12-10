@@ -419,64 +419,52 @@
           const processor = self.inputAudioCtx.createScriptProcessor(512, 1, 1);
           self.processorNode = processor;
 
-          let userHasSpoken = false;
-          let silenceTimer = null;
-          const SPEECH_RMS_THRESHOLD = 0.015;
+          let bargeInFrames = 0;
+          const BARGE_IN_RMS_THRESHOLD = 0.075; // Clear deliberate human voice barge-in (above speaker echo)
 
           processor.onaudioprocess = function(e) {
-            // Never capture or stream mic while AI is actively speaking (prevents speaker echo from interrupting AI)
+            if (ws.readyState !== WebSocket.OPEN) return;
+
+            const inputData = e.inputBuffer.getChannelData(0);
+
+            // Calculate RMS energy for smart natural barge-in detection
+            let sumSquares = 0;
+            for (let i = 0; i < inputData.length; i++) {
+              sumSquares += inputData[i] * inputData[i];
+            }
+            const rms = Math.sqrt(sumSquares / inputData.length);
+
             if (self.isAiSpeaking) {
-              userHasSpoken = false;
-              if (silenceTimer) { clearTimeout(silenceTimer); silenceTimer = null; }
-              return;
+              // Allow user to naturally interrupt AI by speaking clearly (3 consecutive loud frames ~96ms)
+              if (rms >= BARGE_IN_RMS_THRESHOLD && (Date.now() - self.wsConnectedAt) > 1500) {
+                bargeInFrames += 1;
+                if (bargeInFrames >= 3) {
+                  bargeInFrames = 0;
+                  console.log('[LiveVoice] Natural voice barge-in detected — interrupting AI immediately!');
+                  self.interruptPlayback(true);
+                  notifyState('listening');
+                }
+              } else {
+                bargeInFrames = 0;
+                return; // Keep echo out while AI is speaking cleanly
+              }
+            } else {
+              bargeInFrames = 0;
             }
 
-            if (ws.readyState === WebSocket.OPEN) {
-              const inputData = e.inputBuffer.getChannelData(0);
-
-              // Voice Activity Detection (RMS energy calculation)
-              let sumSquares = 0;
-              for (let i = 0; i < inputData.length; i++) {
-                sumSquares += inputData[i] * inputData[i];
-              }
-              const rms = Math.sqrt(sumSquares / inputData.length);
-
-              if (rms >= SPEECH_RMS_THRESHOLD) {
-                userHasSpoken = true;
-                if (silenceTimer) {
-                  clearTimeout(silenceTimer);
-                  silenceTimer = null;
-                }
-              } else if (userHasSpoken) {
-                // User was speaking, now paused/silent -> start fast turn trigger timer (350ms)
-                if (!silenceTimer) {
-                  silenceTimer = setTimeout(function() {
-                    if (userHasSpoken && !self.isAiSpeaking) {
-                      userHasSpoken = false;
-                      silenceTimer = null;
-                      console.log('[LiveVoice] User finished speaking (silence detected). Triggering instant response!');
-                      if (ws.readyState === WebSocket.OPEN) {
-                        ws.send(JSON.stringify({ type: 'user_turn_end' }));
-                      }
-                    }
-                  }, 350);
-                }
-              }
-
-              // Send 16-bit PCM chunk to WebSocket
-              const pcm16 = new Int16Array(inputData.length);
-              for (let i = 0; i < inputData.length; i++) {
-                const s = Math.max(-1, Math.min(1, inputData[i]));
-                pcm16[i] = s < 0 ? s * 0x8000 : s * 0x7FFF;
-              }
-              const uint8 = new Uint8Array(pcm16.buffer);
-              let binary = '';
-              for (let i = 0; i < uint8.byteLength; i++) {
-                binary += String.fromCharCode(uint8[i]);
-              }
-              const b64 = window.btoa(binary);
-              ws.send(JSON.stringify({ type: 'audio_chunk', data: b64 }));
+            // Stream 16-bit PCM audio smoothly to Gemini Live (Gemini's server-side VAD detects turn end ONCE — zero duplicate triggers)
+            const pcm16 = new Int16Array(inputData.length);
+            for (let i = 0; i < inputData.length; i++) {
+              const s = Math.max(-1, Math.min(1, inputData[i]));
+              pcm16[i] = s < 0 ? s * 0x8000 : s * 0x7FFF;
             }
+            const uint8 = new Uint8Array(pcm16.buffer);
+            let binary = '';
+            for (let i = 0; i < uint8.byteLength; i++) {
+              binary += String.fromCharCode(uint8[i]);
+            }
+            const b64 = window.btoa(binary);
+            ws.send(JSON.stringify({ type: 'audio_chunk', data: b64 }));
           };
 
           if (self.mediaSourceNode) {
@@ -518,7 +506,8 @@
               try { self.callbacks.onTurnComplete(); } catch (_) {}
               self.checkTurnFinished();
             } else if (msg.type === 'interrupted') {
-              self.interruptPlayback();
+              self.interruptPlayback(false);
+              notifyState('listening');
             } else if (msg.type === 'error') {
               console.warn('[LiveVoice] Server error frame:', msg.message);
             } else if (msg.type === 'details_updated' && msg.details) {
@@ -647,7 +636,7 @@
         }
       },
 
-      interruptPlayback: function() {
+      interruptPlayback: function(notifyServer) {
         this.audioChunkQueue = [];
         this.isPlayingQueue = false;
         this.isAiSpeaking = false;
@@ -661,6 +650,12 @@
         this.scheduledSources = [];
         if (this.outputAudioCtx) {
           this.nextPlayTime = this.outputAudioCtx.currentTime;
+        }
+        // Tell backend to drop any remaining audio chunks from the interrupted AI turn
+        if (notifyServer !== false && this.ws && this.ws.readyState === WebSocket.OPEN) {
+          try {
+            this.ws.send(JSON.stringify({ type: 'interrupt' }));
+          } catch (_) {}
         }
       },
 
@@ -677,7 +672,7 @@
           cancelAnimationFrame(this.animationFrameId);
           this.animationFrameId = null;
         }
-        this.interruptPlayback();
+        this.interruptPlayback(false);
 
         if (this.ws) {
           try { this.ws.onclose = null; this.ws.onerror = null; this.ws.close(); } catch (_) {}

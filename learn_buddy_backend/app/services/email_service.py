@@ -60,36 +60,46 @@ def _send_otp_email_sync(email_to: str, otp_code: str) -> Tuple[bool, Optional[s
     msg.attach(MIMEText(plain_text, "plain", "utf-8"))
     msg.attach(MIMEText(html_content, "html", "utf-8"))
 
-    for attempt in range(2):
-        try:
-            if settings.MAIL_PORT == 465:
-                with smtplib.SMTP_SSL(settings.MAIL_SERVER, settings.MAIL_PORT, timeout=15) as server:
-                    server.login(settings.MAIL_USERNAME, settings.MAIL_PASSWORD)
-                    server.sendmail(from_addr, [email_to], msg.as_string())
-            else:
-                with smtplib.SMTP(settings.MAIL_SERVER, settings.MAIL_PORT, timeout=15) as server:
-                    server.ehlo()
-                    server.starttls()
-                    server.ehlo()
-                    server.login(settings.MAIL_USERNAME, settings.MAIL_PASSWORD)
-                    server.sendmail(from_addr, [email_to], msg.as_string())
-            logger.info(f"[SMTP] Verification OTP email sent to {email_to}")
-            return True, None
-        except smtplib.SMTPRecipientsRefused:
-            logger.warning(f"[SMTP] Recipient refused: {email_to}")
-            return False, "This email address could not be reached. Please enter a valid email address."
-        except smtplib.SMTPAuthenticationError as exc:
-            logger.error(f"[SMTP] Authentication failed: {exc}")
-            return False, "Email server authentication failed. Please check SMTP credentials."
-        except smtplib.SMTPServerDisconnected as exc:
-            logger.warning(f"[SMTP] Disconnected on attempt {attempt + 1}: {exc}")
-            if attempt == 0:
-                continue
-            return False, "Could not connect to the email server right now. Please try again."
-        except Exception as exc:
-            logger.error(f"[SMTP] Failed to send OTP email to {email_to}: {exc}")
-            return False, "Could not send OTP email right now. Please try again."
-    return False, "Could not send OTP email right now. Please try again."
+    # Try configured port first, then automatically fall back between 587 (STARTTLS) and 465 (SSL)
+    ports_to_try = [int(settings.MAIL_PORT or 587)]
+    if 465 not in ports_to_try:
+        ports_to_try.append(465)
+    elif 587 not in ports_to_try:
+        ports_to_try.append(587)
+
+    last_error_msg = "Could not send OTP email right now. Please try again."
+    for port in ports_to_try:
+        for attempt in range(2):
+            try:
+                if port == 465:
+                    with smtplib.SMTP_SSL(settings.MAIL_SERVER, port, timeout=15) as server:
+                        server.login(settings.MAIL_USERNAME, settings.MAIL_PASSWORD)
+                        server.sendmail(from_addr, [email_to], msg.as_string())
+                else:
+                    with smtplib.SMTP(settings.MAIL_SERVER, port, timeout=15) as server:
+                        server.ehlo()
+                        server.starttls()
+                        server.ehlo()
+                        server.login(settings.MAIL_USERNAME, settings.MAIL_PASSWORD)
+                        server.sendmail(from_addr, [email_to], msg.as_string())
+                logger.info(f"[SMTP] Verification OTP email sent to {email_to} via port {port}")
+                return True, None
+            except smtplib.SMTPRecipientsRefused:
+                logger.warning(f"[SMTP] Recipient refused: {email_to}")
+                return False, "This email address could not be reached. Please enter a valid email address."
+            except smtplib.SMTPAuthenticationError as exc:
+                logger.error(f"[SMTP] Authentication failed: {exc}")
+                return False, "Email server authentication failed. Please check SMTP credentials."
+            except smtplib.SMTPServerDisconnected as exc:
+                logger.warning(f"[SMTP] Disconnected on port {port} attempt {attempt + 1}: {exc}")
+                last_error_msg = "Could not connect to the email server right now. Please try again."
+                if attempt == 0:
+                    continue
+            except Exception as exc:
+                logger.error(f"[SMTP] Failed on port {port} for {email_to}: {exc}")
+                last_error_msg = "Could not send OTP email right now. Please try again."
+                break
+    return False, last_error_msg
 
 
 async def send_otp_email(email_to: str, otp_code: str) -> Tuple[bool, Optional[str]]:

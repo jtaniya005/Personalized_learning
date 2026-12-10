@@ -1,5 +1,6 @@
 import 'dart:math' as math;
 import 'package:flutter/material.dart';
+import '../state/app_settings.dart';
 import 'animated_scale_press.dart';
 
 /// Tactile 3D-rendered glossy/clay icon badge with bevelled extrusion,
@@ -322,6 +323,9 @@ class _AnimatedRobot3DFabState extends State<AnimatedRobot3DFab>
 
 /// Volumetric 3D Robot Mascot painted with multi-stop radial gradients,
 /// metallic bevels, glossy visor reflection, and glowing cyan LED eyes.
+/// Automatically adapts its shell color:
+/// - Light mode: sleek dark midnight-indigo metallic body (high contrast on cream/white)
+/// - Dark mode: crisp pearl silver-white metallic body (high contrast on dark surfaces)
 class Robot3DMascot extends StatelessWidget {
   final double size;
   final double eyeOpenFactor;
@@ -334,11 +338,16 @@ class Robot3DMascot extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final isDark = isDarkNotifier.value ||
+        Theme.of(context).brightness == Brightness.dark;
     return SizedBox(
       width: size,
       height: size,
       child: CustomPaint(
-        painter: _Robot3DPainter(eyeOpenFactor: eyeOpenFactor),
+        painter: _Robot3DPainter(
+          eyeOpenFactor: eyeOpenFactor,
+          isDark: isDark,
+        ),
       ),
     );
   }
@@ -346,27 +355,47 @@ class Robot3DMascot extends StatelessWidget {
 
 class _Robot3DPainter extends CustomPainter {
   final double eyeOpenFactor;
+  final bool isDark;
 
-  _Robot3DPainter({required this.eyeOpenFactor});
+  _Robot3DPainter({
+    required this.eyeOpenFactor,
+    required this.isDark,
+  });
 
   @override
   void paint(Canvas canvas, Size size) {
     final w = size.width;
     final h = size.height;
 
-    // 1. Soft dark elevation shadow + subtle silver-white outer halo so robot pops on dark blue/purple & light cards
+    // Theme-aware 3D metallic palette:
+    // Dark mode -> Pearl White robot | Light mode -> Deep Obsidian/Indigo Dark robot
+    final shellHighlight = isDark ? const Color(0xFFFFFFFF) : const Color(0xFF4C447A);
+    final shellMid = isDark ? const Color(0xFFF1F5F9) : const Color(0xFF28224B);
+    final shellDeep = isDark ? const Color(0xFFCBD5E1) : const Color(0xFF141129);
+    final shellShadow = isDark ? const Color(0xFF94A3B8) : const Color(0xFF0B0918);
+    final shellBorder = isDark
+        ? const Color(0xFF94A3B8).withOpacity(0.55)
+        : const Color(0xFF8B7EE8).withOpacity(0.55);
+    final visorBezel = isDark
+        ? const Color(0xFFE2E8F0).withOpacity(0.75)
+        : const Color(0xFF67E8F9).withOpacity(0.45);
+    final auraColor = isDark
+        ? Colors.white.withOpacity(0.28)
+        : const Color(0xFF5844A8).withOpacity(0.22);
+
+    // 1. Soft dark elevation shadow + subtle outer halo
     canvas.drawCircle(
       Offset(w * 0.5, h * 0.54),
       w * 0.44,
       Paint()
-        ..color = Colors.black.withOpacity(0.22)
+        ..color = Colors.black.withOpacity(isDark ? 0.30 : 0.22)
         ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 8),
     );
     final auraPaint = Paint()
       ..shader = RadialGradient(
         colors: [
-          Colors.white.withOpacity(0.28),
-          Colors.white.withOpacity(0.0),
+          auraColor,
+          auraColor.withOpacity(0.0),
         ],
       ).createShader(Rect.fromCircle(
         center: Offset(w * 0.5, h * 0.50),
@@ -374,12 +403,12 @@ class _Robot3DPainter extends CustomPainter {
       ));
     canvas.drawCircle(Offset(w * 0.5, h * 0.50), w * 0.52, auraPaint);
 
-    // 2. Antenna stem + 3D pearl silver-white orb
+    // 2. Antenna stem + 3D metallic orb
     final stemPaint = Paint()
-      ..shader = const LinearGradient(
+      ..shader = LinearGradient(
         begin: Alignment.centerLeft,
         end: Alignment.centerRight,
-        colors: [Color(0xFFFFFFFF), Color(0xFFCBD5E1), Color(0xFF94A3B8)],
+        colors: [shellHighlight, shellMid, shellDeep],
       ).createShader(Rect.fromLTWH(w * 0.47, h * 0.13, w * 0.06, h * 0.14))
       ..strokeWidth = (w * 0.048).clamp(2.0, 4.0)
       ..strokeCap = StrokeCap.round;
@@ -392,9 +421,11 @@ class _Robot3DPainter extends CustomPainter {
     final antennaCenter = Offset(w * 0.5, h * 0.105);
     final antennaRadius = w * 0.065;
     final antennaPaint = Paint()
-      ..shader = const RadialGradient(
-        center: Alignment(-0.35, -0.35),
-        colors: [Color(0xFFFFFFFF), Color(0xFFE2E8F0), Color(0xFF94A3B8)],
+      ..shader = RadialGradient(
+        center: const Alignment(-0.35, -0.35),
+        colors: isDark
+            ? [const Color(0xFFFFFFFF), const Color(0xFFE2E8F0), const Color(0xFF94A3B8)]
+            : [const Color(0xFF67E8F9), const Color(0xFF4C447A), const Color(0xFF141129)],
       ).createShader(
         Rect.fromCircle(center: antennaCenter, radius: antennaRadius),
       );
@@ -405,10 +436,10 @@ class _Robot3DPainter extends CustomPainter {
       Paint()
         ..style = PaintingStyle.stroke
         ..strokeWidth = 0.9
-        ..color = Colors.white.withOpacity(0.85),
+        ..color = Colors.white.withOpacity(isDark ? 0.85 : 0.45),
     );
 
-    // 3. Compact 3D Silver-White Torso / Collar
+    // 3. Compact 3D Torso / Collar
     final torsoRect = RRect.fromRectAndRadius(
       Rect.fromCenter(
         center: Offset(w * 0.5, h * 0.80),
@@ -420,14 +451,14 @@ class _Robot3DPainter extends CustomPainter {
     canvas.drawRRect(
       torsoRect.shift(Offset(0, h * 0.02)),
       Paint()
-        ..color = Colors.black.withOpacity(0.24)
+        ..color = Colors.black.withOpacity(0.26)
         ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 4),
     );
     final torsoPaint = Paint()
-      ..shader = const LinearGradient(
+      ..shader = LinearGradient(
         begin: Alignment.topLeft,
         end: Alignment.bottomRight,
-        colors: [Color(0xFFFFFFFF), Color(0xFFE2E8F0), Color(0xFFB0BEC5)],
+        colors: [shellHighlight, shellMid, shellDeep],
       ).createShader(torsoRect.outerRect);
     canvas.drawRRect(torsoRect, torsoPaint);
     canvas.drawRRect(
@@ -435,7 +466,7 @@ class _Robot3DPainter extends CustomPainter {
       Paint()
         ..style = PaintingStyle.stroke
         ..strokeWidth = 1.0
-        ..color = const Color(0xFF94A3B8).withOpacity(0.55),
+        ..color = shellBorder,
     );
 
     // Chest subtle LED core dot
@@ -451,7 +482,7 @@ class _Robot3DPainter extends CustomPainter {
       Paint()..color = Colors.white.withOpacity(0.95),
     );
 
-    // 4. 3D Floating Silver-White Hands / Side Pods
+    // 4. 3D Floating Hands / Side Pods
     for (final isLeft in [true, false]) {
       final hx = isLeft ? w * 0.22 : w * 0.78;
       final handRect = RRect.fromRectAndRadius(
@@ -463,10 +494,10 @@ class _Robot3DPainter extends CustomPainter {
         Radius.circular(w * 0.06),
       );
       final handPaint = Paint()
-        ..shader = const LinearGradient(
+        ..shader = LinearGradient(
           begin: Alignment.topLeft,
           end: Alignment.bottomRight,
-          colors: [Color(0xFFFFFFFF), Color(0xFFF1F5F9), Color(0xFFCBD5E1)],
+          colors: [shellHighlight, shellMid, shellDeep],
         ).createShader(handRect.outerRect);
       canvas.drawRRect(handRect, handPaint);
       canvas.drawRRect(
@@ -474,11 +505,11 @@ class _Robot3DPainter extends CustomPainter {
         Paint()
           ..style = PaintingStyle.stroke
           ..strokeWidth = 0.9
-          ..color = const Color(0xFF94A3B8).withOpacity(0.5),
+          ..color = shellBorder,
       );
     }
 
-    // 5. 3D Metallic Silver Ear-pods / Headphones
+    // 5. 3D Metallic Ear-pods / Headphones
     for (final isLeft in [true, false]) {
       final ex = isLeft ? w * 0.15 : w * 0.85;
       final earRect = RRect.fromRectAndRadius(
@@ -490,10 +521,10 @@ class _Robot3DPainter extends CustomPainter {
         Radius.circular(w * 0.065),
       );
       final earPaint = Paint()
-        ..shader = const LinearGradient(
+        ..shader = LinearGradient(
           begin: Alignment.topLeft,
           end: Alignment.bottomRight,
-          colors: [Color(0xFFFFFFFF), Color(0xFFCBD5E1), Color(0xFF94A3B8)],
+          colors: [shellHighlight, shellMid, shellShadow],
         ).createShader(earRect.outerRect);
       canvas.drawRRect(earRect, earPaint);
       canvas.drawRRect(
@@ -501,11 +532,11 @@ class _Robot3DPainter extends CustomPainter {
         Paint()
           ..style = PaintingStyle.stroke
           ..strokeWidth = 0.9
-          ..color = const Color(0xFF64748B).withOpacity(0.45),
+          ..color = shellBorder,
       );
     }
 
-    // 6. 3D Robot Head (volumetric pearl silver-white sphere/capsule)
+    // 6. 3D Robot Head (volumetric capsule)
     final headRect = RRect.fromRectAndRadius(
       Rect.fromCenter(
         center: Offset(w * 0.5, h * 0.47),
@@ -519,31 +550,31 @@ class _Robot3DPainter extends CustomPainter {
     canvas.drawRRect(
       headRect.shift(Offset(0, h * 0.03)),
       Paint()
-        ..color = Colors.black.withOpacity(0.24)
+        ..color = Colors.black.withOpacity(0.26)
         ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 4.5),
     );
 
     final headPaint = Paint()
-      ..shader = const RadialGradient(
-        center: Alignment(-0.35, -0.45),
+      ..shader = RadialGradient(
+        center: const Alignment(-0.35, -0.45),
         radius: 1.05,
         colors: [
-          Color(0xFFFFFFFF),
-          Color(0xFFF8FAFC),
-          Color(0xFFE2E8F0),
-          Color(0xFFCBD5E1),
+          shellHighlight,
+          shellMid,
+          shellDeep,
+          shellShadow,
         ],
-        stops: [0.0, 0.40, 0.78, 1.0],
+        stops: const [0.0, 0.40, 0.78, 1.0],
       ).createShader(headRect.outerRect);
     canvas.drawRRect(headRect, headPaint);
 
-    // Crisp metallic silver-white rim border on head
+    // Crisp metallic rim border on head
     canvas.drawRRect(
       headRect,
       Paint()
         ..style = PaintingStyle.stroke
         ..strokeWidth = 1.2
-        ..color = const Color(0xFF94A3B8).withOpacity(0.45),
+        ..color = shellBorder,
     );
 
     // Top specular gloss highlight on head
@@ -562,13 +593,13 @@ class _Robot3DPainter extends CustomPainter {
           begin: Alignment.topCenter,
           end: Alignment.bottomCenter,
           colors: [
-            Colors.white.withOpacity(0.85),
+            Colors.white.withOpacity(isDark ? 0.85 : 0.35),
             Colors.white.withOpacity(0.0),
           ],
         ).createShader(headSheen.outerRect),
     );
 
-    // 7. 3D Dark Obsidian Visor Screen with metallic silver bezel
+    // 7. 3D Dark Obsidian Visor Screen with metallic bezel
     final visorRect = RRect.fromRectAndRadius(
       Rect.fromCenter(
         center: Offset(w * 0.5, h * 0.485),
@@ -585,13 +616,13 @@ class _Robot3DPainter extends CustomPainter {
       ).createShader(visorRect.outerRect);
     canvas.drawRRect(visorRect, visorPaint);
 
-    // Inner visor silver bezel rim
+    // Inner visor bezel rim
     canvas.drawRRect(
       visorRect,
       Paint()
         ..style = PaintingStyle.stroke
         ..strokeWidth = 1.2
-        ..color = const Color(0xFFE2E8F0).withOpacity(0.70),
+        ..color = visorBezel,
     );
 
     // 8. Glowing 3D LED Eyes + Blink Support
@@ -604,7 +635,7 @@ class _Robot3DPainter extends CustomPainter {
         eyeCenter,
         w * 0.075,
         Paint()
-          ..color = const Color(0xFF22D3EE).withOpacity(0.32)
+          ..color = const Color(0xFF22D3EE).withOpacity(0.36)
           ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 4),
       );
       final eyeRRect = RRect.fromRectAndRadius(
@@ -661,7 +692,7 @@ class _Robot3DPainter extends CustomPainter {
           begin: Alignment.topLeft,
           end: Alignment.bottomRight,
           colors: [
-            Colors.white.withOpacity(0.16),
+            Colors.white.withOpacity(0.18),
             Colors.white.withOpacity(0.0),
           ],
         ).createShader(visorRect.outerRect),
@@ -670,5 +701,5 @@ class _Robot3DPainter extends CustomPainter {
 
   @override
   bool shouldRepaint(covariant _Robot3DPainter oldDelegate) =>
-      oldDelegate.eyeOpenFactor != eyeOpenFactor;
+      oldDelegate.eyeOpenFactor != eyeOpenFactor || oldDelegate.isDark != isDark;
 }
