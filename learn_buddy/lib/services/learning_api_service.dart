@@ -48,14 +48,9 @@ class LearningApiService {
     return null;
   }
 
-<<<<<<< HEAD
   /// Loads the logged-in student's real enrolled subjects & COMPLETE static NCERT chapter lists
-  /// (falling back to backend chapters only for custom State Board subjects without static chapters).
-=======
-  /// Loads the logged-in student's real enrolled subjects & chapter suggestions
-  /// from backend `/api/v1/subjects`, falling back cleanly to `CurriculumCatalog`
-  /// so every subject always has at least 10 chapters even offline.
->>>>>>> 02dc99d1289fcafa3ef9bf095ddc0d6a56528c56
+  /// from `StaticCurriculum` and backend `/api/v1/subjects`, falling back cleanly to
+  /// `CurriculumCatalog` so every subject always has at least 10 chapters even offline.
   static Future<({List<String> subjects, Map<String, List<String>> chaptersBySubject})>
       loadStudentSubjectsAndChapters() async {
     final user = AuthService.currentUser;
@@ -85,46 +80,33 @@ class LearningApiService {
             .map((c) => (c['title'] ?? '').toString().trim())
             .where((t) => t.isNotEmpty)
             .toList();
-<<<<<<< HEAD
         if (apiChaps.isNotEmpty) {
           chaptersBySubject[name] = apiChaps;
         }
-=======
-        chaptersBySubject[name] = CurriculumCatalog.ensureMinimumChapters(
-          effectiveCls,
-          name,
-          chaps,
-          minCount: 10,
-        );
->>>>>>> 02dc99d1289fcafa3ef9bf095ddc0d6a56528c56
       }
       if (names.isNotEmpty) subjects = names;
     }
 
-<<<<<<< HEAD
-    // Always supply the COMPLETE static NCERT chapter catalog (10–15 chapters per subject)
-    // instead of the 3–4 combined placeholder chapters from backend.
+    // Supply the COMPLETE static NCERT chapter catalog (10–15 chapters per subject)
+    // and ensure every subject always has at least 10 chapters via CurriculumCatalog.
     for (final s in subjects) {
-      final staticChaps = StaticCurriculum.getChapters(cls, s);
+      final staticChaps = StaticCurriculum.getChapters(effectiveCls, s);
       final canon = StaticCurriculum.canonicalSubject(s);
       final hasOfficialStatic =
-          (cls == 12 ? StaticCurriculum.class12Chapters.containsKey(canon) : StaticCurriculum.class10Chapters.containsKey(canon)) ||
+          (effectiveCls == 12
+                  ? StaticCurriculum.class12Chapters.containsKey(canon)
+                  : StaticCurriculum.class10Chapters.containsKey(canon)) ||
               StaticCurriculum.class12Chapters.containsKey(canon) ||
               StaticCurriculum.class10Chapters.containsKey(canon);
-      if (hasOfficialStatic && staticChaps.isNotEmpty) {
-        chaptersBySubject[s] = staticChaps;
-      } else if (!chaptersBySubject.containsKey(s) || chaptersBySubject[s]!.isEmpty) {
-        chaptersBySubject[s] = staticChaps;
-      }
-=======
-    for (final s in subjects) {
+      final base = (hasOfficialStatic && staticChaps.isNotEmpty)
+          ? staticChaps
+          : (chaptersBySubject[s] ?? staticChaps);
       chaptersBySubject[s] = CurriculumCatalog.ensureMinimumChapters(
         effectiveCls,
         s,
-        chaptersBySubject[s] ?? const [],
+        base,
         minCount: 10,
       );
->>>>>>> 02dc99d1289fcafa3ef9bf095ddc0d6a56528c56
     }
 
     return (subjects: subjects, chaptersBySubject: chaptersBySubject);

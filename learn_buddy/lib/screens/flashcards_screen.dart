@@ -51,7 +51,6 @@ class _FlashcardsScreenState extends State<FlashcardsScreen>
 
   late final AnimationController _flipController;
 
-<<<<<<< HEAD
   static const List<String> _allCoreClass12Subjects = [
     'Physics',
     'Chemistry',
@@ -63,8 +62,6 @@ class _FlashcardsScreenState extends State<FlashcardsScreen>
     'Economics',
   ];
 
-=======
->>>>>>> 02dc99d1289fcafa3ef9bf095ddc0d6a56528c56
   int get _studentClass =>
       (AuthService.currentUser?['student_class'] as num?)?.toInt() ?? 10;
 
@@ -89,13 +86,7 @@ class _FlashcardsScreenState extends State<FlashcardsScreen>
   Future<void> _initSubjectsAndDecks() async {
     final data = await LearningApiService.loadStudentSubjectsAndChapters();
     final loadedSubs = List<String>.from(data.subjects);
-<<<<<<< HEAD
-    _chaptersBySubject
-      ..clear()
-      ..addAll(data.chaptersBySubject);
-=======
     final loadedMap = Map<String, List<String>>.from(data.chaptersBySubject);
->>>>>>> 02dc99d1289fcafa3ef9bf095ddc0d6a56528c56
 
     if (widget.initialSubject != null &&
         widget.initialSubject!.trim().isNotEmpty &&
@@ -131,25 +122,22 @@ class _FlashcardsScreenState extends State<FlashcardsScreen>
   }
 
   List<String> _suggestedChaptersFor(String subject) {
-<<<<<<< HEAD
     final effectiveClass = _showAllClass12Subjects ? 12 : _studentClass;
     final canon = StaticCurriculum.canonicalSubject(subject);
+    final List<String> base;
     if (effectiveClass == 12 && StaticCurriculum.class12Chapters.containsKey(canon)) {
-      return StaticCurriculum.class12Chapters[canon]!;
+      base = StaticCurriculum.class12Chapters[canon]!;
+    } else if (_chaptersBySubject.containsKey(subject) && _chaptersBySubject[subject]!.isNotEmpty) {
+      base = _chaptersBySubject[subject]!;
+    } else {
+      base = StaticCurriculum.getChapters(effectiveClass, subject);
     }
-    if (_chaptersBySubject.containsKey(subject) && _chaptersBySubject[subject]!.isNotEmpty) {
-      return _chaptersBySubject[subject]!;
-    }
-    return StaticCurriculum.getChapters(effectiveClass, subject);
-=======
-    final existing = _chaptersBySubject[subject] ?? const [];
     return CurriculumCatalog.ensureMinimumChapters(
-      _studentClass,
+      effectiveClass,
       subject,
-      existing,
+      base,
       minCount: 10,
     );
->>>>>>> 02dc99d1289fcafa3ef9bf095ddc0d6a56528c56
   }
 
   @override
@@ -408,7 +396,6 @@ class _FlashcardsScreenState extends State<FlashcardsScreen>
         Wrap(
           spacing: 8,
           runSpacing: 8,
-<<<<<<< HEAD
           children: (_showAllClass12Subjects
                   ? {
                       ..._subjects,
@@ -416,27 +403,10 @@ class _FlashcardsScreenState extends State<FlashcardsScreen>
                     }.toList()
                   : _subjects)
               .map((s) {
-            final sel = s == _subject;
-            return ChoiceChip(
-              label: Text(s),
-              selected: sel,
-              selectedColor: AppColors.primaryAction,
-              checkmarkColor: Colors.white,
-              backgroundColor: AppColors.paperCard,
-              side: BorderSide(color: sel ? AppColors.primaryAction : AppColors.rule),
-              labelStyle: GoogleFonts.poppins(
-                fontSize: 13,
-                color: sel ? Colors.white : AppColors.textDark,
-                fontWeight: FontWeight.w600,
-              ),
-              onSelected: (_) {
-=======
-          children: _subjects.map((s) {
             return LavenderChoiceChip(
               label: s,
               selected: s == _subject,
               onTap: () {
->>>>>>> 02dc99d1289fcafa3ef9bf095ddc0d6a56528c56
                 final nextChaps = _suggestedChaptersFor(s);
                 setState(() {
                   _subject = s;
@@ -452,36 +422,8 @@ class _FlashcardsScreenState extends State<FlashcardsScreen>
         ),
         const SizedBox(height: 18),
 
-<<<<<<< HEAD
-        Row(
-          mainAxisAlignment: MainAxisAlignment.spaceBetween,
-          children: [
-            Text('Chapter / Topic',
-                style: GoogleFonts.poppins(fontWeight: FontWeight.w700, fontSize: 14, color: AppColors.textDark)),
-            Container(
-              padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
-              decoration: BoxDecoration(
-                color: AppColors.lavenderTint,
-                borderRadius: BorderRadius.circular(10),
-                border: Border.all(color: AppColors.cardBorder),
-              ),
-              child: Text(
-                '${suggestedChapters.length} Chapters',
-                style: GoogleFonts.poppins(
-                  fontSize: 11,
-                  fontWeight: FontWeight.w600,
-                  color: AppColors.primaryText,
-                ),
-              ),
-            ),
-          ],
-        ),
-        const SizedBox(height: 8),
-        TextField(
-=======
         ChapterPickerSection(
           title: 'Chapter / Topic',
->>>>>>> 02dc99d1289fcafa3ef9bf095ddc0d6a56528c56
           controller: _chapterController,
           hintText: 'Type or tap any chapter below...',
           chapters: suggestedChapters,
