@@ -43,6 +43,7 @@ class _ProgressScreenState extends State<ProgressScreen> {
   List<Map<String, dynamic>> _weakChapters = [];
   List<Map<String, dynamic>> _marksheetHistory = [];
   List<Map<String, dynamic>> _mergedQuizMarks = [];
+  Map<String, dynamic>? _quizLeaderboard;
 
   // Merged Learn -> Subjects & Chapters interactive study tracker
   List<Map<String, dynamic>> _subjectChapters = [];
@@ -76,6 +77,7 @@ class _ProgressScreenState extends State<ProgressScreen> {
       LearningApiService.getWeakChapters(),
       LearningApiService.getSubjectsAndPlan(),
       _readLocalQuizAttempts(),
+      LearningApiService.getClassQuizLeaderboard(),
     ]);
 
     if (!mounted) return;
@@ -85,6 +87,7 @@ class _ProgressScreenState extends State<ProgressScreen> {
     final weakChaps = results[3] as List<Map<String, dynamic>>;
     final planData = results[4] as Map<String, dynamic>?;
     final localAttempts = results[5] as List<Map<String, dynamic>>;
+    final quizLeaderboard = results[6] as Map<String, dynamic>?;
 
     final rawSubs = (subjMap?['subjects'] as List?) ?? [];
     final rawHistory = (subjMap?['marksheet_history'] as List?) ?? [];
@@ -189,6 +192,7 @@ class _ProgressScreenState extends State<ProgressScreen> {
       _weakChapters = weakChaps;
       _subjectChapters = parsedSubjectGroups;
       _mergedQuizMarks = mergedTests;
+      _quizLeaderboard = quizLeaderboard;
       _isLoading = false;
     });
   }
@@ -500,6 +504,10 @@ class _ProgressScreenState extends State<ProgressScreen> {
           ],
         ),
       ),
+      if (_quizLeaderboard != null || _summary.classRank != null) ...[
+        const SizedBox(height: 12),
+        _buildClassRankBanner(),
+      ],
       const SizedBox(height: 18),
 
       // Recent Quiz Marks Quick Preview on Overview
@@ -1258,6 +1266,10 @@ class _ProgressScreenState extends State<ProgressScreen> {
         ),
       ),
       const SizedBox(height: 16),
+      if (_quizLeaderboard != null) ...[
+        _buildClassQuizLeaderboardCard(),
+        const SizedBox(height: 16),
+      ],
       if (tests.isEmpty)
         EmptyState(
           icon: Icons.bolt_rounded,
@@ -1272,5 +1284,246 @@ class _ProgressScreenState extends State<ProgressScreen> {
       else
         ...tests.map(_buildQuizMarkRow),
     ];
+  }
+
+  Widget _buildClassRankBanner() {
+    final lb = _quizLeaderboard;
+    final cls = (lb?['student_class'] as num?)?.toInt() ??
+        (AuthService.currentUser?['student_class'] as num?)?.toInt() ??
+        10;
+    final myRank = (lb?['my_rank'] as num?)?.toInt() ?? _summary.classRank;
+    final attempters =
+        (lb?['quiz_attempters_count'] as num?)?.toInt() ?? _summary.quizAttemptersCount;
+    final totalInClass =
+        (lb?['total_class_students'] as num?)?.toInt() ?? _summary.totalClassStudents;
+
+    final rankLabel = myRank != null ? 'Class $cls Rank #$myRank' : 'Class $cls Quiz Rank';
+    final subtitle = myRank != null
+        ? 'Ranked #$myRank out of $attempters quiz attempters ($totalInClass in Class $cls)'
+        : (attempters > 0
+            ? 'Attempt an AI quiz to get ranked among $attempters classmates'
+            : 'Be the first in Class $cls to attempt an AI quiz!');
+
+    return GestureDetector(
+      onTap: () => setState(() => _selectedTab = 2),
+      child: Container(
+        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+        decoration: BoxDecoration(
+          color: AppColors.paperCard,
+          borderRadius: BorderRadius.circular(18),
+          border: Border.all(color: AppColors.borderHighlight),
+          boxShadow: AppColors.cardShadow,
+        ),
+        child: Row(
+          children: [
+            const ThreeDIconBadge(
+              icon: Icons.emoji_events_rounded,
+              baseColor: AppColors.marigoldDeep,
+              size: 40,
+              iconSize: 20,
+            ),
+            const SizedBox(width: 12),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    rankLabel,
+                    style: GoogleFonts.poppins(
+                      fontSize: 13.5,
+                      fontWeight: FontWeight.w700,
+                      color: AppColors.textDark,
+                    ),
+                  ),
+                  Text(
+                    subtitle,
+                    style: GoogleFonts.inter(fontSize: 11.8, color: AppColors.textMuted),
+                  ),
+                ],
+              ),
+            ),
+            Icon(Icons.arrow_forward_ios_rounded, size: 15, color: AppColors.primaryText),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _buildClassQuizLeaderboardCard() {
+    final lb = _quizLeaderboard!;
+    final cls = (lb['student_class'] as num?)?.toInt() ?? 10;
+    final totalStudents = (lb['total_class_students'] as num?)?.toInt() ?? 0;
+    final attempters = (lb['quiz_attempters_count'] as num?)?.toInt() ?? 0;
+    final myRank = (lb['my_rank'] as num?)?.toInt();
+    final rows = ((lb['leaderboard'] as List?) ?? [])
+        .whereType<Map<String, dynamic>>()
+        .toList();
+
+    return Container(
+      padding: const EdgeInsets.all(16),
+      decoration: BoxDecoration(
+        color: AppColors.paperCard,
+        borderRadius: BorderRadius.circular(20),
+        border: Border.all(color: AppColors.cardBorder, width: 1.2),
+        boxShadow: AppColors.cardShadow,
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              const ThreeDIconBadge(
+                icon: Icons.emoji_events_rounded,
+                baseColor: AppColors.marigoldDeep,
+                size: 38,
+                iconSize: 19,
+              ),
+              const SizedBox(width: 10),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      'Class $cls AI Quiz Ranking',
+                      style: GoogleFonts.poppins(
+                        fontSize: 15,
+                        fontWeight: FontWeight.w700,
+                        color: AppColors.textDark,
+                      ),
+                    ),
+                    Text(
+                      '$attempters of $totalStudents Class $cls students attempted quizzes',
+                      style: GoogleFonts.inter(fontSize: 11.5, color: AppColors.textMuted),
+                    ),
+                  ],
+                ),
+              ),
+              Container(
+                padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+                decoration: BoxDecoration(
+                  color: myRank != null ? AppColors.lavenderTint : AppColors.paper,
+                  borderRadius: BorderRadius.circular(12),
+                  border: Border.all(
+                    color: myRank != null ? AppColors.borderHighlight : AppColors.rule,
+                  ),
+                ),
+                child: Text(
+                  myRank != null ? 'Rank #$myRank' : 'Unranked',
+                  style: GoogleFonts.poppins(
+                    fontSize: 12,
+                    fontWeight: FontWeight.w700,
+                    color: myRank != null ? AppColors.primaryText : AppColors.textMuted,
+                  ),
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 12),
+          if (rows.isEmpty)
+            Text(
+              'No students in Class $cls have attempted an AI quiz yet. Attempt a quiz to claim Rank #1!',
+              style: GoogleFonts.inter(fontSize: 12.5, color: AppColors.textMuted),
+            )
+          else
+            ...rows.map((entry) {
+              final rank = (entry['rank'] as num?)?.toInt() ?? 0;
+              final name = (entry['name'] ?? 'Student').toString();
+              final isMe = entry['is_current_user'] == true;
+              final avgScore =
+                  (entry['average_score_percent'] as num?)?.toDouble() ?? 0.0;
+              final correct = (entry['total_correct'] as num?)?.toInt() ?? 0;
+              final totalQ = (entry['total_questions'] as num?)?.toInt() ?? 0;
+              final quizzesTaken = (entry['quizzes_taken'] as num?)?.toInt() ?? 0;
+
+              Color badgeColor = AppColors.lavenderTint;
+              Color badgeText = AppColors.primaryText;
+              if (rank == 1) {
+                badgeColor = const Color(0xFFFFF3C4);
+                badgeText = const Color(0xFFB45309);
+              } else if (rank == 2) {
+                badgeColor = const Color(0xFFE5E7EB);
+                badgeText = const Color(0xFF374151);
+              } else if (rank == 3) {
+                badgeColor = const Color(0xFFFDE6D8);
+                badgeText = const Color(0xFF9A3412);
+              }
+
+              return Container(
+                margin: const EdgeInsets.only(bottom: 8),
+                padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+                decoration: BoxDecoration(
+                  color: isMe ? AppColors.lavenderTint : AppColors.paper,
+                  borderRadius: BorderRadius.circular(14),
+                  border: Border.all(
+                    color: isMe ? AppColors.borderHighlight : AppColors.rule,
+                    width: isMe ? 1.4 : 1.0,
+                  ),
+                ),
+                child: Row(
+                  children: [
+                    Container(
+                      width: 32,
+                      height: 32,
+                      alignment: Alignment.center,
+                      decoration: BoxDecoration(
+                        color: badgeColor,
+                        borderRadius: BorderRadius.circular(10),
+                      ),
+                      child: Text(
+                        '#$rank',
+                        style: GoogleFonts.poppins(
+                          fontSize: 12.5,
+                          fontWeight: FontWeight.w800,
+                          color: badgeText,
+                        ),
+                      ),
+                    ),
+                    const SizedBox(width: 10),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            isMe ? '$name (You)' : name,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: GoogleFonts.poppins(
+                              fontSize: 13,
+                              fontWeight: isMe ? FontWeight.w700 : FontWeight.w600,
+                              color: AppColors.textDark,
+                            ),
+                          ),
+                          Text(
+                            '$correct/$totalQ marks • $quizzesTaken ${quizzesTaken == 1 ? 'quiz' : 'quizzes'}',
+                            style: GoogleFonts.inter(
+                              fontSize: 11.5,
+                              color: AppColors.textMuted,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                    Container(
+                      padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 4),
+                      decoration: BoxDecoration(
+                        color: AppColors.successBg,
+                        borderRadius: BorderRadius.circular(10),
+                      ),
+                      child: Text(
+                        '${avgScore.round()}%',
+                        style: GoogleFonts.poppins(
+                          fontSize: 12.5,
+                          fontWeight: FontWeight.w700,
+                          color: AppColors.successText,
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+              );
+            }),
+        ],
+      ),
+    );
   }
 }

@@ -1,6 +1,8 @@
 import 'dart:math';
 import 'mock_data.dart';
 
+part 'quiz_bank_extra.dart';
+
 class _ChapterQuizSet {
   final int studentClass; // 10 or 12 (0 = any)
   final String subjectKey;
@@ -48,14 +50,14 @@ class QuizBank {
 
     // 3. Subject-level bank (same class first, then cross-class)
     if (matched == null) {
-      final sameClassSets = _chapterSets
+      final sameClassSets = _allChapterSets
           .where((s) => s.studentClass == studentClass && s.subjectKey == subjKey)
           .expand((s) => s.questions)
           .toList();
       if (sameClassSets.isNotEmpty) {
         matched = sameClassSets;
       } else {
-        final anyClassSets = _chapterSets
+        final anyClassSets = _allChapterSets
             .where((s) => s.subjectKey == subjKey)
             .expand((s) => s.questions)
             .toList();
@@ -94,7 +96,7 @@ class QuizBank {
     int bestScore = 0;
     List<QuizQuestion>? bestQuestions;
 
-    for (final set in _chapterSets) {
+    for (final set in _allChapterSets) {
       if (strictClass && set.studentClass != studentClass) continue;
       if (set.subjectKey != subjectKey) continue;
       int score = 0;
@@ -133,6 +135,11 @@ class QuizBank {
     if (s.contains('geog')) return 'geography';
     return s;
   }
+
+  static final List<_ChapterQuizSet> _allChapterSets = [
+    ..._chapterSets,
+    ..._extraChapterSets,
+  ];
 
   static const List<_ChapterQuizSet> _chapterSets = [
     // ══════════════════════════════════════════════════════════════
@@ -267,7 +274,7 @@ class QuizBank {
     _ChapterQuizSet(
       studentClass: 10,
       subjectKey: 'mathematics',
-      keywords: ['surface', 'volume', 'statistic', 'mean', 'median', 'mode', 'probab', 'solid', 'mensuration'],
+      keywords: ['surface', 'volume', 'statistic', 'mean', 'median', 'mode', 'solid', 'mensuration'],
       questions: [
         QuizQuestion(
           id: 1,
@@ -318,7 +325,7 @@ class QuizBank {
     _ChapterQuizSet(
       studentClass: 10,
       subjectKey: 'science',
-      keywords: ['chemical', 'reaction', 'equation', 'redox', 'acid', 'base', 'salt', 'corrosion', 'rancidity'],
+      keywords: ['chemical', 'reaction', 'equation', 'redox', 'corrosion', 'rancidity'],
       questions: [
         QuizQuestion(
           id: 1,
@@ -449,7 +456,7 @@ class QuizBank {
     _ChapterQuizSet(
       studentClass: 10,
       subjectKey: 'science',
-      keywords: ['life process', 'heredity', 'mendel', 'respir', 'nutrition', 'kidney', 'brain', 'control', 'bio'],
+      keywords: ['life process', 'heredity', 'mendel', 'respir', 'nutrition', 'kidney', 'bio'],
       questions: [
         QuizQuestion(
           id: 1,

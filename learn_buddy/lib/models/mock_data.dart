@@ -108,6 +108,9 @@ class ProgressSummary {
   final double averageQuizScore;
   final int vivasTaken;
   final double averageVivaScore;
+  final int? classRank;
+  final int quizAttemptersCount;
+  final int totalClassStudents;
   final String? examTargetDate;
   final int? daysToExam;
   final List<Map<String, dynamic>> recentTests;
@@ -126,6 +129,9 @@ class ProgressSummary {
     this.averageQuizScore = 0.0,
     this.vivasTaken = 0,
     this.averageVivaScore = 0.0,
+    this.classRank,
+    this.quizAttemptersCount = 0,
+    this.totalClassStudents = 0,
     this.examTargetDate,
     this.daysToExam,
     this.recentTests = const [],
@@ -146,6 +152,9 @@ class ProgressSummary {
       averageQuizScore: (json['average_quiz_score'] as num?)?.toDouble() ?? 0.0,
       vivasTaken: (json['vivas_taken'] as num?)?.toInt() ?? 0,
       averageVivaScore: (json['average_viva_score'] as num?)?.toDouble() ?? 0.0,
+      classRank: (json['class_rank'] as num?)?.toInt(),
+      quizAttemptersCount: (json['quiz_attempters_count'] as num?)?.toInt() ?? 0,
+      totalClassStudents: (json['total_class_students'] as num?)?.toInt() ?? 0,
       examTargetDate: json['exam_target_date']?.toString(),
       daysToExam: (json['days_to_exam'] as num?)?.toInt(),
       recentTests: ((json['recent_tests'] as List?) ?? [])

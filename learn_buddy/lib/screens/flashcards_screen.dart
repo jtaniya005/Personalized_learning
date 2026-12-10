@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import 'package:google_fonts/google_fonts.dart';
 import '../state/app_settings.dart';
 import '../theme/app_theme.dart';
+import '../models/curriculum_catalog.dart';
 import '../models/flashcard_model.dart';
 import '../services/auth_service.dart';
 import '../services/learning_api_service.dart';
@@ -47,21 +48,8 @@ class _FlashcardsScreenState extends State<FlashcardsScreen>
 
   late final AnimationController _flipController;
 
-  static const Map<String, List<String>> _defaultChapters = {
-    'Mathematics': ['Quadratic Equations', 'Trigonometry', 'Surface Areas & Volumes', 'Calculus', 'Vectors & 3D Geometry'],
-    'Science': ['Chemical Reactions & Equations', 'Light — Reflection & Refraction', 'Electricity & Ohm\'s Law', 'Life Processes'],
-    'Physics': ['Electric Charges & Fields', 'Current Electricity', 'Ray & Wave Optics', 'Semiconductors'],
-    'Chemistry': ['Solutions & Electrochemistry', 'Chemical Kinetics', 'Coordination Compounds', 'Aldehydes & Ketones'],
-    'Biology': ['Molecular Basis of Inheritance', 'Biotechnology', 'Human Reproduction'],
-    'Social Science': ['Nationalism in India', 'Power Sharing & Federalism', 'Resources & Agriculture'],
-    'English': ['Reading Comprehension', 'Grammar & Tenses', 'Prose & Poetry Themes'],
-    'Hindi': ['Kshitij Kavya Khand', 'Vyakaran & Alankar', 'Patra Lekhan'],
-    'Sanskrit': ['Sandhi & Samas', 'Pratyaya & Vibhakti', 'Subhashitani'],
-    'Accountancy': ['Partnership Firms', 'Company Accounts', 'Cash Flow Statement'],
-    'Economics': ['National Income', 'Money & Banking', 'Indian Economic Development'],
-    'Business Studies': ['Principles of Management', 'Marketing Mix (4Ps)', 'Financial Management'],
-    'Computer Science': ['Python File Handling', 'Stacks & Queues', 'SQL Joins & Queries'],
-  };
+  int get _studentClass =>
+      (AuthService.currentUser?['student_class'] as num?)?.toInt() ?? 10;
 
   @override
   void initState() {
@@ -70,47 +58,33 @@ class _FlashcardsScreenState extends State<FlashcardsScreen>
       vsync: this,
       duration: const Duration(milliseconds: 360),
     );
+    _subject = (widget.initialSubject != null && widget.initialSubject!.trim().isNotEmpty)
+        ? widget.initialSubject!.trim()
+        : _subjects.first;
+    final initialSuggested = _suggestedChaptersFor(_subject);
+    _chapter = (widget.initialChapter != null && widget.initialChapter!.trim().isNotEmpty)
+        ? widget.initialChapter!.trim()
+        : initialSuggested.first;
+    _chapterController.text = _chapter;
     _initSubjectsAndDecks();
   }
 
   Future<void> _initSubjectsAndDecks() async {
-    final user = AuthService.currentUser;
-    final cls = (user?['student_class'] as num?)?.toInt() ?? 10;
-    final profileSubs = ((user?['subjects'] as List?) ?? [])
-        .map((e) => e.toString().trim())
-        .where((e) => e.isNotEmpty)
-        .toList();
-
-    List<String> loadedSubs = profileSubs.isNotEmpty
-        ? profileSubs
-        : (cls == 10
-            ? ['Mathematics', 'Science', 'Social Science', 'English', 'Hindi']
-            : ['Mathematics', 'Physics', 'Chemistry', 'English']);
-
-    final apiData = await LearningApiService.getSubjectsAndPlan();
-    if (apiData != null) {
-      final apiSubs = (apiData['subjects'] as List?) ?? [];
-      final names = <String>[];
-      for (final s in apiSubs.whereType<Map<String, dynamic>>()) {
-        final name = (s['name'] ?? '').toString().trim();
-        if (name.isEmpty) continue;
-        names.add(name);
-        final chaps = ((s['chapters'] as List?) ?? [])
-            .whereType<Map<String, dynamic>>()
-            .map((c) => (c['title'] ?? '').toString())
-            .where((t) => t.isNotEmpty)
-            .toList();
-        if (chaps.isNotEmpty) {
-          _chaptersBySubject[name] = chaps;
-        }
-      }
-      if (names.isNotEmpty) loadedSubs = names;
-    }
+    final data = await LearningApiService.loadStudentSubjectsAndChapters();
+    final loadedSubs = List<String>.from(data.subjects);
+    final loadedMap = Map<String, List<String>>.from(data.chaptersBySubject);
 
     if (widget.initialSubject != null &&
         widget.initialSubject!.trim().isNotEmpty &&
         !loadedSubs.contains(widget.initialSubject!.trim())) {
-      loadedSubs.insert(0, widget.initialSubject!.trim());
+      final initSub = widget.initialSubject!.trim();
+      loadedSubs.insert(0, initSub);
+      loadedMap[initSub] = CurriculumCatalog.ensureMinimumChapters(
+        _studentClass,
+        initSub,
+        loadedMap[initSub] ?? const [],
+        minCount: 10,
+      );
     }
 
     final decks = await LearningApiService.getSavedFlashcardDecks();
@@ -118,6 +92,9 @@ class _FlashcardsScreenState extends State<FlashcardsScreen>
     if (!mounted) return;
     setState(() {
       _subjects = loadedSubs;
+      _chaptersBySubject
+        ..clear()
+        ..addAll(loadedMap);
       _subject = (widget.initialSubject != null && widget.initialSubject!.trim().isNotEmpty)
           ? widget.initialSubject!.trim()
           : _subjects.first;
@@ -131,16 +108,13 @@ class _FlashcardsScreenState extends State<FlashcardsScreen>
   }
 
   List<String> _suggestedChaptersFor(String subject) {
-    if (_chaptersBySubject.containsKey(subject) && _chaptersBySubject[subject]!.isNotEmpty) {
-      return _chaptersBySubject[subject]!;
-    }
-    for (final entry in _defaultChapters.entries) {
-      if (entry.key.toLowerCase() == subject.toLowerCase() ||
-          subject.toLowerCase().contains(entry.key.toLowerCase())) {
-        return entry.value;
-      }
-    }
-    return ['$subject Core Fundamentals', '$subject Important Formulas', '$subject Board PYQs'];
+    final existing = _chaptersBySubject[subject] ?? const [];
+    return CurriculumCatalog.ensureMinimumChapters(
+      _studentClass,
+      subject,
+      existing,
+      minCount: 10,
+    );
   }
 
   @override
@@ -319,20 +293,10 @@ class _FlashcardsScreenState extends State<FlashcardsScreen>
           spacing: 8,
           runSpacing: 8,
           children: _subjects.map((s) {
-            final sel = s == _subject;
-            return ChoiceChip(
-              label: Text(s),
-              selected: sel,
-              selectedColor: AppColors.primaryAction,
-              checkmarkColor: Colors.white,
-              backgroundColor: AppColors.paperCard,
-              side: BorderSide(color: sel ? AppColors.primaryAction : AppColors.rule),
-              labelStyle: GoogleFonts.poppins(
-                fontSize: 13,
-                color: sel ? Colors.white : AppColors.textDark,
-                fontWeight: FontWeight.w600,
-              ),
-              onSelected: (_) {
+            return LavenderChoiceChip(
+              label: s,
+              selected: s == _subject,
+              onTap: () {
                 final nextChaps = _suggestedChaptersFor(s);
                 setState(() {
                   _subject = s;
@@ -348,47 +312,18 @@ class _FlashcardsScreenState extends State<FlashcardsScreen>
         ),
         const SizedBox(height: 18),
 
-        Text('Chapter / Topic',
-            style: GoogleFonts.poppins(fontWeight: FontWeight.w700, fontSize: 14, color: AppColors.textDark)),
-        const SizedBox(height: 8),
-        TextField(
+        ChapterPickerSection(
+          title: 'Chapter / Topic',
           controller: _chapterController,
-          style: GoogleFonts.inter(fontSize: 14, color: AppColors.textDark),
-          decoration: InputDecoration(
-            hintText: 'Type or pick a suggested chapter below...',
-            filled: true,
-            fillColor: AppColors.paperCard,
-            border: OutlineInputBorder(borderRadius: BorderRadius.circular(14)),
-          ),
-        ),
-        const SizedBox(height: 10),
-
-        // 1-Tap Suggested Chapters for Selected Subject
-        Wrap(
-          spacing: 6,
-          runSpacing: 6,
-          children: suggestedChapters.map((c) {
-            final isPicked = _chapterController.text.trim().toLowerCase() == c.toLowerCase();
-            return ActionChip(
-              label: Text(
-                c,
-                style: GoogleFonts.inter(
-                  fontSize: 12,
-                  fontWeight: isPicked ? FontWeight.w700 : FontWeight.w500,
-                  color: isPicked ? AppColors.primaryText : AppColors.textMuted,
-                ),
-              ),
-              backgroundColor: isPicked ? AppColors.lavenderTint : AppColors.paperCard,
-              side: BorderSide(color: isPicked ? AppColors.borderHighlight : AppColors.rule),
-              onPressed: () {
-                setState(() {
-                  _chapter = c;
-                  _chapterController.text = c;
-                  _errorMsg = null;
-                });
-              },
-            );
-          }).toList(),
+          hintText: 'Type or tap any chapter below...',
+          chapters: suggestedChapters,
+          onChapterSelected: (c) {
+            setState(() {
+              _chapter = c;
+              _chapterController.text = c;
+              _errorMsg = null;
+            });
+          },
         ),
         const SizedBox(height: 18),
 
@@ -399,20 +334,11 @@ class _FlashcardsScreenState extends State<FlashcardsScreen>
           spacing: 8,
           runSpacing: 8,
           children: _cardTypes.map((t) {
-            final sel = t == _cardType;
-            return ChoiceChip(
-              label: Text(t),
-              selected: sel,
+            return LavenderChoiceChip(
+              label: t,
+              selected: t == _cardType,
               selectedColor: AppColors.marigoldDeep,
-              checkmarkColor: Colors.white,
-              backgroundColor: AppColors.paperCard,
-              side: BorderSide(color: sel ? AppColors.marigoldDeep : AppColors.rule),
-              labelStyle: GoogleFonts.poppins(
-                fontSize: 13,
-                color: sel ? Colors.white : AppColors.textDark,
-                fontWeight: FontWeight.w600,
-              ),
-              onSelected: (_) => setState(() => _cardType = t),
+              onTap: () => setState(() => _cardType = t),
             );
           }).toList(),
         ),

@@ -4,7 +4,9 @@ import 'package:google_fonts/google_fonts.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import '../state/app_settings.dart';
 import '../theme/app_theme.dart';
+import '../models/curriculum_catalog.dart';
 import '../models/flashcard_model.dart';
+import '../services/auth_service.dart';
 import '../services/learning_api_service.dart';
 import '../services/pdf_export_service.dart';
 import '../widgets/lavender_widgets.dart';
@@ -37,9 +39,28 @@ class _CheatSheetScreenState extends State<CheatSheetScreen> {
   CheatSheetModel? _sheet;
   List<CheatSheetModel> _savedSheets = [];
 
+  int get _studentClass =>
+      (AuthService.currentUser?['student_class'] as num?)?.toInt() ?? 10;
+
+  List<String> _chaptersFor(String subject) {
+    return CurriculumCatalog.ensureMinimumChapters(
+      _studentClass,
+      subject,
+      _chaptersBySubject[subject] ?? const [],
+      minCount: 10,
+    );
+  }
+
   @override
   void initState() {
     super.initState();
+    _subject = (widget.initialSubject != null && widget.initialSubject!.trim().isNotEmpty)
+        ? widget.initialSubject!.trim()
+        : _subjects.first;
+    final initialChaps = _chaptersFor(_subject);
+    _chapterController.text = (widget.initialChapter != null && widget.initialChapter!.trim().isNotEmpty)
+        ? widget.initialChapter!.trim()
+        : initialChaps.first;
     _initCurriculumAndSaved();
   }
 
@@ -48,18 +69,26 @@ class _CheatSheetScreenState extends State<CheatSheetScreen> {
     final saved = await LearningApiService.getSavedCheatSheets();
     if (!mounted) return;
     final subs = List<String>.from(data.subjects);
+    final map = Map<String, List<String>>.from(data.chaptersBySubject);
     if (widget.initialSubject != null &&
         widget.initialSubject!.trim().isNotEmpty &&
         !subs.contains(widget.initialSubject!.trim())) {
-      subs.insert(0, widget.initialSubject!.trim());
+      final initSub = widget.initialSubject!.trim();
+      subs.insert(0, initSub);
+      map[initSub] = CurriculumCatalog.ensureMinimumChapters(
+        _studentClass,
+        initSub,
+        map[initSub] ?? const [],
+        minCount: 10,
+      );
     }
     setState(() {
       _subjects = subs;
-      _chaptersBySubject = data.chaptersBySubject;
+      _chaptersBySubject = map;
       _subject = (widget.initialSubject != null && widget.initialSubject!.trim().isNotEmpty)
           ? widget.initialSubject!.trim()
           : _subjects.first;
-      final chaps = _chaptersBySubject[_subject] ?? [];
+      final chaps = _chaptersFor(_subject);
       _chapterController.text = (widget.initialChapter != null && widget.initialChapter!.trim().isNotEmpty)
           ? widget.initialChapter!.trim()
           : (chaps.isNotEmpty ? chaps.first : '$_subject Core Revision');
@@ -217,7 +246,7 @@ class _CheatSheetScreenState extends State<CheatSheetScreen> {
               label: s,
               selected: s == _subject,
               onTap: () {
-                final chaps = _chaptersBySubject[s] ?? [];
+                final chaps = _chaptersFor(s);
                 setState(() {
                   _subject = s;
                   _errorMsg = null;
@@ -229,36 +258,16 @@ class _CheatSheetScreenState extends State<CheatSheetScreen> {
           }).toList(),
         ),
         const SizedBox(height: 16),
-        Text('Chapter Name', style: GoogleFonts.poppins(fontWeight: FontWeight.w600, color: AppColors.textDark)),
-        const SizedBox(height: 8),
-        TextField(
+        ChapterPickerSection(
+          title: 'Chapter Name',
           controller: _chapterController,
-          style: GoogleFonts.inter(fontSize: 14, color: AppColors.textDark),
-          decoration: InputDecoration(
-            hintText: 'e.g., Electrostatics, Trigonometry, Coordination Compounds...',
-            filled: true,
-            fillColor: AppColors.paperCard,
-            border: OutlineInputBorder(borderRadius: BorderRadius.circular(14)),
-          ),
+          hintText: 'e.g., Electrostatics, Trigonometry, Coordination Compounds...',
+          chapters: _chaptersFor(_subject),
+          onChapterSelected: (c) => setState(() {
+            _chapterController.text = c;
+            _errorMsg = null;
+          }),
         ),
-        if ((_chaptersBySubject[_subject] ?? []).isNotEmpty) ...[
-          const SizedBox(height: 8),
-          Wrap(
-            spacing: 6,
-            runSpacing: 6,
-            children: (_chaptersBySubject[_subject] ?? []).map((c) {
-              return ActionChip(
-                label: Text(c, style: GoogleFonts.inter(fontSize: 12, color: AppColors.textDark)),
-                backgroundColor: AppColors.lavenderTint,
-                side: BorderSide(color: AppColors.cardBorder),
-                onPressed: () => setState(() {
-                  _chapterController.text = c;
-                  _errorMsg = null;
-                }),
-              );
-            }).toList(),
-          ),
-        ],
         if (_errorMsg != null) ...[
           const SizedBox(height: 14),
           Container(

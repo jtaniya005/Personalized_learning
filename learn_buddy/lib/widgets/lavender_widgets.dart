@@ -880,6 +880,174 @@ class LavenderChoiceChip extends StatelessWidget {
   }
 }
 
+/// Shared premium chapter input + numbered 10+ chapter quick-pick pill tray
+/// used across Quiz, Swipe Flashcards, and 1-Tap Cheat Sheet screens.
+class ChapterPickerSection extends StatelessWidget {
+  final String title;
+  final TextEditingController controller;
+  final String hintText;
+  final List<String> chapters;
+  final ValueChanged<String> onChapterSelected;
+
+  const ChapterPickerSection({
+    super.key,
+    this.title = 'Chapter / Topic',
+    required this.controller,
+    required this.hintText,
+    required this.chapters,
+    required this.onChapterSelected,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final current = controller.text.trim().toLowerCase();
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Row(
+          mainAxisAlignment: MainAxisAlignment.spaceBetween,
+          children: [
+            Text(
+              title,
+              style: GoogleFonts.poppins(
+                fontWeight: FontWeight.w700,
+                fontSize: 14,
+                color: AppColors.textDark,
+              ),
+            ),
+            Container(
+              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+              decoration: BoxDecoration(
+                color: AppColors.lavenderTint,
+                borderRadius: BorderRadius.circular(12),
+                border: Border.all(color: AppColors.borderHighlight),
+              ),
+              child: Text(
+                '${chapters.length} Chapters',
+                style: GoogleFonts.poppins(
+                  fontSize: 11,
+                  fontWeight: FontWeight.w700,
+                  color: AppColors.primaryText,
+                ),
+              ),
+            ),
+          ],
+        ),
+        const SizedBox(height: 8),
+        TextField(
+          controller: controller,
+          style: GoogleFonts.inter(
+            fontSize: 13.5,
+            fontWeight: FontWeight.w500,
+            color: AppColors.textDark,
+          ),
+          decoration: InputDecoration(
+            hintText: hintText,
+            hintStyle: GoogleFonts.inter(fontSize: 13, color: AppColors.textSubtle),
+            prefixIcon: Icon(
+              Icons.menu_book_rounded,
+              size: 19,
+              color: AppColors.primaryText,
+            ),
+            filled: true,
+            fillColor: AppColors.paperCard,
+            contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 13),
+            enabledBorder: OutlineInputBorder(
+              borderRadius: BorderRadius.circular(14),
+              borderSide: BorderSide(color: AppColors.cardBorder, width: 1.2),
+            ),
+            focusedBorder: OutlineInputBorder(
+              borderRadius: BorderRadius.circular(14),
+              borderSide: BorderSide(color: AppColors.primaryAction, width: 1.5),
+            ),
+          ),
+        ),
+        if (chapters.isNotEmpty) ...[
+          const SizedBox(height: 10),
+          Container(
+            width: double.infinity,
+            padding: const EdgeInsets.all(10),
+            decoration: BoxDecoration(
+              color: AppColors.cardLight,
+              borderRadius: BorderRadius.circular(16),
+              border: Border.all(color: AppColors.cardBorder, width: 1.1),
+            ),
+            child: Wrap(
+              spacing: 6,
+              runSpacing: 7,
+              children: List.generate(chapters.length, (idx) {
+                final c = chapters[idx];
+                final isPicked = current == c.toLowerCase();
+                final numLabel = '${idx + 1}'.padLeft(2, '0');
+                return AnimatedScalePress(
+                  child: GestureDetector(
+                    key: ValueKey('chapter_pill_$idx'),
+                    onTap: () => onChapterSelected(c),
+                    child: AnimatedContainer(
+                      duration: const Duration(milliseconds: 160),
+                      curve: Curves.easeOutCubic,
+                      padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 6),
+                      decoration: BoxDecoration(
+                        color: isPicked ? AppColors.lavenderTint : AppColors.paperCard,
+                        borderRadius: BorderRadius.circular(11),
+                        border: Border.all(
+                          color: isPicked ? AppColors.borderHighlight : AppColors.rule,
+                          width: isPicked ? 1.4 : 1.0,
+                        ),
+                        boxShadow: isPicked
+                            ? [
+                                BoxShadow(
+                                  color: AppColors.deepLavender.withOpacity(0.08),
+                                  blurRadius: 8,
+                                  offset: const Offset(0, 2),
+                                ),
+                              ]
+                            : null,
+                      ),
+                      child: Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Container(
+                            padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 1.5),
+                            decoration: BoxDecoration(
+                              color: isPicked ? AppColors.primaryAction : AppColors.lavenderTint,
+                              borderRadius: BorderRadius.circular(6),
+                            ),
+                            child: Text(
+                              numLabel,
+                              style: GoogleFonts.poppins(
+                                fontSize: 10,
+                                fontWeight: FontWeight.w700,
+                                color: isPicked ? Colors.white : AppColors.primaryText,
+                              ),
+                            ),
+                          ),
+                          const SizedBox(width: 6),
+                          Flexible(
+                            child: Text(
+                              c,
+                              style: GoogleFonts.inter(
+                                fontSize: 12,
+                                fontWeight: isPicked ? FontWeight.w700 : FontWeight.w500,
+                                color: isPicked ? AppColors.primaryText : AppColors.textDark,
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
+                );
+              }),
+            ),
+          ),
+        ],
+      ],
+    );
+  }
+}
+
 class _ProgressRingPainter extends CustomPainter {
   final double progress;
   final double strokeWidth;

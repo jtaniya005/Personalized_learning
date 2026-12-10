@@ -19,13 +19,15 @@ if BACKEND_DIR not in sys.path:
 os.environ["USE_LOCAL_DB"] = "true"
 
 from app.api.flashcards import FlashcardProgressRequest, save_flashcard_progress  # noqa: E402
+from app.api.progress import progress_quiz_leaderboard, progress_summary  # noqa: E402
 from app.api.quiz import QuizAnswerItem, QuizSubmitRequest, submit_chapter_quiz  # noqa: E402
 from app.api.students import extract_marksheet  # noqa: E402
+from app.api.study_material import CURRICULUM_CATALOG, _chapters_for_subject, list_subjects  # noqa: E402
 from app.core.security import create_access_token  # noqa: E402
 from app.db.database import Base  # noqa: E402
 from app.dependencies.auth_deps import get_current_user_optional  # noqa: E402
 from app.main import _load_user_for_ws  # noqa: E402
-from app.models.learning import FlashcardDeck  # noqa: E402
+from app.models.learning import FlashcardDeck, QuizAttempt  # noqa: E402
 from app.models.user import User  # noqa: E402
 from app.schemas.user import RegisterWithOTPRequest, UserRegister  # noqa: E402
 from app.services.ai.categorization_service import get_career_recommendations  # noqa: E402
@@ -240,6 +242,70 @@ class BugFixRegressionTests(unittest.TestCase):
             with self.assertRaises(HTTPException) as ctx:
                 asyncio.run(extract_marksheet(file=_FakeFile(b"x" * 200), current_user=user))
         self.assertEqual(ctx.exception.status_code, 400)
+
+    def test_every_subject_has_at_least_10_chapters(self):
+        for cls_num, subj_map in CURRICULUM_CATALOG.items():
+            for subj_name, chapters in subj_map.items():
+                self.assertGreaterEqual(
+                    len(chapters),
+                    10,
+                    f"Class {cls_num} {subj_name} should have at least 10 chapters",
+                )
+
+        # Custom / elective subject fallback also yields >= 10 chapters
+        custom_chaps = _chapters_for_subject(10, "Marathi")
+        self.assertGreaterEqual(len(custom_chaps), 10)
+
+        # Endpoint response returns >= 10 chapters for every enrolled subject
+        user = User(
+            id="u-curr",
+            name="Test",
+            email="curr@example.com",
+            student_class=10,
+            subjects=["Mathematics", "Science", "Social Science", "English", "Hindi"],
+            is_active=True,
+        )
+        res = list_subjects(current_user=user, db=self.db)
+        for s in res["subjects"]:
+            self.assertGreaterEqual(len(s["chapters"]), 10, s["name"])
+
+    def test_class_quiz_leaderboard_ranks_by_quiz_marks_within_same_class(self):
+        # 5 Class 10 students + 1 Class 12 student in DB
+        u1 = User(id="c10-1", name="Aarav", email="a1@ex.com", student_class=10, is_active=True)
+        u2 = User(id="c10-2", name="Riya", email="a2@ex.com", student_class=10, is_active=True)
+        u3 = User(id="c10-3", name="Kabir", email="a3@ex.com", student_class=10, is_active=True)
+        u4 = User(id="c10-4", name="Meera", email="a4@ex.com", student_class=10, is_active=True)
+        u5 = User(id="c10-5", name="Dev", email="a5@ex.com", student_class=10, is_active=True)  # no quiz attempt
+        u12 = User(id="c12-1", name="Senior", email="s12@ex.com", student_class=12, is_active=True)
+        self.db.add_all([u1, u2, u3, u4, u5, u12])
+
+        # Only 4 of 5 Class 10 students attempted quizzes; Senior is Class 12 (excluded)
+        self.db.add_all([
+            QuizAttempt(id="q1", user_id="c10-2", subject="Mathematics", chapter="Real Numbers", student_class=10, total_questions=5, correct_answers=5, score_percent=100.0),
+            QuizAttempt(id="q2", user_id="c10-1", subject="Mathematics", chapter="Real Numbers", student_class=10, total_questions=5, correct_answers=4, score_percent=80.0),
+            QuizAttempt(id="q3", user_id="c10-1", subject="Science", chapter="Light", student_class=10, total_questions=5, correct_answers=4, score_percent=80.0),
+            QuizAttempt(id="q4", user_id="c10-3", subject="Mathematics", chapter="Real Numbers", student_class=10, total_questions=5, correct_answers=4, score_percent=80.0),
+            QuizAttempt(id="q5", user_id="c10-4", subject="Science", chapter="Light", student_class=10, total_questions=5, correct_answers=2, score_percent=40.0),
+            QuizAttempt(id="q6", user_id="c12-1", subject="Physics", chapter="Optics", student_class=12, total_questions=5, correct_answers=5, score_percent=100.0),
+        ])
+        self.db.commit()
+
+        lb = progress_quiz_leaderboard(current_user=u1, db=self.db)
+        self.assertEqual(lb["student_class"], 10)
+        self.assertEqual(lb["total_class_students"], 5)
+        self.assertEqual(lb["quiz_attempters_count"], 4)
+        self.assertEqual(lb["my_rank"], 2)  # Aarav: 80% with 8/10 marks ranks #2 behind Riya (100%) and ahead of Kabir (80%, 4/5)
+        self.assertEqual([r["user_id"] for r in lb["leaderboard"]], ["c10-2", "c10-1", "c10-3", "c10-4"])
+        self.assertEqual([r["rank"] for r in lb["leaderboard"]], [1, 2, 3, 4])
+
+        # Student in Class 10 who hasn't attempted any quiz has my_rank = None
+        lb_no_attempt = progress_quiz_leaderboard(current_user=u5, db=self.db)
+        self.assertIsNone(lb_no_attempt["my_rank"])
+
+        # Summary also carries class_rank
+        summary = progress_summary(current_user=u1, db=self.db)
+        self.assertEqual(summary["class_rank"], 2)
+        self.assertEqual(summary["total_class_students"], 5)
 
 
 if __name__ == "__main__":

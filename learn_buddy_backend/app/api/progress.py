@@ -20,6 +20,86 @@ class LogSessionRequest(BaseModel):
     session_type: str = "pomodoro"  # pomodoro | study | game | viva
 
 
+def _build_class_quiz_leaderboard(db: Session, current_user: User) -> dict:
+    """Ranks active students in the same class who have attempted AI quizzes by quiz marks."""
+    student_class = current_user.student_class if current_user.student_class in (10, 12) else 10
+    class_users = (
+        db.query(User)
+        .filter(User.student_class == student_class, User.is_active == True)
+        .all()
+    )
+    user_map = {u.id: u for u in class_users}
+
+    attempts_by_user: dict[str, list[QuizAttempt]] = {}
+    if user_map:
+        all_attempts = (
+            db.query(QuizAttempt)
+            .filter(QuizAttempt.user_id.in_(list(user_map.keys())))
+            .all()
+        )
+        for att in all_attempts:
+            attempts_by_user.setdefault(att.user_id, []).append(att)
+
+    entries = []
+    for uid, attempts in attempts_by_user.items():
+        if not attempts:
+            continue
+        user_obj = user_map.get(uid)
+        if not user_obj:
+            continue
+        quizzes_taken = len(attempts)
+        total_correct = sum((a.correct_answers or 0) for a in attempts)
+        total_questions = sum((a.total_questions or 0) for a in attempts)
+        avg_score = round(sum((a.score_percent or 0.0) for a in attempts) / quizzes_taken, 1)
+        best_score = round(max((a.score_percent or 0.0) for a in attempts), 1)
+        entries.append({
+            "user_id": uid,
+            "name": (user_obj.name or "Student").strip() or "Student",
+            "avatar_index": user_obj.avatar_index or 0,
+            "is_current_user": uid == current_user.id,
+            "average_score_percent": avg_score,
+            "best_score_percent": best_score,
+            "total_correct": total_correct,
+            "total_questions": total_questions,
+            "quizzes_taken": quizzes_taken,
+        })
+
+    entries.sort(
+        key=lambda e: (
+            -e["average_score_percent"],
+            -e["total_correct"],
+            -e["quizzes_taken"],
+            e["name"].lower(),
+        )
+    )
+
+    leaderboard = []
+    my_entry = None
+    prev_score_key = None
+    prev_rank = 0
+    for idx, entry in enumerate(entries):
+        score_key = (entry["average_score_percent"], entry["total_correct"])
+        rank = prev_rank if score_key == prev_score_key else idx + 1
+        prev_score_key = score_key
+        prev_rank = rank
+        ranked_item = {"rank": rank, **entry}
+        leaderboard.append(ranked_item)
+        if entry["is_current_user"]:
+            my_entry = ranked_item
+
+    return {
+        "student_class": student_class,
+        "total_class_students": len(class_users),
+        "quiz_attempters_count": len(leaderboard),
+        "my_rank": my_entry["rank"] if my_entry else None,
+        "my_average_score": my_entry["average_score_percent"] if my_entry else 0.0,
+        "my_total_correct": my_entry["total_correct"] if my_entry else 0,
+        "my_total_questions": my_entry["total_questions"] if my_entry else 0,
+        "my_quizzes_taken": my_entry["quizzes_taken"] if my_entry else 0,
+        "leaderboard": leaderboard,
+    }
+
+
 def _compute_streak_days(sessions: list[StudySession]) -> int:
     if not sessions:
         return 0
@@ -129,6 +209,8 @@ def progress_summary(
         except Exception:
             days_to_exam = None
 
+    rank_info = _build_class_quiz_leaderboard(db, current_user)
+
     return {
         "total_minutes": total_minutes,
         "this_week_minutes": this_week_minutes,
@@ -144,6 +226,9 @@ def progress_summary(
         "average_quiz_score": avg_quiz,
         "vivas_taken": len(vivas),
         "average_viva_score": avg_viva,
+        "class_rank": rank_info["my_rank"],
+        "quiz_attempters_count": rank_info["quiz_attempters_count"],
+        "total_class_students": rank_info["total_class_students"],
         "exam_target_date": current_user.exam_target_date,
         "days_to_exam": days_to_exam,
         "performance_category": current_user.performance_category or "average",
@@ -316,3 +401,12 @@ def progress_weak_chapters(
             items.append({"subject": ws, "chapter": f"{ws} Core Fundamentals", "reason": "Marksheet weak subject (<60%)", "score": 50.0})
 
     return {"weak_chapters": items}
+
+
+@router.get("/quiz-leaderboard")
+def progress_quiz_leaderboard(
+    current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    """Returns class-scoped AI Quiz ranking across all classmates who attempted quizzes."""
+    return _build_class_quiz_leaderboard(db, current_user)
