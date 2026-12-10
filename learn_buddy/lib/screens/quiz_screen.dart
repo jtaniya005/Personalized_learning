@@ -7,6 +7,7 @@ import '../state/app_settings.dart';
 import '../theme/app_theme.dart';
 import '../services/auth_service.dart';
 import '../services/learning_api_service.dart';
+import '../models/curriculum_catalog.dart';
 import '../models/mock_data.dart';
 import '../models/quiz_bank.dart';
 import '../models/static_curriculum.dart';
@@ -83,9 +84,29 @@ class _QuizScreenState extends State<QuizScreen> {
   Timer? _timer;
   int _secondsRemaining = 300; // 5 minutes
 
+  int get _studentClass =>
+      (AuthService.currentUser?['student_class'] as num?)?.toInt() ?? 10;
+
+  List<String> _chaptersFor(String subject) {
+    return CurriculumCatalog.ensureMinimumChapters(
+      _studentClass,
+      subject,
+      _chaptersBySubject[subject] ?? const [],
+      minCount: 10,
+    );
+  }
+
   @override
   void initState() {
     super.initState();
+    _subject = (widget.initialSubject != null && widget.initialSubject!.trim().isNotEmpty)
+        ? widget.initialSubject!.trim()
+        : _subjects.first;
+    final initialChaps = _chaptersFor(_subject);
+    _chapter = (widget.initialChapter != null && widget.initialChapter!.trim().isNotEmpty)
+        ? widget.initialChapter!.trim()
+        : initialChaps.first;
+    _chapterController.text = _chapter;
     _loadStudentCurriculum();
   }
 
@@ -93,18 +114,26 @@ class _QuizScreenState extends State<QuizScreen> {
     final data = await LearningApiService.loadStudentSubjectsAndChapters();
     if (!mounted) return;
     final subs = List<String>.from(data.subjects);
+    final map = Map<String, List<String>>.from(data.chaptersBySubject);
     if (widget.initialSubject != null &&
         widget.initialSubject!.trim().isNotEmpty &&
         !subs.contains(widget.initialSubject!.trim())) {
-      subs.insert(0, widget.initialSubject!.trim());
+      final initSub = widget.initialSubject!.trim();
+      subs.insert(0, initSub);
+      map[initSub] = CurriculumCatalog.ensureMinimumChapters(
+        _studentClass,
+        initSub,
+        map[initSub] ?? const [],
+        minCount: 10,
+      );
     }
     setState(() {
       _subjects = subs;
-      _chaptersBySubject = data.chaptersBySubject;
+      _chaptersBySubject = map;
       _subject = (widget.initialSubject != null && widget.initialSubject!.trim().isNotEmpty)
           ? widget.initialSubject!.trim()
           : _subjects.first;
-      final chaps = _chaptersBySubject[_subject] ?? [];
+      final chaps = _chaptersFor(_subject);
       _chapter = (widget.initialChapter != null && widget.initialChapter!.trim().isNotEmpty)
           ? widget.initialChapter!.trim()
           : (chaps.isNotEmpty ? chaps.first : '$_subject Board Practice');
@@ -462,6 +491,7 @@ class _QuizScreenState extends State<QuizScreen> {
           }).toList(),
         ),
         const SizedBox(height: 18),
+<<<<<<< HEAD
         Row(
           mainAxisAlignment: MainAxisAlignment.spaceBetween,
           children: [
@@ -522,6 +552,19 @@ class _QuizScreenState extends State<QuizScreen> {
             }).toList(),
           ),
         ],
+=======
+        ChapterPickerSection(
+          title: 'Chapter / Topic',
+          controller: _chapterController,
+          hintText: 'e.g., Ohm\'s Law, Electrostatics, Calculus...',
+          chapters: _chaptersFor(_subject),
+          onChapterSelected: (c) => setState(() {
+            _chapter = c;
+            _chapterController.text = c;
+            _errorMsg = null;
+          }),
+        ),
+>>>>>>> 02dc99d1289fcafa3ef9bf095ddc0d6a56528c56
         if (_errorMsg != null) ...[
           const SizedBox(height: 14),
           Container(

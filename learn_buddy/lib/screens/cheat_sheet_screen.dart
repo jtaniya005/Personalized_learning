@@ -4,9 +4,13 @@ import 'package:google_fonts/google_fonts.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import '../state/app_settings.dart';
 import '../theme/app_theme.dart';
+import '../models/curriculum_catalog.dart';
 import '../models/flashcard_model.dart';
+<<<<<<< HEAD
 import '../models/static_curriculum.dart';
 import '../models/static_study_bank.dart';
+=======
+>>>>>>> 02dc99d1289fcafa3ef9bf095ddc0d6a56528c56
 import '../services/auth_service.dart';
 import '../services/learning_api_service.dart';
 import '../services/pdf_export_service.dart';
@@ -41,6 +45,7 @@ class _CheatSheetScreenState extends State<CheatSheetScreen> {
   CheatSheetModel? _sheet;
   List<CheatSheetModel> _savedSheets = [];
 
+<<<<<<< HEAD
   static const List<String> _allCoreClass12Subjects = [
     'Physics',
     'Chemistry',
@@ -52,10 +57,13 @@ class _CheatSheetScreenState extends State<CheatSheetScreen> {
     'Economics',
   ];
 
+=======
+>>>>>>> 02dc99d1289fcafa3ef9bf095ddc0d6a56528c56
   int get _studentClass =>
       (AuthService.currentUser?['student_class'] as num?)?.toInt() ?? 10;
 
   List<String> _chaptersFor(String subject) {
+<<<<<<< HEAD
     final effectiveClass = _showAllClass12Subjects ? 12 : _studentClass;
     final canon = StaticCurriculum.canonicalSubject(subject);
     if (effectiveClass == 12 && StaticCurriculum.class12Chapters.containsKey(canon)) {
@@ -65,11 +73,26 @@ class _CheatSheetScreenState extends State<CheatSheetScreen> {
       return _chaptersBySubject[subject]!;
     }
     return StaticCurriculum.getChapters(effectiveClass, subject);
+=======
+    return CurriculumCatalog.ensureMinimumChapters(
+      _studentClass,
+      subject,
+      _chaptersBySubject[subject] ?? const [],
+      minCount: 10,
+    );
+>>>>>>> 02dc99d1289fcafa3ef9bf095ddc0d6a56528c56
   }
 
   @override
   void initState() {
     super.initState();
+    _subject = (widget.initialSubject != null && widget.initialSubject!.trim().isNotEmpty)
+        ? widget.initialSubject!.trim()
+        : _subjects.first;
+    final initialChaps = _chaptersFor(_subject);
+    _chapterController.text = (widget.initialChapter != null && widget.initialChapter!.trim().isNotEmpty)
+        ? widget.initialChapter!.trim()
+        : initialChaps.first;
     _initCurriculumAndSaved();
   }
 
@@ -78,14 +101,22 @@ class _CheatSheetScreenState extends State<CheatSheetScreen> {
     final saved = await LearningApiService.getSavedCheatSheets();
     if (!mounted) return;
     final subs = List<String>.from(data.subjects);
+    final map = Map<String, List<String>>.from(data.chaptersBySubject);
     if (widget.initialSubject != null &&
         widget.initialSubject!.trim().isNotEmpty &&
         !subs.contains(widget.initialSubject!.trim())) {
-      subs.insert(0, widget.initialSubject!.trim());
+      final initSub = widget.initialSubject!.trim();
+      subs.insert(0, initSub);
+      map[initSub] = CurriculumCatalog.ensureMinimumChapters(
+        _studentClass,
+        initSub,
+        map[initSub] ?? const [],
+        minCount: 10,
+      );
     }
     setState(() {
       _subjects = subs;
-      _chaptersBySubject = data.chaptersBySubject;
+      _chaptersBySubject = map;
       _subject = (widget.initialSubject != null && widget.initialSubject!.trim().isNotEmpty)
           ? widget.initialSubject!.trim()
           : _subjects.first;
@@ -327,6 +358,7 @@ class _CheatSheetScreenState extends State<CheatSheetScreen> {
           }).toList(),
         ),
         const SizedBox(height: 16),
+<<<<<<< HEAD
         Row(
           mainAxisAlignment: MainAxisAlignment.spaceBetween,
           children: [
@@ -386,6 +418,18 @@ class _CheatSheetScreenState extends State<CheatSheetScreen> {
             }).toList(),
           ),
         ],
+=======
+        ChapterPickerSection(
+          title: 'Chapter Name',
+          controller: _chapterController,
+          hintText: 'e.g., Electrostatics, Trigonometry, Coordination Compounds...',
+          chapters: _chaptersFor(_subject),
+          onChapterSelected: (c) => setState(() {
+            _chapterController.text = c;
+            _errorMsg = null;
+          }),
+        ),
+>>>>>>> 02dc99d1289fcafa3ef9bf095ddc0d6a56528c56
         if (_errorMsg != null) ...[
           const SizedBox(height: 14),
           Container(

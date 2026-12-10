@@ -6,6 +6,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 
 import '../config/api_config.dart';
+import '../models/curriculum_catalog.dart';
 import '../models/mock_data.dart';
 import '../models/flashcard_model.dart';
 import '../models/static_curriculum.dart';
@@ -47,8 +48,14 @@ class LearningApiService {
     return null;
   }
 
+<<<<<<< HEAD
   /// Loads the logged-in student's real enrolled subjects & COMPLETE static NCERT chapter lists
   /// (falling back to backend chapters only for custom State Board subjects without static chapters).
+=======
+  /// Loads the logged-in student's real enrolled subjects & chapter suggestions
+  /// from backend `/api/v1/subjects`, falling back cleanly to `CurriculumCatalog`
+  /// so every subject always has at least 10 chapters even offline.
+>>>>>>> 02dc99d1289fcafa3ef9bf095ddc0d6a56528c56
   static Future<({List<String> subjects, Map<String, List<String>> chaptersBySubject})>
       loadStudentSubjectsAndChapters() async {
     final user = AuthService.currentUser;
@@ -65,6 +72,7 @@ class LearningApiService {
     final chaptersBySubject = <String, List<String>>{};
 
     final apiData = await getSubjectsAndPlan();
+    final effectiveCls = (apiData?['student_class'] as num?)?.toInt() ?? cls;
     if (apiData != null) {
       final apiSubs = (apiData['subjects'] as List?) ?? [];
       final names = <String>[];
@@ -77,13 +85,23 @@ class LearningApiService {
             .map((c) => (c['title'] ?? '').toString().trim())
             .where((t) => t.isNotEmpty)
             .toList();
+<<<<<<< HEAD
         if (apiChaps.isNotEmpty) {
           chaptersBySubject[name] = apiChaps;
         }
+=======
+        chaptersBySubject[name] = CurriculumCatalog.ensureMinimumChapters(
+          effectiveCls,
+          name,
+          chaps,
+          minCount: 10,
+        );
+>>>>>>> 02dc99d1289fcafa3ef9bf095ddc0d6a56528c56
       }
       if (names.isNotEmpty) subjects = names;
     }
 
+<<<<<<< HEAD
     // Always supply the COMPLETE static NCERT chapter catalog (10–15 chapters per subject)
     // instead of the 3–4 combined placeholder chapters from backend.
     for (final s in subjects) {
@@ -98,6 +116,15 @@ class LearningApiService {
       } else if (!chaptersBySubject.containsKey(s) || chaptersBySubject[s]!.isEmpty) {
         chaptersBySubject[s] = staticChaps;
       }
+=======
+    for (final s in subjects) {
+      chaptersBySubject[s] = CurriculumCatalog.ensureMinimumChapters(
+        effectiveCls,
+        s,
+        chaptersBySubject[s] ?? const [],
+        minCount: 10,
+      );
+>>>>>>> 02dc99d1289fcafa3ef9bf095ddc0d6a56528c56
     }
 
     return (subjects: subjects, chaptersBySubject: chaptersBySubject);
@@ -160,6 +187,18 @@ class LearningApiService {
     try {
       final res = await http
           .get(Uri.parse('$_v1/progress/subjects'), headers: await _headers())
+          .timeout(const Duration(seconds: 10));
+      if (res.statusCode == 200) {
+        return jsonDecode(res.body) as Map<String, dynamic>;
+      }
+    } catch (_) {}
+    return null;
+  }
+
+  static Future<Map<String, dynamic>?> getClassQuizLeaderboard() async {
+    try {
+      final res = await http
+          .get(Uri.parse('$_v1/progress/quiz-leaderboard'), headers: await _headers())
           .timeout(const Duration(seconds: 10));
       if (res.statusCode == 200) {
         return jsonDecode(res.body) as Map<String, dynamic>;
