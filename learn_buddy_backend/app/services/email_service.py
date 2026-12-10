@@ -1,9 +1,8 @@
 import asyncio
 import logging
 import smtplib
-from email.mime.multipart import MIMEMultipart
 from email.mime.text import MIMEText
-from email.utils import formataddr, formatdate, make_msgid
+from email.utils import formatdate
 from typing import Optional, Tuple
 
 from app.core.config import settings
@@ -12,46 +11,34 @@ logger = logging.getLogger("uvicorn.error")
 
 
 def _send_otp_email_sync(email_to: str, otp_code: str) -> Tuple[bool, Optional[str]]:
-    """Sends a 6-digit verification OTP email over SMTP with RFC-5322 inbox-friendly headers."""
+    """
+    Sends a clean plain-text 6-digit verification OTP email over SMTP.
+    - Leaves Message-ID unset so Gmail's own SMTP server generates an authentic
+      DKIM-signed <...@mail.gmail.com> Message-ID (forging @gmail.com Message-IDs triggers Spam).
+    - Uses plain text and the account's real From address to avoid freemail brand-impersonation filters.
+    """
     if not settings.MAIL_USERNAME or not settings.MAIL_PASSWORD or not settings.MAIL_SERVER:
         return False, "SMTP email service is not configured on the server."
 
-    from_addr = settings.MAIL_FROM or settings.MAIL_USERNAME
-    from_name = settings.MAIL_FROM_NAME or "Learn Buddy"
-    from_domain = from_addr.split("@")[-1] if "@" in from_addr else "gmail.com"
+    from_addr = (settings.MAIL_FROM or settings.MAIL_USERNAME).strip()
+    is_gmail_sender = from_addr.lower().endswith("@gmail.com")
 
-    subject = f"Your Learn Buddy login code: {otp_code}"
+    subject = "Learn Buddy - Email Verification"
     plain_text = (
-        f"Hi,\n\n"
-        f"Thank you for signing up on Learn Buddy.\n"
-        f"Your 6-digit email verification code is: {otp_code}\n\n"
-        f"This code stays valid for 10 minutes.\n"
+        f"Hello,\n\n"
+        f"Your 6-digit verification OTP for Learn Buddy is: {otp_code}\n\n"
+        f"Please enter this code in the app within 10 minutes to complete your registration.\n"
         f"If you did not request this, you can safely ignore this message.\n\n"
-        f"Regards,\n"
-        f"Learn Buddy Team"
+        f"Thanks,\n"
+        f"Taniya Joshi (Learn Buddy)"
     )
-    html_content = f"""<!DOCTYPE html>
-<html lang="en">
-<body style="font-family: Arial, Helvetica, sans-serif; color: #222222; line-height: 1.6; margin: 0; padding: 20px; background-color: #ffffff;">
-  <div style="max-width: 520px; margin: 0 auto;">
-    <p style="margin: 0 0 12px 0;">Hi,</p>
-    <p style="margin: 0 0 16px 0;">Thank you for signing up on <strong>Learn Buddy</strong>. Please enter the 6-digit code below to confirm your email address:</p>
-    <p style="font-size: 28px; font-weight: 700; letter-spacing: 6px; color: #3D2E7C; margin: 16px 0;">{otp_code}</p>
-    <p style="margin: 0 0 12px 0; font-size: 14px; color: #444444;">This code is valid for 10 minutes. If you did not request this sign-up, you can safely ignore this email.</p>
-    <p style="margin: 20px 0 0 0; font-size: 14px; color: #555555;">Regards,<br>Learn Buddy Team</p>
-  </div>
-</body>
-</html>"""
 
-    msg = MIMEMultipart("alternative")
+    msg = MIMEText(plain_text, "plain", "utf-8")
     msg["Subject"] = subject
-    msg["From"] = formataddr((from_name, from_addr))
+    # Avoid brand-name spoofing on personal @gmail.com accounts (major Gmail spam trigger)
+    msg["From"] = from_addr if is_gmail_sender else f"{settings.MAIL_FROM_NAME or 'Learn Buddy'} <{from_addr}>"
     msg["To"] = email_to
-    msg["Reply-To"] = from_addr
     msg["Date"] = formatdate(localtime=True)
-    msg["Message-ID"] = make_msgid(domain=from_domain)
-    msg.attach(MIMEText(plain_text, "plain", "utf-8"))
-    msg.attach(MIMEText(html_content, "html", "utf-8"))
 
     # Try configured port first, then automatically fall back between 587 (STARTTLS) and 465 (SSL)
     ports_to_try = [int(settings.MAIL_PORT or 587)]
