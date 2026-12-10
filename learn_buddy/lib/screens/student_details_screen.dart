@@ -674,7 +674,7 @@ class _StudentDetailsScreenState extends State<StudentDetailsScreen> {
       return ['Accountancy', 'Business Studies', 'Economics', 'English'];
     }
     if (stream.contains('Humanities')) {
-      return ['History', 'Political Science', 'Economics', 'English'];
+      return ['History', 'Political Science', 'Geography', 'Economics', 'English'];
     }
     return ['Mathematics', 'Physics', 'Chemistry', 'English'];
   }

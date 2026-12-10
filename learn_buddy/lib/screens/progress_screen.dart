@@ -5,6 +5,7 @@ import 'package:fl_chart/fl_chart.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../models/mock_data.dart';
+import '../models/static_curriculum.dart';
 import '../state/app_settings.dart';
 import '../theme/app_theme.dart';
 import '../widgets/animated_scale_press.dart';
@@ -89,72 +90,109 @@ class _ProgressScreenState extends State<ProgressScreen> {
     final rawSubs = (subjMap?['subjects'] as List?) ?? [];
     final rawHistory = (subjMap?['marksheet_history'] as List?) ?? [];
 
-    // Build subject + chapter checklist (merged from Learn into Progress)
+    // Build complete subject + chapter checklist using full static NCERT chapters
+    // merged with any saved backend chapter progress
     final parsedSubjectGroups = <Map<String, dynamic>>[];
+    final user = AuthService.currentUser;
+    final cls = (user?['student_class'] as num?)?.toInt() ?? 10;
+    final stream = user?['stream']?.toString();
     final apiSubs = ((planData?['subjects'] as List?) ?? []).whereType<Map<String, dynamic>>().toList();
+    final enrolled = ((user?['subjects'] as List?) ?? [])
+        .map((e) => e.toString().trim())
+        .where((e) => e.isNotEmpty)
+        .toList();
+
+    final subjectEntries = <({String name, bool isWeak, List<Map<String, dynamic>> apiChaps})>[];
     if (apiSubs.isNotEmpty) {
       for (final s in apiSubs) {
         final sName = (s['name'] ?? '').toString().trim();
         if (sName.isEmpty) continue;
-        final chaps = ((s['chapters'] as List?) ?? [])
-            .whereType<Map<String, dynamic>>()
-            .map((ch) => {
-                  'id': (ch['id'] ?? '').toString(),
-                  'subject': sName,
-                  'title': (ch['title'] ?? '').toString(),
-                  'hours': (ch['hours'] ?? '1.5h').toString(),
-                  'topics': ((ch['topics'] as List?) ?? []).map((e) => e.toString()).join(' · '),
-                  'progress_percent': ((ch['progress_percent'] as num?)?.toDouble() ??
-                          (((ch['progress'] as num?)?.toDouble() ?? 0.0) * 100.0))
-                      .clamp(0.0, 100.0),
-                  'is_weak': ch['is_weak'] == true || s['is_weak'] == true,
-                })
-            .toList();
-        parsedSubjectGroups.add({
-          'name': sName,
-          'is_weak': s['is_weak'] == true,
-          'chapters': chaps,
-        });
+        subjectEntries.add((
+          name: sName,
+          isWeak: s['is_weak'] == true,
+          apiChaps: ((s['chapters'] as List?) ?? []).whereType<Map<String, dynamic>>().toList(),
+        ));
       }
     } else {
-      // Offline fallback from logged-in student profile
-      final user = AuthService.currentUser;
-      final cls = (user?['student_class'] as num?)?.toInt() ?? 10;
-      final enrolled = ((user?['subjects'] as List?) ?? [])
-          .map((e) => e.toString().trim())
-          .where((e) => e.isNotEmpty)
-          .toList();
       final subs = enrolled.isNotEmpty
           ? enrolled
-          : (cls == 10
-              ? ['Mathematics', 'Science', 'Social Science', 'English', 'Hindi']
-              : ['Mathematics', 'Physics', 'Chemistry', 'English']);
+          : StaticCurriculum.defaultSubjects(studentClass: cls, stream: stream);
       for (final sName in subs) {
-        parsedSubjectGroups.add({
-          'name': sName,
-          'is_weak': false,
-          'chapters': [
-            {
-              'id': 'c${cls}_${sName.toLowerCase().replaceAll(' ', '_')}_1',
-              'subject': sName,
-              'title': '$sName Core Fundamentals',
-              'hours': '1.5h',
-              'topics': 'Key definitions, formulas & NCERT examples',
-              'progress_percent': 0.0,
-              'is_weak': false,
-            },
-            {
-              'id': 'c${cls}_${sName.toLowerCase().replaceAll(' ', '_')}_2',
-              'subject': sName,
-              'title': '$sName Board Practice & PYQs',
-              'hours': '2h',
-              'topics': 'Previous year questions & full chapter drill',
-              'progress_percent': 0.0,
-              'is_weak': false,
-            },
-          ],
-        });
+        subjectEntries.add((name: sName, isWeak: false, apiChaps: const []));
       }
+    }
+
+    for (final entry in subjectEntries) {
+      final sName = entry.name;
+      final canon = StaticCurriculum.canonicalSubject(sName);
+      final staticTitles = StaticCurriculum.getChapters(cls, sName);
+      final hasOfficialStatic = (cls == 12
+              ? StaticCurriculum.class12Chapters.containsKey(canon)
+              : StaticCurriculum.class10Chapters.containsKey(canon)) ||
+          StaticCurriculum.class12Chapters.containsKey(canon) ||
+          StaticCurriculum.class10Chapters.containsKey(canon);
+
+      final apiByTitle = <String, Map<String, dynamic>>{};
+      for (final ch in entry.apiChaps) {
+        final t = (ch['title'] ?? '').toString().trim().toLowerCase();
+        if (t.isNotEmpty) apiByTitle[t] = ch;
+      }
+
+      final chaps = <Map<String, dynamic>>[];
+      if (hasOfficialStatic && staticTitles.isNotEmpty) {
+        for (int i = 0; i < staticTitles.length; i++) {
+          final title = staticTitles[i];
+          final existing = apiByTitle[title.toLowerCase()];
+          final slug = '${sName.toLowerCase().replaceAll(RegExp(r'[^a-z0-9]+'), '_')}_${i + 1}';
+          chaps.add({
+            'id': (existing?['id'] ?? 'c${cls}_$slug').toString(),
+            'subject': sName,
+            'title': title,
+            'hours': (existing?['hours'] ?? '1.5h').toString(),
+            'topics': existing != null && ((existing['topics'] as List?)?.isNotEmpty ?? false)
+                ? (existing['topics'] as List).map((e) => e.toString()).join(' · ')
+                : 'NCERT Class $cls • Chapter ${i + 1}',
+            'progress_percent': existing != null
+                ? (((existing['progress_percent'] as num?)?.toDouble() ??
+                        (((existing['progress'] as num?)?.toDouble() ?? 0.0) * 100.0))
+                    .clamp(0.0, 100.0))
+                : 0.0,
+            'is_weak': existing?['is_weak'] == true || entry.isWeak,
+          });
+        }
+      } else if (entry.apiChaps.isNotEmpty) {
+        for (final ch in entry.apiChaps) {
+          chaps.add({
+            'id': (ch['id'] ?? '').toString(),
+            'subject': sName,
+            'title': (ch['title'] ?? '').toString(),
+            'hours': (ch['hours'] ?? '1.5h').toString(),
+            'topics': ((ch['topics'] as List?) ?? []).map((e) => e.toString()).join(' · '),
+            'progress_percent': ((ch['progress_percent'] as num?)?.toDouble() ??
+                    (((ch['progress'] as num?)?.toDouble() ?? 0.0) * 100.0))
+                .clamp(0.0, 100.0),
+            'is_weak': ch['is_weak'] == true || entry.isWeak,
+          });
+        }
+      } else {
+        for (int i = 0; i < staticTitles.length; i++) {
+          chaps.add({
+            'id': 'c${cls}_${sName.toLowerCase().replaceAll(' ', '_')}_${i + 1}',
+            'subject': sName,
+            'title': staticTitles[i],
+            'hours': '1.5h',
+            'topics': 'Key definitions, formulas & Board PYQs',
+            'progress_percent': 0.0,
+            'is_weak': entry.isWeak,
+          });
+        }
+      }
+
+      parsedSubjectGroups.add({
+        'name': sName,
+        'is_weak': entry.isWeak,
+        'chapters': chaps,
+      });
     }
 
     // Merge server quiz marks + local quiz attempts (prefer server when present)

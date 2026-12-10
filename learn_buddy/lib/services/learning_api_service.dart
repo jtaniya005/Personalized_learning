@@ -8,6 +8,7 @@ import 'package:firebase_auth/firebase_auth.dart';
 import '../config/api_config.dart';
 import '../models/mock_data.dart';
 import '../models/flashcard_model.dart';
+import '../models/static_curriculum.dart';
 import 'auth_service.dart';
 
 /// Unified API client for Study Plan, Subjects/Chapters, Progress & Pomodoro,
@@ -46,12 +47,13 @@ class LearningApiService {
     return null;
   }
 
-  /// Loads the logged-in student's real enrolled subjects & chapter suggestions
-  /// from backend `/api/v1/subjects`, falling back cleanly to `AuthService.currentUser`.
+  /// Loads the logged-in student's real enrolled subjects & COMPLETE static NCERT chapter lists
+  /// (falling back to backend chapters only for custom State Board subjects without static chapters).
   static Future<({List<String> subjects, Map<String, List<String>> chaptersBySubject})>
       loadStudentSubjectsAndChapters() async {
     final user = AuthService.currentUser;
     final cls = (user?['student_class'] as num?)?.toInt() ?? 10;
+    final stream = user?['stream']?.toString();
     final profileSubs = ((user?['subjects'] as List?) ?? [])
         .map((e) => e.toString().trim())
         .where((e) => e.isNotEmpty)
@@ -59,9 +61,7 @@ class LearningApiService {
 
     List<String> subjects = profileSubs.isNotEmpty
         ? profileSubs
-        : (cls == 10
-            ? ['Mathematics', 'Science', 'Social Science', 'English', 'Hindi']
-            : ['Mathematics', 'Physics', 'Chemistry', 'English']);
+        : StaticCurriculum.defaultSubjects(studentClass: cls, stream: stream);
     final chaptersBySubject = <String, List<String>>{};
 
     final apiData = await getSubjectsAndPlan();
@@ -72,16 +72,32 @@ class LearningApiService {
         final name = (s['name'] ?? '').toString().trim();
         if (name.isEmpty) continue;
         names.add(name);
-        final chaps = ((s['chapters'] as List?) ?? [])
+        final apiChaps = ((s['chapters'] as List?) ?? [])
             .whereType<Map<String, dynamic>>()
             .map((c) => (c['title'] ?? '').toString().trim())
             .where((t) => t.isNotEmpty)
             .toList();
-        if (chaps.isNotEmpty) {
-          chaptersBySubject[name] = chaps;
+        if (apiChaps.isNotEmpty) {
+          chaptersBySubject[name] = apiChaps;
         }
       }
       if (names.isNotEmpty) subjects = names;
+    }
+
+    // Always supply the COMPLETE static NCERT chapter catalog (10–15 chapters per subject)
+    // instead of the 3–4 combined placeholder chapters from backend.
+    for (final s in subjects) {
+      final staticChaps = StaticCurriculum.getChapters(cls, s);
+      final canon = StaticCurriculum.canonicalSubject(s);
+      final hasOfficialStatic =
+          (cls == 12 ? StaticCurriculum.class12Chapters.containsKey(canon) : StaticCurriculum.class10Chapters.containsKey(canon)) ||
+              StaticCurriculum.class12Chapters.containsKey(canon) ||
+              StaticCurriculum.class10Chapters.containsKey(canon);
+      if (hasOfficialStatic && staticChaps.isNotEmpty) {
+        chaptersBySubject[s] = staticChaps;
+      } else if (!chaptersBySubject.containsKey(s) || chaptersBySubject[s]!.isEmpty) {
+        chaptersBySubject[s] = staticChaps;
+      }
     }
 
     return (subjects: subjects, chaptersBySubject: chaptersBySubject);

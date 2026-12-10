@@ -3,6 +3,8 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:learn_buddy_app/models/quiz_bank.dart';
+import 'package:learn_buddy_app/models/static_curriculum.dart';
+import 'package:learn_buddy_app/models/static_study_bank.dart';
 import 'package:learn_buddy_app/screens/auth_choice_screen.dart';
 import 'package:learn_buddy_app/screens/games/brain_break_menu.dart';
 import 'package:learn_buddy_app/screens/home_screen.dart';
@@ -196,5 +198,69 @@ void main() {
     expect(find.text('Take Photo'), findsOneWidget);
     expect(find.text('Choose File'), findsOneWidget);
     languageNotifier.value = 'en';
+  });
+
+  test('All 106 Class 12 PCM/PCB & Humanities chapters have static Flashcards, Cheat Sheets & Quizzes', () {
+    const expectedCounts = <String, int>{
+      'Physics': 14,
+      'Chemistry': 10,
+      'Mathematics': 13,
+      'Biology': 13,
+      'History': 12,
+      'Political Science': 15,
+      'Geography': 15,
+      'Economics': 14,
+    };
+
+    int totalChapters = 0;
+    for (final entry in expectedCounts.entries) {
+      final chapters = StaticCurriculum.getChapters(12, entry.key);
+      expect(chapters.length, entry.value, reason: '${entry.key} chapter count mismatch');
+      totalChapters += chapters.length;
+
+      for (final ch in chapters) {
+        final sheet = StaticStudyBank.getCheatSheet(
+          studentClass: 12,
+          subject: entry.key,
+          chapter: ch,
+        );
+        expect(sheet, isNotNull, reason: 'Missing Cheat Sheet for ${entry.key} -> $ch');
+        expect(sheet!.keyFormulas.length, greaterThanOrEqualTo(3));
+        expect(sheet.definitions.length, greaterThanOrEqualTo(2));
+        expect(sheet.highYieldPoints.length, greaterThanOrEqualTo(3));
+
+        final deck = StaticStudyBank.getFlashcardDeck(
+          studentClass: 12,
+          subject: entry.key,
+          chapter: ch,
+        );
+        expect(deck, isNotNull, reason: 'Missing Flashcard Deck for ${entry.key} -> $ch');
+        expect(deck!.cards.length, greaterThanOrEqualTo(6));
+
+        final quiz = QuizBank.getQuestions(
+          studentClass: 12,
+          subject: entry.key,
+          chapter: ch,
+          count: 5,
+        );
+        expect(quiz.length, 5, reason: 'Missing 5 MCQs for ${entry.key} -> $ch');
+      }
+    }
+
+    expect(totalChapters, 106);
+
+    // Verify "Polity" alias resolves seamlessly to all 15 Political Science chapters
+    final polityChaps = StaticCurriculum.getChapters(12, 'Polity');
+    expect(polityChaps.length, 15);
+    final politySheet = StaticStudyBank.getCheatSheet(
+      studentClass: 12,
+      subject: 'Polity',
+      chapter: 'The Crisis of Democratic Order',
+    );
+    expect(politySheet, isNotNull);
+    expect(
+      politySheet!.keyFormulas.map((f) => '${f['name']} ${f['formula']}').join(' '),
+      contains('352'),
+    );
   });
 }

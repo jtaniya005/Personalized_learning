@@ -9,6 +9,7 @@ import '../services/auth_service.dart';
 import '../services/learning_api_service.dart';
 import '../models/mock_data.dart';
 import '../models/quiz_bank.dart';
+import '../models/static_curriculum.dart';
 import '../widgets/animated_scale_press.dart';
 import '../widgets/confetti_overlay.dart';
 import '../widgets/lavender_widgets.dart';
@@ -40,10 +41,37 @@ class _QuizScreenState extends State<QuizScreen> {
   Map<String, List<String>> _chaptersBySubject = {};
 
   bool _isLoading = false;
+  bool _showAllClass12Subjects = false;
   String? _errorMsg;
   bool _quizStarted = false;
   bool _quizFinished = false;
   bool _showConfetti = false;
+
+  static const List<String> _allCoreClass12Subjects = [
+    'Physics',
+    'Chemistry',
+    'Mathematics',
+    'Biology',
+    'History',
+    'Political Science',
+    'Geography',
+    'Economics',
+  ];
+
+  int get _studentClass =>
+      (AuthService.currentUser?['student_class'] as num?)?.toInt() ?? 10;
+
+  List<String> _chaptersFor(String subject) {
+    final effectiveClass = _showAllClass12Subjects ? 12 : _studentClass;
+    final canon = StaticCurriculum.canonicalSubject(subject);
+    if (effectiveClass == 12 && StaticCurriculum.class12Chapters.containsKey(canon)) {
+      return StaticCurriculum.class12Chapters[canon]!;
+    }
+    if (_chaptersBySubject.containsKey(subject) && _chaptersBySubject[subject]!.isNotEmpty) {
+      return _chaptersBySubject[subject]!;
+    }
+    return StaticCurriculum.getChapters(effectiveClass, subject);
+  }
 
   List<QuizQuestion> _questions = [];
   int _currentIndex = 0;
@@ -97,8 +125,9 @@ class _QuizScreenState extends State<QuizScreen> {
         : '$_subject Board Practice';
     _chapterController.text = chap;
 
-    final studentClass =
-        (AuthService.currentUser?['student_class'] as num?)?.toInt() ?? 10;
+    final studentClass = _showAllClass12Subjects
+        ? 12
+        : ((AuthService.currentUser?['student_class'] as num?)?.toInt() ?? 10);
 
     if (!useAiGenerator) {
       // Instant 0ms load strictly matched to Class + Subject + Chapter/Topic
@@ -365,17 +394,61 @@ class _QuizScreenState extends State<QuizScreen> {
           ),
         ),
         const SizedBox(height: 22),
-        Text('Select Subject', style: GoogleFonts.poppins(fontWeight: FontWeight.w600, color: AppColors.textDark)),
+        Row(
+          mainAxisAlignment: MainAxisAlignment.spaceBetween,
+          children: [
+            Text('Select Subject', style: GoogleFonts.poppins(fontWeight: FontWeight.w600, color: AppColors.textDark)),
+            TextButton.icon(
+              style: TextButton.styleFrom(
+                padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+                minimumSize: Size.zero,
+                tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+              ),
+              onPressed: () {
+                setState(() {
+                  _showAllClass12Subjects = !_showAllClass12Subjects;
+                  if (_showAllClass12Subjects && !_allCoreClass12Subjects.contains(_subject)) {
+                    _subject = _allCoreClass12Subjects.first;
+                    final next = _chaptersFor(_subject);
+                    if (next.isNotEmpty) {
+                      _chapter = next.first;
+                      _chapterController.text = _chapter;
+                    }
+                  }
+                });
+              },
+              icon: Icon(
+                _showAllClass12Subjects ? Icons.check_circle_rounded : Icons.library_books_rounded,
+                size: 15,
+                color: AppColors.primaryText,
+              ),
+              label: Text(
+                _showAllClass12Subjects ? 'Showing 12th All' : '12th PCM/PCB & Arts',
+                style: GoogleFonts.poppins(
+                  fontSize: 11.5,
+                  fontWeight: FontWeight.w600,
+                  color: AppColors.primaryText,
+                ),
+              ),
+            ),
+          ],
+        ),
         const SizedBox(height: 8),
         Wrap(
           spacing: 8,
           runSpacing: 8,
-          children: _subjects.map((s) {
+          children: (_showAllClass12Subjects
+                  ? {
+                      ..._subjects,
+                      ..._allCoreClass12Subjects,
+                    }.toList()
+                  : _subjects)
+              .map((s) {
             return LavenderChoiceChip(
               label: s,
               selected: s == _subject,
               onTap: () {
-                final chaps = _chaptersBySubject[s] ?? [];
+                final chaps = _chaptersFor(s);
                 setState(() {
                   _subject = s;
                   _errorMsg = null;
@@ -389,28 +462,57 @@ class _QuizScreenState extends State<QuizScreen> {
           }).toList(),
         ),
         const SizedBox(height: 18),
-        Text('Chapter / Topic', style: GoogleFonts.poppins(fontWeight: FontWeight.w600, color: AppColors.textDark)),
+        Row(
+          mainAxisAlignment: MainAxisAlignment.spaceBetween,
+          children: [
+            Text('Chapter / Topic', style: GoogleFonts.poppins(fontWeight: FontWeight.w600, color: AppColors.textDark)),
+            Container(
+              padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+              decoration: BoxDecoration(
+                color: AppColors.lavenderTint,
+                borderRadius: BorderRadius.circular(10),
+                border: Border.all(color: AppColors.cardBorder),
+              ),
+              child: Text(
+                '${_chaptersFor(_subject).length} Chapters',
+                style: GoogleFonts.poppins(
+                  fontSize: 11,
+                  fontWeight: FontWeight.w600,
+                  color: AppColors.primaryText,
+                ),
+              ),
+            ),
+          ],
+        ),
         const SizedBox(height: 8),
         TextField(
           controller: _chapterController,
           style: GoogleFonts.inter(fontSize: 14, color: AppColors.textDark),
           decoration: InputDecoration(
-            hintText: 'e.g., Ohm\'s Law, Electrostatics, Calculus...',
+            hintText: 'e.g., Electric Charges and Fields, Solutions, Framing the Constitution...',
             filled: true,
             fillColor: AppColors.paperCard,
             border: OutlineInputBorder(borderRadius: BorderRadius.circular(14)),
           ),
         ),
-        if ((_chaptersBySubject[_subject] ?? []).isNotEmpty) ...[
-          const SizedBox(height: 8),
+        if (_chaptersFor(_subject).isNotEmpty) ...[
+          const SizedBox(height: 10),
           Wrap(
             spacing: 6,
             runSpacing: 6,
-            children: (_chaptersBySubject[_subject] ?? []).map((c) {
+            children: _chaptersFor(_subject).map((c) {
+              final isPicked = _chapterController.text.trim().toLowerCase() == c.toLowerCase();
               return ActionChip(
-                label: Text(c, style: GoogleFonts.inter(fontSize: 12, color: AppColors.textDark)),
-                backgroundColor: AppColors.lavenderTint,
-                side: BorderSide(color: AppColors.cardBorder),
+                label: Text(
+                  c,
+                  style: GoogleFonts.inter(
+                    fontSize: 12,
+                    fontWeight: isPicked ? FontWeight.w700 : FontWeight.w500,
+                    color: isPicked ? AppColors.primaryText : AppColors.textDark,
+                  ),
+                ),
+                backgroundColor: isPicked ? AppColors.lavenderTint : AppColors.paperCard,
+                side: BorderSide(color: isPicked ? AppColors.borderHighlight : AppColors.cardBorder),
                 onPressed: () => setState(() {
                   _chapter = c;
                   _chapterController.text = c;

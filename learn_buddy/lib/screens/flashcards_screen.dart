@@ -4,6 +4,8 @@ import 'package:google_fonts/google_fonts.dart';
 import '../state/app_settings.dart';
 import '../theme/app_theme.dart';
 import '../models/flashcard_model.dart';
+import '../models/static_curriculum.dart';
+import '../models/static_study_bank.dart';
 import '../services/auth_service.dart';
 import '../services/learning_api_service.dart';
 import '../widgets/lavender_widgets.dart';
@@ -37,6 +39,7 @@ class _FlashcardsScreenState extends State<FlashcardsScreen>
   final List<String> _cardTypes = ['Mixed', 'Formulas', 'Definitions', 'Reactions'];
 
   bool _isLoading = false;
+  bool _showAllClass12Subjects = false;
   String? _errorMsg;
   FlashcardDeck? _deck;
   List<FlashcardDeck> _savedDecks = [];
@@ -47,21 +50,19 @@ class _FlashcardsScreenState extends State<FlashcardsScreen>
 
   late final AnimationController _flipController;
 
-  static const Map<String, List<String>> _defaultChapters = {
-    'Mathematics': ['Quadratic Equations', 'Trigonometry', 'Surface Areas & Volumes', 'Calculus', 'Vectors & 3D Geometry'],
-    'Science': ['Chemical Reactions & Equations', 'Light — Reflection & Refraction', 'Electricity & Ohm\'s Law', 'Life Processes'],
-    'Physics': ['Electric Charges & Fields', 'Current Electricity', 'Ray & Wave Optics', 'Semiconductors'],
-    'Chemistry': ['Solutions & Electrochemistry', 'Chemical Kinetics', 'Coordination Compounds', 'Aldehydes & Ketones'],
-    'Biology': ['Molecular Basis of Inheritance', 'Biotechnology', 'Human Reproduction'],
-    'Social Science': ['Nationalism in India', 'Power Sharing & Federalism', 'Resources & Agriculture'],
-    'English': ['Reading Comprehension', 'Grammar & Tenses', 'Prose & Poetry Themes'],
-    'Hindi': ['Kshitij Kavya Khand', 'Vyakaran & Alankar', 'Patra Lekhan'],
-    'Sanskrit': ['Sandhi & Samas', 'Pratyaya & Vibhakti', 'Subhashitani'],
-    'Accountancy': ['Partnership Firms', 'Company Accounts', 'Cash Flow Statement'],
-    'Economics': ['National Income', 'Money & Banking', 'Indian Economic Development'],
-    'Business Studies': ['Principles of Management', 'Marketing Mix (4Ps)', 'Financial Management'],
-    'Computer Science': ['Python File Handling', 'Stacks & Queues', 'SQL Joins & Queries'],
-  };
+  static const List<String> _allCoreClass12Subjects = [
+    'Physics',
+    'Chemistry',
+    'Mathematics',
+    'Biology',
+    'History',
+    'Political Science',
+    'Geography',
+    'Economics',
+  ];
+
+  int get _studentClass =>
+      (AuthService.currentUser?['student_class'] as num?)?.toInt() ?? 10;
 
   @override
   void initState() {
@@ -74,38 +75,11 @@ class _FlashcardsScreenState extends State<FlashcardsScreen>
   }
 
   Future<void> _initSubjectsAndDecks() async {
-    final user = AuthService.currentUser;
-    final cls = (user?['student_class'] as num?)?.toInt() ?? 10;
-    final profileSubs = ((user?['subjects'] as List?) ?? [])
-        .map((e) => e.toString().trim())
-        .where((e) => e.isNotEmpty)
-        .toList();
-
-    List<String> loadedSubs = profileSubs.isNotEmpty
-        ? profileSubs
-        : (cls == 10
-            ? ['Mathematics', 'Science', 'Social Science', 'English', 'Hindi']
-            : ['Mathematics', 'Physics', 'Chemistry', 'English']);
-
-    final apiData = await LearningApiService.getSubjectsAndPlan();
-    if (apiData != null) {
-      final apiSubs = (apiData['subjects'] as List?) ?? [];
-      final names = <String>[];
-      for (final s in apiSubs.whereType<Map<String, dynamic>>()) {
-        final name = (s['name'] ?? '').toString().trim();
-        if (name.isEmpty) continue;
-        names.add(name);
-        final chaps = ((s['chapters'] as List?) ?? [])
-            .whereType<Map<String, dynamic>>()
-            .map((c) => (c['title'] ?? '').toString())
-            .where((t) => t.isNotEmpty)
-            .toList();
-        if (chaps.isNotEmpty) {
-          _chaptersBySubject[name] = chaps;
-        }
-      }
-      if (names.isNotEmpty) loadedSubs = names;
-    }
+    final data = await LearningApiService.loadStudentSubjectsAndChapters();
+    final loadedSubs = List<String>.from(data.subjects);
+    _chaptersBySubject
+      ..clear()
+      ..addAll(data.chaptersBySubject);
 
     if (widget.initialSubject != null &&
         widget.initialSubject!.trim().isNotEmpty &&
@@ -131,16 +105,15 @@ class _FlashcardsScreenState extends State<FlashcardsScreen>
   }
 
   List<String> _suggestedChaptersFor(String subject) {
+    final effectiveClass = _showAllClass12Subjects ? 12 : _studentClass;
+    final canon = StaticCurriculum.canonicalSubject(subject);
+    if (effectiveClass == 12 && StaticCurriculum.class12Chapters.containsKey(canon)) {
+      return StaticCurriculum.class12Chapters[canon]!;
+    }
     if (_chaptersBySubject.containsKey(subject) && _chaptersBySubject[subject]!.isNotEmpty) {
       return _chaptersBySubject[subject]!;
     }
-    for (final entry in _defaultChapters.entries) {
-      if (entry.key.toLowerCase() == subject.toLowerCase() ||
-          subject.toLowerCase().contains(entry.key.toLowerCase())) {
-        return entry.value;
-      }
-    }
-    return ['$subject Core Fundamentals', '$subject Important Formulas', '$subject Board PYQs'];
+    return StaticCurriculum.getChapters(effectiveClass, subject);
   }
 
   @override
@@ -156,6 +129,32 @@ class _FlashcardsScreenState extends State<FlashcardsScreen>
       setState(() => _errorMsg = 'Please enter or select a Chapter / Topic first.');
       return;
     }
+
+    // Instant 0ms static frontend deck for all 106 NCERT Class 12 Science & Humanities chapters
+    if (!forceRefresh) {
+      final effectiveClass = _showAllClass12Subjects ? 12 : _studentClass;
+      final staticDeck = StaticStudyBank.getFlashcardDeck(
+        studentClass: effectiveClass,
+        subject: _subject,
+        chapter: chap,
+        cardType: _cardType,
+      );
+      if (staticDeck != null && staticDeck.cards.isNotEmpty) {
+        setState(() {
+          _chapter = chap;
+          _deck = staticDeck;
+          _activeQueue = List<Flashcard>.from(staticDeck.cards);
+          _reviseQueue.clear();
+          _mastered = 0;
+          _isFlipped = false;
+          _flipController.reset();
+          _isLoading = false;
+          _errorMsg = null;
+        });
+        return;
+      }
+    }
+
     setState(() {
       _chapter = chap;
       _isLoading = true;
@@ -175,6 +174,23 @@ class _FlashcardsScreenState extends State<FlashcardsScreen>
     if (!mounted) return;
 
     if (deck == null || deck.cards.isEmpty) {
+      final fallbackStatic = StaticStudyBank.getFlashcardDeck(
+        studentClass: 0,
+        subject: _subject,
+        chapter: chap,
+        cardType: _cardType,
+      );
+      if (fallbackStatic != null && fallbackStatic.cards.isNotEmpty) {
+        setState(() {
+          _deck = fallbackStatic;
+          _activeQueue = List<Flashcard>.from(fallbackStatic.cards);
+          _reviseQueue.clear();
+          _mastered = 0;
+          _isLoading = false;
+          _errorMsg = null;
+        });
+        return;
+      }
       setState(() {
         _isLoading = false;
         _errorMsg =
@@ -312,13 +328,57 @@ class _FlashcardsScreenState extends State<FlashcardsScreen>
         ),
         const SizedBox(height: 20),
 
-        Text('Your Subjects',
-            style: GoogleFonts.poppins(fontWeight: FontWeight.w700, fontSize: 14, color: AppColors.textDark)),
+        Row(
+          mainAxisAlignment: MainAxisAlignment.spaceBetween,
+          children: [
+            Text('Your Subjects',
+                style: GoogleFonts.poppins(fontWeight: FontWeight.w700, fontSize: 14, color: AppColors.textDark)),
+            TextButton.icon(
+              style: TextButton.styleFrom(
+                padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+                minimumSize: Size.zero,
+                tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+              ),
+              onPressed: () {
+                setState(() {
+                  _showAllClass12Subjects = !_showAllClass12Subjects;
+                  if (_showAllClass12Subjects && !_allCoreClass12Subjects.contains(_subject)) {
+                    _subject = _allCoreClass12Subjects.first;
+                    final next = _suggestedChaptersFor(_subject);
+                    if (next.isNotEmpty) {
+                      _chapter = next.first;
+                      _chapterController.text = _chapter;
+                    }
+                  }
+                });
+              },
+              icon: Icon(
+                _showAllClass12Subjects ? Icons.check_circle_rounded : Icons.library_books_rounded,
+                size: 15,
+                color: AppColors.primaryText,
+              ),
+              label: Text(
+                _showAllClass12Subjects ? 'Showing 12th All' : '12th PCM/PCB & Arts',
+                style: GoogleFonts.poppins(
+                  fontSize: 11.5,
+                  fontWeight: FontWeight.w600,
+                  color: AppColors.primaryText,
+                ),
+              ),
+            ),
+          ],
+        ),
         const SizedBox(height: 8),
         Wrap(
           spacing: 8,
           runSpacing: 8,
-          children: _subjects.map((s) {
+          children: (_showAllClass12Subjects
+                  ? {
+                      ..._subjects,
+                      ..._allCoreClass12Subjects,
+                    }.toList()
+                  : _subjects)
+              .map((s) {
             final sel = s == _subject;
             return ChoiceChip(
               label: Text(s),
@@ -348,8 +408,29 @@ class _FlashcardsScreenState extends State<FlashcardsScreen>
         ),
         const SizedBox(height: 18),
 
-        Text('Chapter / Topic',
-            style: GoogleFonts.poppins(fontWeight: FontWeight.w700, fontSize: 14, color: AppColors.textDark)),
+        Row(
+          mainAxisAlignment: MainAxisAlignment.spaceBetween,
+          children: [
+            Text('Chapter / Topic',
+                style: GoogleFonts.poppins(fontWeight: FontWeight.w700, fontSize: 14, color: AppColors.textDark)),
+            Container(
+              padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+              decoration: BoxDecoration(
+                color: AppColors.lavenderTint,
+                borderRadius: BorderRadius.circular(10),
+                border: Border.all(color: AppColors.cardBorder),
+              ),
+              child: Text(
+                '${suggestedChapters.length} Chapters',
+                style: GoogleFonts.poppins(
+                  fontSize: 11,
+                  fontWeight: FontWeight.w600,
+                  color: AppColors.primaryText,
+                ),
+              ),
+            ),
+          ],
+        ),
         const SizedBox(height: 8),
         TextField(
           controller: _chapterController,

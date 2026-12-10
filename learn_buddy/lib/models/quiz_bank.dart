@@ -1,5 +1,6 @@
 import 'dart:math';
 import 'mock_data.dart';
+import 'static_study_bank.dart';
 
 class _ChapterQuizSet {
   final int studentClass; // 10 or 12 (0 = any)
@@ -27,6 +28,18 @@ class QuizBank {
     String difficulty = 'medium',
     int count = 5,
   }) {
+    // 0. Exact static chapter-pack bank (ALL 106 NCERT Class 12 Science & Humanities chapters)
+    final staticChapterQs = StaticStudyBank.getQuizQuestions(
+      studentClass: studentClass,
+      subject: subject,
+      chapter: chapter,
+      difficulty: difficulty,
+      count: count,
+    );
+    if (staticChapterQs != null && staticChapterQs.isNotEmpty) {
+      return staticChapterQs;
+    }
+
     final subjKey = _normalizeSubjectKey(subject);
     final chapLower = chapter.trim().toLowerCase();
 
@@ -129,7 +142,9 @@ class QuizBank {
     if (s.contains('business')) return 'business studies';
     if (s.contains('econ')) return 'economics';
     if (s.contains('hist')) return 'history';
-    if (s.contains('polit') || s.contains('civic')) return 'political science';
+    if (s.contains('polit') || s.contains('polity') || s.contains('civic')) {
+      return 'political science';
+    }
     if (s.contains('geog')) return 'geography';
     return s;
   }
