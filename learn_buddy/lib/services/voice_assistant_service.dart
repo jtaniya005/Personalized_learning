@@ -339,7 +339,7 @@ class VoiceAssistantService {
       if (_baseUrl.isNotEmpty) _baseUrl,
       'http://localhost:8000',
       'http://localhost:8001',
-      if (Platform.isAndroid) 'http://10.0.2.2:8000',
+      if (!kIsWeb && Platform.isAndroid) 'http://10.0.2.2:8000',
     ];
 
     for (final base in candidateUrls) {

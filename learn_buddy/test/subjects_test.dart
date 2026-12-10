@@ -1,31 +1,40 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:learn_buddy_app/screens/register_screen.dart';
+import 'package:learn_buddy_app/screens/student_details_screen.dart';
 import 'package:learn_buddy_app/state/app_settings.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 void main() {
   testWidgets('Subjects update on class change', (WidgetTester tester) async {
-    await tester.pumpWidget(MaterialApp(
-      home: AppLocale(
-        notifier: languageNotifier,
-        child: const RegisterScreen(),
+    SharedPreferences.setMockInitialValues({});
+    languageNotifier.value = 'en';
+
+    await tester.pumpWidget(
+      AppThemeScope(
+        notifier: isDarkNotifier,
+        child: AppLocale(
+          notifier: languageNotifier,
+          child: const MaterialApp(home: StudentDetailsScreen()),
+        ),
       ),
-    ));
-    // Run all timers
-    await tester.pumpAndSettle(const Duration(milliseconds: 100));
+    );
+    await tester.pump(const Duration(milliseconds: 200));
 
-    // Verify Class 10 subjects are present
+    // Verify Class 10 subjects are present by default
     expect(find.text('Mathematics'), findsWidgets);
-    
-    // Tap Class 12
-    await tester.tap(find.text('Class 12'));
-    await tester.pumpAndSettle(const Duration(milliseconds: 100));
 
-    // Tap PCB
+    // Switch to Class 12
+    await tester.ensureVisible(find.text('Class 12th'));
+    await tester.tap(find.text('Class 12th'));
+    await tester.pump(const Duration(milliseconds: 200));
+
+    // Tap Science (PCB) stream
+    await tester.ensureVisible(find.text('Science (PCB)'));
     await tester.tap(find.text('Science (PCB)'));
-    await tester.pumpAndSettle(const Duration(milliseconds: 100));
+    await tester.pump(const Duration(milliseconds: 200));
 
-    // Verify PCB subjects are present
+    // Verify PCB subjects appear
     expect(find.text('Physics'), findsWidgets);
+    expect(find.text('Biology'), findsWidgets);
   });
 }

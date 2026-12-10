@@ -99,7 +99,8 @@ class _StudentDetailsScreenState extends State<StudentDetailsScreen> {
     {'subject': 'English', 'icon': Icons.menu_book_rounded, 'obtained': 78, 'total': 100, 'percent': 78},
   ];
 
-  // Randomized Personalized Study Roadmap (10 distinct templates per class)
+  // Personalized Study Roadmap (backend study_plan with curated fallback templates)
+  Map<String, dynamic>? _backendStudyPlan;
   Map<String, dynamic>? _activeRoadmap;
   int _lastRoadmapIndex = -1;
 
@@ -508,6 +509,61 @@ class _StudentDetailsScreenState extends State<StudentDetailsScreen> {
       ],
     },
   ];
+
+  Map<String, dynamic> _roadmapFromBackendPlan(Map<String, dynamic> plan) {
+    final headline = (plan['headline'] ?? 'AI Study Roadmap').toString();
+    final targetHours = (plan['daily_target_hours'] ?? 4).toString();
+    final strategy = (plan['strategy'] ?? '').toString().trim();
+    final prioritySubjects = ((plan['priority_focus_subjects'] as List?) ?? [])
+        .map((e) => e.toString().trim())
+        .where((e) => e.isNotEmpty)
+        .toList();
+    final scheduleItems = ((plan['daily_schedule'] as List?) ?? [])
+        .whereType<Map>()
+        .map((e) => '${e['time'] ?? ''}: ${e['activity'] ?? ''}'.trim())
+        .where((e) => e.isNotEmpty && e != ':')
+        .toList();
+
+    final phase1Topics = <String>[
+      ...prioritySubjects.take(3).map((s) => '$s: Core Focus & Weak-Topic Revision'),
+      if (strategy.isNotEmpty) strategy,
+    ];
+    if (phase1Topics.isEmpty) {
+      phase1Topics.add('Core Concept Mastery across your enrolled subjects');
+    }
+
+    final phase2Topics = scheduleItems.isNotEmpty
+        ? scheduleItems.take(4).toList()
+        : <String>['Daily $targetHours-hour structured study & active recall routine'];
+
+    final practiceSubjects = selectedSubjects.take(2).join(', ');
+    final phase3Topics = <String>[
+      'Timed NCERT + PYQ Drills${practiceSubjects.isNotEmpty ? ' ($practiceSubjects)' : ''}',
+      'AI Flashcards, Cheat Sheets & Voice Mentor Check-ins',
+      'Weekly Mock Test Simulation & Mistake Log Review',
+    ];
+
+    return {
+      'tag': headline,
+      'phases': [
+        {
+          'title': 'Phase 1: Priority Focus',
+          'duration': '($targetHours hrs/day)',
+          'topics': phase1Topics,
+        },
+        {
+          'title': 'Phase 2: Daily AI Schedule',
+          'duration': '(Daily Routine)',
+          'topics': phase2Topics,
+        },
+        {
+          'title': 'Phase 3: Board Exam Readiness',
+          'duration': '(Weekly)',
+          'topics': phase3Topics,
+        },
+      ],
+    };
+  }
 
   Map<String, dynamic> _pickRandomRoadmap() {
     final pool = selectedClass == 12 ? _class12RoadmapPool : _class10RoadmapPool;
@@ -998,9 +1054,18 @@ class _StudentDetailsScreenState extends State<StudentDetailsScreen> {
           ),
         ),
       );
+      final rawData = res['data'];
+      final serverPlan = (rawData is Map && rawData['study_plan'] is Map)
+          ? Map<String, dynamic>.from(rawData['study_plan'] as Map)
+          : null;
       setState(() {
+        if (serverPlan != null) {
+          _backendStudyPlan = serverPlan;
+        }
         if (goToPlanReveal) {
-          _activeRoadmap = _pickRandomRoadmap();
+          _activeRoadmap = _backendStudyPlan != null
+              ? _roadmapFromBackendPlan(_backendStudyPlan!)
+              : _pickRandomRoadmap();
         }
         currentStep = goToPlanReveal ? OnboardingStep.planReveal : OnboardingStep.marksheetReview;
       });

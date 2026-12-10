@@ -210,16 +210,6 @@ class _AuthChoiceScreenState extends State<AuthChoiceScreen> {
 
         if (backendRes['success'] == true) {
           loggedInUser = backendRes['user'] as Map<String, dynamic>?;
-          // Best-effort sync with Firebase Auth (non-blocking)
-          try {
-            final cred = await FirebaseAuth.instance.createUserWithEmailAndPassword(
-              email: email,
-              password: password,
-            );
-            if (name.isNotEmpty) {
-              await cred.user?.updateDisplayName(name);
-            }
-          } catch (_) {}
         } else {
           if (mounted) {
             setState(() {

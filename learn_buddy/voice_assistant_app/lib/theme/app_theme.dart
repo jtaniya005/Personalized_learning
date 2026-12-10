@@ -80,7 +80,7 @@ class AppTheme {
         centerTitle: false,
         iconTheme: IconThemeData(color: AppColors.textPrimary),
       ),
-      cardTheme: CardTheme(
+      cardTheme: CardThemeData(
         color: AppColors.bgCard.withOpacity(0.5),
         elevation: 0,
         shape: RoundedRectangleBorder(

@@ -110,7 +110,8 @@ class AudioPlaybackService {
         await tempFile.writeAsBytes(audioBytes, flush: true);
 
         await _audioPlayer.play(DeviceFileSource(tempFile.path));
-        return _playbackCompleter!.future;
+        await _playbackCompleter!.future;
+        return;
       } catch (e) {
         debugPrint('Failed to play server audio: $e. Falling back to TTS.');
         // Fallback to TTS
@@ -128,7 +129,8 @@ class AudioPlaybackService {
         await _flutterTts.setLanguage('en-US');
 
         await _flutterTts.speak(text);
-        return _playbackCompleter!.future;
+        await _playbackCompleter!.future;
+        return;
       } catch (e) {
         debugPrint('TTS failed: $e');
         _finishPlayback();

@@ -175,11 +175,15 @@ def generate_study_plan(student_name: str, student_class: int, stream: str, anal
     }
 
 def get_career_recommendations(student_class: int, stream: str, analysis: Dict[str, Any]) -> List[Dict[str, Any]]:
-    """Fetch grounded career recommendations using Pinecone vector database."""
+    """Fetch grounded career recommendations using Pinecone vector database (bounded latency with instant fallback)."""
     query = f"Careers and college options for Class {student_class} {stream or ''} with strengths in {', '.join(analysis['strong_subjects'])}"
-    
-    # Query Pinecone careers namespace
-    careers_matches = rag_service.query_namespace(query, namespace="careers", top_k=4)
+
+    # Query Pinecone careers namespace with a short timeout so interactive saves never stall
+    try:
+        future = rag_service._executor.submit(rag_service.query_namespace, query, "careers", 4)
+        careers_matches = future.result(timeout=2.5)
+    except Exception:
+        careers_matches = []
     recommendations = []
     
     for match in careers_matches:

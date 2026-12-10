@@ -43,7 +43,7 @@ _MARKS_ROW = re.compile(
     r"(?P<subject>[A-Za-z][A-Za-z .()\-]{2,45}?)"         # subject name (allows parens)
     r"\s+(?P<n1>\d{1,3}(?:\.\d+)?)"                       # first number
     r"(?:\s+(?P<n2>\d{1,3}(?:\.\d+)?))?"                  # second number (optional)
-    r"(?:\s+(?P<n3>[A-Za-z+\-]{1,3}|\d{1,3}(?:\.\d+)?))?" # third col: grade or number
+    r"(?:\s+(?P<n3>(?:[A-Za-z]\d|[A-Za-z+\-]{1,3}|\d{1,3}(?:\.\d+)?)))?" # third col: grade (e.g. A1, B+) or number
     r"\s*$",
     re.IGNORECASE,
 )
@@ -59,7 +59,7 @@ PERCENT_LINE = re.compile(
     re.IGNORECASE,
 )
 _NAME_LINE = re.compile(
-    r"(?:student'?s?\s*name|name\s*of\s*student|name)\s*[:\-]\s*([A-Za-z .]{3,40})",
+    r"(?:student'?s?\s*name|candidate'?s?\s*name|name\s*of\s*(?:student|candidate)|learner'?s?\s*name|name)\s*(?:[:\-]|\s{2,})\s*([A-Za-z .]{3,40})",
     re.IGNORECASE,
 )
 _CLASS_LINE = re.compile(
@@ -105,7 +105,14 @@ def match_known_subject(raw: str) -> str | None:
     if len(raw) < 3:
         return None
     matches = difflib.get_close_matches(raw, KNOWN_SUBJECTS, n=1, cutoff=0.6)
-    return matches[0] if matches else None
+    if matches:
+        return matches[0]
+    stripped = re.sub(r"\s*\([^)]*\)\s*", " ", raw).strip()
+    if stripped and stripped != raw and len(stripped) >= 3:
+        matches = difflib.get_close_matches(stripped, KNOWN_SUBJECTS, n=1, cutoff=0.6)
+        if matches:
+            return matches[0]
+    return None
 
 def parse_ocr_text(text: str) -> dict:
     """Parse OCR text block into structured marks dictionary."""

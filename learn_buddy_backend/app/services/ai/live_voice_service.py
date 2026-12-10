@@ -341,8 +341,6 @@ STUDENT PROFILE (ALREADY KNOWN — NEVER ASK THE STUDENT THEIR NAME, CLASS, BOAR
             task.cancel()
 
     async def run(self):
-        client = get_gemini_client()
-
         past_memory_str = ""
         try:
             journey = await asyncio.wait_for(
@@ -362,6 +360,7 @@ STUDENT PROFILE (ALREADY KNOWN — NEVER ASK THE STUDENT THEIR NAME, CLASS, BOAR
         sys_prompt = self._build_system_prompt(past_memory_str)
 
         try:
+            client = get_gemini_client()
             config = self._build_live_config(sys_prompt, include_fast_tuning=True)
             try:
                 async with client.aio.live.connect(model=self.live_model, config=config) as session:

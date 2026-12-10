@@ -2,7 +2,7 @@ import uuid
 from datetime import datetime
 from typing import List, Optional, Dict, Any
 from fastapi import APIRouter, Depends
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 from sqlalchemy.orm import Session
 
 from app.db.database import get_db
@@ -33,6 +33,7 @@ class QuizSubmitRequest(BaseModel):
     subject: str
     chapter: str
     answers: List[QuizAnswerItem]
+    total_questions: Optional[int] = Field(default=None, ge=1)
 
 
 @router.post("/generate")
@@ -65,7 +66,7 @@ def submit_chapter_quiz(
     db: Session = Depends(get_db),
 ):
     """Grades submitted quiz answers, awards XP, and flags weak chapters if score < 60%."""
-    total = len(payload.answers)
+    total = max(len(payload.answers), payload.total_questions or 0)
     correct = sum(1 for a in payload.answers if a.selected_index == a.correct_index)
     score_pct = round((correct / total) * 100, 1) if total > 0 else 0.0
     xp_earned = correct * 15 + (20 if score_pct >= 80 else 5)

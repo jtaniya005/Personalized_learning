@@ -424,7 +424,6 @@ class _VoiceAssistantScreenState extends State<VoiceAssistantScreen> {
         stateColor = AppColors.primaryIndigo;
         break;
       case AssistantState.idle:
-      default:
         stateDescription = 'Tap to speak';
         stateColor = AppColors.textSecondary;
         break;

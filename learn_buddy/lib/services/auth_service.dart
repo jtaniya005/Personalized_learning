@@ -23,6 +23,7 @@ class AuthService {
   }
 
   static void setActivePort(String port) {
+    _activePort = port;
     final intPort = int.tryParse(port) ?? ApiConfig.dockerPort;
     ApiConfig.setBaseUrl(ApiConfig.getLocalBaseUrl(port: intPort));
   }
@@ -91,18 +92,33 @@ class AuthService {
     );
   }
 
+  static List<MapEntry<String?, String>> _candidateApiBases() {
+    final useFixedHost = (_customHost != null && _customHost!.isNotEmpty) ||
+        ApiConfig.baseUrl.startsWith('https://');
+    if (useFixedHost) {
+      return <MapEntry<String?, String>>[MapEntry(null, baseUrl)];
+    }
+    final ports = [_activePort, _activePort == '8000' ? '8001' : '8000'];
+    return ports
+        .map((p) => MapEntry<String?, String>(
+              p,
+              '${ApiConfig.getLocalBaseUrl(port: int.tryParse(p) ?? ApiConfig.dockerPort)}/api/v1',
+            ))
+        .toList();
+  }
+
   static Future<Map<String, dynamic>> _postAuth({
     required String path,
     required Map<String, dynamic> body,
     int expectedStatus = 200,
     String fallbackError = 'Authentication failed',
   }) async {
-    final ports = [_activePort, _activePort == '8000' ? '8001' : '8000'];
+    final candidates = _candidateApiBases();
     String lastError = fallbackError;
 
-    for (final port in ports) {
-      _activePort = port;
-      final url = Uri.parse('$baseUrl$path');
+    for (final entry in candidates) {
+      final candidateBase = entry.value;
+      final url = Uri.parse('$candidateBase$path');
       try {
         final response = await http.post(
           url,
@@ -110,6 +126,9 @@ class AuthService {
           body: jsonEncode(body),
         ).timeout(const Duration(seconds: 8));
 
+        if (entry.key != null && entry.key != _activePort) {
+          setActivePort(entry.key!);
+        }
         final data = jsonDecode(response.body) as Map<String, dynamic>;
         if (response.statusCode == expectedStatus) {
           final token = data['access_token'] as String;
@@ -149,12 +168,11 @@ class AuthService {
     required String email,
     String purpose = 'register',
   }) async {
-    final ports = [_activePort, _activePort == '8000' ? '8001' : '8000'];
+    final candidates = _candidateApiBases();
     String lastError = 'Could not send OTP right now. Please try again.';
 
-    for (final port in ports) {
-      _activePort = port;
-      final url = Uri.parse('$baseUrl/auth/send-otp');
+    for (final entry in candidates) {
+      final url = Uri.parse('${entry.value}/auth/send-otp');
       try {
         final response = await http
             .post(
@@ -166,6 +184,10 @@ class AuthService {
               }),
             )
             .timeout(const Duration(seconds: 22));
+
+        if (entry.key != null && entry.key != _activePort) {
+          setActivePort(entry.key!);
+        }
 
         final data = jsonDecode(response.body) as Map<String, dynamic>;
         if (response.statusCode >= 200 && response.statusCode < 300) {
@@ -534,7 +556,7 @@ class AuthService {
           if (token != null) 'Authorization': 'Bearer $token',
         },
         body: jsonEncode(marksData),
-      ).timeout(const Duration(seconds: 15));
+      ).timeout(const Duration(seconds: 25));
 
       final data = jsonDecode(response.body);
       if (response.statusCode >= 200 && response.statusCode < 300) {
@@ -600,7 +622,7 @@ class AuthService {
           'message': message,
           'subject': subject,
         }),
-      ).timeout(const Duration(seconds: 15));
+      ).timeout(const Duration(seconds: 25));
 
       final data = jsonDecode(response.body);
       if (response.statusCode == 200) {
