@@ -3,7 +3,7 @@ import logging
 import smtplib
 from email.mime.multipart import MIMEMultipart
 from email.mime.text import MIMEText
-from email.utils import formataddr
+from email.utils import formataddr, formatdate, make_msgid
 from typing import Optional, Tuple
 
 from app.core.config import settings
@@ -12,43 +12,33 @@ logger = logging.getLogger("uvicorn.error")
 
 
 def _send_otp_email_sync(email_to: str, otp_code: str) -> Tuple[bool, Optional[str]]:
-    """Sends a 6-digit verification OTP email over SMTP (STARTTLS on 587 or SSL on 465)."""
+    """Sends a 6-digit verification OTP email over SMTP with RFC-5322 inbox-friendly headers."""
     if not settings.MAIL_USERNAME or not settings.MAIL_PASSWORD or not settings.MAIL_SERVER:
         return False, "SMTP email service is not configured on the server."
 
     from_addr = settings.MAIL_FROM or settings.MAIL_USERNAME
     from_name = settings.MAIL_FROM_NAME or "Learn Buddy"
+    from_domain = from_addr.split("@")[-1] if "@" in from_addr else "gmail.com"
 
-    subject = f"{otp_code} is your Learn Buddy verification code"
+    subject = f"Your Learn Buddy login code: {otp_code}"
     plain_text = (
-        f"Welcome to Learn Buddy!\n\n"
-        f"Your 6-digit email verification OTP is: {otp_code}\n\n"
-        f"This OTP is valid for 10 minutes. Do not share this code with anyone.\n"
-        f"If you did not request this OTP, please ignore this email."
+        f"Hi,\n\n"
+        f"Thank you for signing up on Learn Buddy.\n"
+        f"Your 6-digit email verification code is: {otp_code}\n\n"
+        f"This code stays valid for 10 minutes.\n"
+        f"If you did not request this, you can safely ignore this message.\n\n"
+        f"Regards,\n"
+        f"Learn Buddy Team"
     )
     html_content = f"""<!DOCTYPE html>
-<html>
-<head>
-  <meta charset="utf-8">
-  <style>
-    body {{ font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif; background-color: #FFF9F5; margin: 0; padding: 24px; }}
-    .card {{ max-width: 480px; margin: 0 auto; background: #ffffff; border-radius: 16px; padding: 32px; border: 1px solid #ECE4D9; box-shadow: 0 4px 14px rgba(72,63,114,0.08); }}
-    .logo {{ font-size: 24px; font-weight: 700; color: #483F72; margin-bottom: 12px; text-align: center; }}
-    .otp-box {{ background-color: #EDE7F6; border: 2px dashed #7B62B1; border-radius: 12px; padding: 18px; text-align: center; margin: 22px 0; }}
-    .otp-code {{ font-size: 34px; font-weight: 800; letter-spacing: 8px; color: #483F72; }}
-    .text {{ font-size: 14.5px; color: #2D2342; line-height: 1.6; text-align: center; }}
-    .footer {{ font-size: 12px; color: #7C728E; text-align: center; margin-top: 22px; }}
-  </style>
-</head>
-<body>
-  <div class="card">
-    <div class="logo">Learn Buddy</div>
-    <p class="text">Use the 6-digit One-Time Password (OTP) below to verify your email address and create your student account:</p>
-    <div class="otp-box">
-      <span class="otp-code">{otp_code}</span>
-    </div>
-    <p class="text">This OTP is valid for <strong>10 minutes</strong>. Do not share this code with anyone.</p>
-    <div class="footer">If you did not request this OTP, you can safely ignore this email.</div>
+<html lang="en">
+<body style="font-family: Arial, Helvetica, sans-serif; color: #222222; line-height: 1.6; margin: 0; padding: 20px; background-color: #ffffff;">
+  <div style="max-width: 520px; margin: 0 auto;">
+    <p style="margin: 0 0 12px 0;">Hi,</p>
+    <p style="margin: 0 0 16px 0;">Thank you for signing up on <strong>Learn Buddy</strong>. Please enter the 6-digit code below to confirm your email address:</p>
+    <p style="font-size: 28px; font-weight: 700; letter-spacing: 6px; color: #3D2E7C; margin: 16px 0;">{otp_code}</p>
+    <p style="margin: 0 0 12px 0; font-size: 14px; color: #444444;">This code is valid for 10 minutes. If you did not request this sign-up, you can safely ignore this email.</p>
+    <p style="margin: 20px 0 0 0; font-size: 14px; color: #555555;">Regards,<br>Learn Buddy Team</p>
   </div>
 </body>
 </html>"""
@@ -57,6 +47,9 @@ def _send_otp_email_sync(email_to: str, otp_code: str) -> Tuple[bool, Optional[s
     msg["Subject"] = subject
     msg["From"] = formataddr((from_name, from_addr))
     msg["To"] = email_to
+    msg["Reply-To"] = from_addr
+    msg["Date"] = formatdate(localtime=True)
+    msg["Message-ID"] = make_msgid(domain=from_domain)
     msg.attach(MIMEText(plain_text, "plain", "utf-8"))
     msg.attach(MIMEText(html_content, "html", "utf-8"))
 
