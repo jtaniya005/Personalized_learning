@@ -204,11 +204,14 @@
       }
     };
 
-    // Live WebSocket Voice-to-Voice Session Manager (Bulletproof Keepalive + Auto-Reconnect + Watchdog)
+    // Live WebSocket Voice-to-Voice Session Manager (Glitch-Free Jitter Buffer + Echo-Safe Barge-In + Resampler)
     window.liveVoiceSession = {
       ws: null,
       inputAudioCtx: null,
       outputAudioCtx: null,
+      outputGain: null,
+      outputAnalyser: null,
+      outputTimeData: null,
       microphoneStream: null,
       mediaSourceNode: null,
       processorNode: null,
@@ -220,6 +223,9 @@
       isPlayingQueue: false,
       isAiSpeaking: false,
       turnCompleteReceived: false,
+      turnFinishTimerId: null,
+      aiSpeakingStartedAt: 0,
+      lastLevelEmitAt: 0,
       userStopped: false,
       reconnectAttempts: 0,
       maxReconnectAttempts: 3,
@@ -244,6 +250,85 @@
           clearTimeout(this.reconnectTimerId);
           this.reconnectTimerId = null;
         }
+        if (this.turnFinishTimerId !== null) {
+          clearTimeout(this.turnFinishTimerId);
+          this.turnFinishTimerId = null;
+        }
+      },
+
+      _setupOutputGraph: function(sampleRate) {
+        sampleRate = sampleRate || 24000;
+        if (!this.outputAudioCtx || this.outputAudioCtx.state === 'closed') {
+          const AudioContextClass = window.AudioContext || window.webkitAudioContext;
+          this.outputAudioCtx = new AudioContextClass({ sampleRate: sampleRate });
+          this.outputGain = null;
+          this.outputAnalyser = null;
+        }
+        if (!this.outputGain) {
+          this.outputGain = this.outputAudioCtx.createGain();
+          this.outputGain.gain.value = 1.0;
+          this.outputAnalyser = this.outputAudioCtx.createAnalyser();
+          this.outputAnalyser.fftSize = 256;
+          this.outputTimeData = new Float32Array(this.outputAnalyser.fftSize);
+          this.outputGain.connect(this.outputAnalyser);
+          this.outputAnalyser.connect(this.outputAudioCtx.destination);
+        }
+      },
+
+      _getOutputRms: function() {
+        if (!this.outputAnalyser || !this.outputTimeData || this.scheduledSources.length === 0) {
+          return 0;
+        }
+        try {
+          this.outputAnalyser.getFloatTimeDomainData(this.outputTimeData);
+          let sum = 0;
+          for (let i = 0; i < this.outputTimeData.length; i++) {
+            const v = this.outputTimeData[i];
+            sum += v * v;
+          }
+          return Math.sqrt(sum / this.outputTimeData.length);
+        } catch (_) {
+          return 0;
+        }
+      },
+
+      _downsampleTo16k: function(float32Buffer, inputRate) {
+        if (!inputRate || inputRate === 16000) {
+          return float32Buffer;
+        }
+        const ratio = inputRate / 16000;
+        const newLength = Math.max(1, Math.round(float32Buffer.length / ratio));
+        const result = new Float32Array(newLength);
+        let offsetResult = 0;
+        let offsetBuffer = 0;
+        while (offsetResult < result.length) {
+          const nextOffsetBuffer = Math.min(float32Buffer.length, Math.round((offsetResult + 1) * ratio));
+          let accum = 0;
+          let count = 0;
+          for (let i = offsetBuffer; i < nextOffsetBuffer; i++) {
+            accum += float32Buffer[i];
+            count += 1;
+          }
+          result[offsetResult] = count > 0 ? (accum / count) : 0;
+          offsetResult += 1;
+          offsetBuffer = nextOffsetBuffer;
+        }
+        return result;
+      },
+
+      _encodePcm16Base64: function(float32Samples) {
+        const pcm16 = new Int16Array(float32Samples.length);
+        for (let i = 0; i < float32Samples.length; i++) {
+          const s = Math.max(-1, Math.min(1, float32Samples[i]));
+          pcm16[i] = s < 0 ? s * 0x8000 : s * 0x7FFF;
+        }
+        const uint8 = new Uint8Array(pcm16.buffer);
+        let binary = '';
+        const CHUNK = 0x8000;
+        for (let i = 0; i < uint8.byteLength; i += CHUNK) {
+          binary += String.fromCharCode.apply(null, uint8.subarray(i, i + CHUNK));
+        }
+        return window.btoa(binary);
       },
 
       start: async function(options) {
@@ -277,13 +362,14 @@
               echoCancellation: true,
               noiseSuppression: true,
               autoGainControl: true,
+              channelCount: 1,
             }
           });
           window.liveVoiceSession.microphoneStream = stream;
 
           const AudioContextClass = window.AudioContext || window.webkitAudioContext;
           window.liveVoiceSession.inputAudioCtx = new AudioContextClass({ sampleRate: 16000 });
-          window.liveVoiceSession.outputAudioCtx = new AudioContextClass({ sampleRate: 24000 });
+          window.liveVoiceSession._setupOutputGraph(24000);
 
           if (window.liveVoiceSession.inputAudioCtx.state === 'suspended') {
             await window.liveVoiceSession.inputAudioCtx.resume();
@@ -301,7 +387,9 @@
 
           const dataArray = new Uint8Array(analyser.frequencyBinCount);
           const updateLevel = function() {
-            if (window.liveVoiceSession.analyser) {
+            const now = performance.now();
+            if (window.liveVoiceSession.analyser && (now - window.liveVoiceSession.lastLevelEmitAt) >= 65) {
+              window.liveVoiceSession.lastLevelEmitAt = now;
               window.liveVoiceSession.analyser.getByteFrequencyData(dataArray);
               let sum = 0;
               for (let i = 0; i < dataArray.length; i++) sum += dataArray[i];
@@ -382,6 +470,7 @@
           self.isAiSpeaking = true;
           self.turnCompleteReceived = false;
           self.wsConnectedAt = Date.now();
+          self.aiSpeakingStartedAt = Date.now();
           self.lastAudioReceivedAt = Date.now();
           notifyState('connecting');
 
@@ -416,54 +505,67 @@
             }
           }, 2000);
 
-          const processor = self.inputAudioCtx.createScriptProcessor(512, 1, 1);
+          // 2048-sample chunks (~128ms at 16kHz): 4x lighter on Chrome main thread & WS than 512, zero audio stutter
+          const processor = self.inputAudioCtx.createScriptProcessor(2048, 1, 1);
           self.processorNode = processor;
 
           let bargeInFrames = 0;
-          const BARGE_IN_RMS_THRESHOLD = 0.075; // Clear deliberate human voice barge-in (above speaker echo)
+          let bargeInPreRoll = [];
+          const BARGE_IN_GRACE_MS = 1200; // Wait for browser AEC to converge on the first words of AI speech
+          const BARGE_IN_BASE_RMS = 0.18; // Deliberate human speech into mic (far above laptop speaker echo)
 
           processor.onaudioprocess = function(e) {
-            if (ws.readyState !== WebSocket.OPEN) return;
+            if (ws.readyState !== WebSocket.OPEN || self.ws !== ws) return;
 
-            const inputData = e.inputBuffer.getChannelData(0);
+            const rawInput = e.inputBuffer.getChannelData(0);
+            const actualRate = self.inputAudioCtx ? self.inputAudioCtx.sampleRate : 16000;
+            const samples16k = self._downsampleTo16k(rawInput, actualRate);
 
-            // Calculate RMS energy for smart natural barge-in detection
+            // Calculate mic RMS energy
             let sumSquares = 0;
-            for (let i = 0; i < inputData.length; i++) {
-              sumSquares += inputData[i] * inputData[i];
+            for (let i = 0; i < samples16k.length; i++) {
+              sumSquares += samples16k[i] * samples16k[i];
             }
-            const rms = Math.sqrt(sumSquares / inputData.length);
+            const micRms = Math.sqrt(sumSquares / samples16k.length);
 
             if (self.isAiSpeaking) {
-              // Allow user to naturally interrupt AI by speaking clearly (3 consecutive loud frames ~96ms)
-              if (rms >= BARGE_IN_RMS_THRESHOLD && (Date.now() - self.wsConnectedAt) > 1500) {
+              const now = Date.now();
+              const aiOutRms = self._getOutputRms();
+              // Adaptive echo-safe threshold: scales with AI speaker energy so laptop speakers NEVER self-interrupt!
+              const requiredRms = Math.max(BARGE_IN_BASE_RMS, aiOutRms * 0.85);
+              const pastGrace = (now - self.wsConnectedAt) > 2000 && (now - self.aiSpeakingStartedAt) > BARGE_IN_GRACE_MS;
+
+              if (pastGrace && micRms >= requiredRms) {
                 bargeInFrames += 1;
+                bargeInPreRoll.push(new Float32Array(samples16k));
+                if (bargeInPreRoll.length > 4) bargeInPreRoll.shift();
+
+                // Require 3 sustained loud frames (~384ms) before auto-barge-in
                 if (bargeInFrames >= 3) {
                   bargeInFrames = 0;
-                  console.log('[LiveVoice] Natural voice barge-in detected — interrupting AI immediately!');
+                  const buffered = bargeInPreRoll;
+                  bargeInPreRoll = [];
+                  console.log('[LiveVoice] Verified human barge-in (micRms=' + micRms.toFixed(3) + ', aiRms=' + aiOutRms.toFixed(3) + ')');
                   self.interruptPlayback(true);
                   notifyState('listening');
+                  // Flush pre-roll frames so Gemini hears the user's very first interrupting word cleanly
+                  for (let k = 0; k < buffered.length; k++) {
+                    ws.send(JSON.stringify({ type: 'audio_chunk', data: self._encodePcm16Base64(buffered[k]) }));
+                  }
+                  return;
                 }
               } else {
                 bargeInFrames = 0;
-                return; // Keep echo out while AI is speaking cleanly
+                bargeInPreRoll = [];
               }
+              return; // Keep speaker echo strictly out while AI is speaking
             } else {
               bargeInFrames = 0;
+              bargeInPreRoll = [];
             }
 
-            // Stream 16-bit PCM audio smoothly to Gemini Live (Gemini's server-side VAD detects turn end ONCE — zero duplicate triggers)
-            const pcm16 = new Int16Array(inputData.length);
-            for (let i = 0; i < inputData.length; i++) {
-              const s = Math.max(-1, Math.min(1, inputData[i]));
-              pcm16[i] = s < 0 ? s * 0x8000 : s * 0x7FFF;
-            }
-            const uint8 = new Uint8Array(pcm16.buffer);
-            let binary = '';
-            for (let i = 0; i < uint8.byteLength; i++) {
-              binary += String.fromCharCode(uint8[i]);
-            }
-            const b64 = window.btoa(binary);
+            // Stream crisp 16kHz 16-bit PCM to Gemini Live
+            const b64 = self._encodePcm16Base64(samples16k);
             ws.send(JSON.stringify({ type: 'audio_chunk', data: b64 }));
           };
 
@@ -485,7 +587,14 @@
             }
             if (msg.type === 'audio_out' && msg.data) {
               window.voiceAiAudio.stop();
+              if (self.turnFinishTimerId !== null) {
+                clearTimeout(self.turnFinishTimerId);
+                self.turnFinishTimerId = null;
+              }
               try { self.callbacks.onStatusHint(''); } catch (_) {}
+              if (!self.isAiSpeaking || self.turnCompleteReceived) {
+                self.aiSpeakingStartedAt = Date.now();
+              }
               self.isAiSpeaking = true;
               self.turnCompleteReceived = false;
               self.lastAudioReceivedAt = Date.now();
@@ -529,7 +638,7 @@
           console.log('[LiveVoice] WebSocket closed (userStopped=' + self.userStopped + ', attempts=' + self.reconnectAttempts + ')');
           if (!self.userStopped && self.microphoneStream && self.reconnectAttempts < self.maxReconnectAttempts) {
             self.reconnectAttempts += 1;
-            self.interruptPlayback();
+            self.interruptPlayback(false);
             notifyState('connecting');
             const delayMs = 900 * self.reconnectAttempts;
             console.log('[LiveVoice] Auto-reconnecting in ' + delayMs + 'ms (attempt ' + self.reconnectAttempts + ')...');
@@ -550,8 +659,12 @@
       checkTurnFinished: function() {
         const self = this;
         if (self.turnCompleteReceived && self.scheduledSources.length === 0 && self.audioChunkQueue.length === 0) {
-          // Compact 120ms acoustic dampening buffer so mic reopens quickly without picking up speaker echo
-          setTimeout(function() {
+          if (self.turnFinishTimerId !== null) {
+            clearTimeout(self.turnFinishTimerId);
+          }
+          // 320ms room-reverb & speaker tail dampening so the last syllable NEVER echoes back into the mic
+          self.turnFinishTimerId = setTimeout(function() {
+            self.turnFinishTimerId = null;
             if (self.turnCompleteReceived && self.scheduledSources.length === 0 && self.audioChunkQueue.length === 0) {
               self.isPlayingQueue = false;
               self.isAiSpeaking = false;
@@ -559,16 +672,13 @@
                 self.callbacks.onStateChange('listening');
               } catch (_) {}
             }
-          }, 120);
+          }, 320);
         }
       },
 
       playPcmChunk: function(base64Pcm, sampleRate) {
         sampleRate = sampleRate || 24000;
-        if (!this.outputAudioCtx) {
-          const AudioContextClass = window.AudioContext || window.webkitAudioContext;
-          this.outputAudioCtx = new AudioContextClass({ sampleRate: sampleRate });
-        }
+        this._setupOutputGraph(sampleRate);
         if (this.outputAudioCtx.state === 'suspended') {
           this.outputAudioCtx.resume();
         }
@@ -576,8 +686,11 @@
         try {
           const binaryString = window.atob(base64Pcm);
           const len = binaryString.length;
-          const bytes = new Uint8Array(len);
-          for (let i = 0; i < len; i++) {
+          // Ensure even byte count for Int16Array safety
+          const evenLen = len - (len % 2);
+          if (evenLen <= 0) return;
+          const bytes = new Uint8Array(evenLen);
+          for (let i = 0; i < evenLen; i++) {
             bytes[i] = binaryString.charCodeAt(i);
           }
           const int16Samples = new Int16Array(bytes.buffer);
@@ -589,20 +702,17 @@
           }
 
           this.audioChunkQueue.push(float32Samples);
-
-          if (!this.isPlayingQueue) {
-            this.isPlayingQueue = true;
-            this.flushQueue(sampleRate);
-          } else {
-            this.flushQueue(sampleRate);
-          }
+          this.isPlayingQueue = true;
+          this.flushQueue(sampleRate);
         } catch (e) {
           console.warn('[LiveVoice] Error playing PCM chunk:', e);
         }
       },
 
       flushQueue: function(sampleRate) {
-        if (!this.outputAudioCtx) return;
+        if (!this.outputAudioCtx || !this.outputGain) return;
+
+        const JITTER_BUFFER_SEC = 0.10; // 100ms cushion absorbs network jitter with zero pops/stutter
 
         while (this.audioChunkQueue.length > 0) {
           const samples = this.audioChunkQueue.shift();
@@ -613,11 +723,11 @@
 
           const source = this.outputAudioCtx.createBufferSource();
           source.buffer = audioBuffer;
-          source.connect(this.outputAudioCtx.destination);
+          source.connect(this.outputGain);
 
           const currentTime = this.outputAudioCtx.currentTime;
-          if (this.nextPlayTime < currentTime) {
-            this.nextPlayTime = currentTime + 0.02;
+          if (this.scheduledSources.length === 0 || this.nextPlayTime < currentTime + 0.005) {
+            this.nextPlayTime = currentTime + JITTER_BUFFER_SEC;
           }
 
           source.start(this.nextPlayTime);
@@ -630,19 +740,23 @@
             if (idx !== -1) {
               self.scheduledSources.splice(idx, 1);
             }
-            // Check if turn has completed and queue is completely drained
             self.checkTurnFinished();
           };
         }
       },
 
       interruptPlayback: function(notifyServer) {
+        if (this.turnFinishTimerId !== null) {
+          clearTimeout(this.turnFinishTimerId);
+          this.turnFinishTimerId = null;
+        }
         this.audioChunkQueue = [];
         this.isPlayingQueue = false;
         this.isAiSpeaking = false;
         this.turnCompleteReceived = true;
         for (let i = 0; i < this.scheduledSources.length; i++) {
           try {
+            this.scheduledSources[i].onended = null;
             this.scheduledSources[i].stop();
             this.scheduledSources[i].disconnect();
           } catch (_) {}
@@ -651,7 +765,7 @@
         if (this.outputAudioCtx) {
           this.nextPlayTime = this.outputAudioCtx.currentTime;
         }
-        // Tell backend to drop any remaining audio chunks from the interrupted AI turn
+        // Tell backend to drop any remaining audio chunks from an in-flight AI turn
         if (notifyServer !== false && this.ws && this.ws.readyState === WebSocket.OPEN) {
           try {
             this.ws.send(JSON.stringify({ type: 'interrupt' }));
@@ -697,6 +811,9 @@
           try { this.inputAudioCtx.close(); } catch (_) {}
           this.inputAudioCtx = null;
         }
+        this.outputGain = null;
+        this.outputAnalyser = null;
+        this.outputTimeData = null;
         if (this.outputAudioCtx && this.outputAudioCtx.state !== 'closed') {
           try { this.outputAudioCtx.close(); } catch (_) {}
           this.outputAudioCtx = null;

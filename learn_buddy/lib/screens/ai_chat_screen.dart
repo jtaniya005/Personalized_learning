@@ -656,10 +656,10 @@ class _AiChatScreenState extends State<AiChatScreen> {
         }
       });
       // Human-like continuous turn-taking: once AI finishes speaking,
-      // automatically reopen the mic if Hands-Free Voice mode is ON.
-      if (wasSpeaking && !speaking && _handsFreeActive && !_isTyping && !_isRecording) {
+      // automatically reopen the mic if Hands-Free Voice mode is ON (non-WS fallback only).
+      if (!_usingLiveWs && wasSpeaking && !speaking && _handsFreeActive && !_isTyping && !_isRecording) {
         Future.delayed(const Duration(milliseconds: 450), () {
-          if (mounted && _handsFreeActive && !_isTyping && !_isRecording && !_isSpeaking) {
+          if (mounted && !_usingLiveWs && _handsFreeActive && !_isTyping && !_isRecording && !_isSpeaking) {
             _startHandsFreeListening();
           }
         });
@@ -996,14 +996,21 @@ class _AiChatScreenState extends State<AiChatScreen> {
     if (_isSpeaking) {
       if (_usingLiveWs && kIsWeb) {
         interruptLiveVoiceSession();
+        setState(() {
+          _isSpeaking = false;
+          _isRecording = true;
+        });
+        return;
       } else {
         await _voiceService.stopSpeaking();
       }
     }
 
     // Primary on Web: True real-time Gemini Live Native Audio WebSocket (/ws/live)
-    if (kIsWeb && !_usingLiveWs) {
-      await _startWebLiveVoiceSession();
+    if (kIsWeb) {
+      if (!_usingLiveWs) {
+        await _startWebLiveVoiceSession();
+      }
       return;
     }
 

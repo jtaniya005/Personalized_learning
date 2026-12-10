@@ -80,7 +80,7 @@ class _VivaScreenState extends State<VivaScreen> {
     await _voiceService.init();
     if (!mounted) return;
     _speakingSub = _voiceService.speakingStream.listen((speaking) {
-      if (!mounted) return;
+      if (!mounted || _usingLiveWs) return;
       final wasSpeaking = _isSpeaking;
       setState(() => _isSpeaking = speaking);
       if (wasSpeaking && !speaking) {

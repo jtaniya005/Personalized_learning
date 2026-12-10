@@ -128,6 +128,7 @@ class UnifiedLiveAudioSession:
         self.current_user_transcript = ""
         self.current_ai_transcript = ""
         self.ai_spoke_this_turn = False
+        self.ai_turn_in_flight = False
         self.filler_sent_this_turn = False
         self.interrupted_turn = False
 
@@ -301,8 +302,10 @@ STUDENT PROFILE (ALREADY KNOWN — NEVER ASK THE STUDENT THEIR NAME, CLASS, BOAR
         if include_fast_tuning:
             kwargs["realtime_input_config"] = types.RealtimeInputConfig(
                 automatic_activity_detection=types.AutomaticActivityDetection(
-                    end_of_speech_sensitivity=types.EndSensitivity.END_SENSITIVITY_HIGH,
-                    silence_duration_ms=300,
+                    start_of_speech_sensitivity=types.StartSensitivity.START_SENSITIVITY_LOW,
+                    end_of_speech_sensitivity=types.EndSensitivity.END_SENSITIVITY_LOW,
+                    prefix_padding_ms=200,
+                    silence_duration_ms=700,
                 )
             )
             kwargs["thinking_config"] = types.ThinkingConfig(thinking_budget=0)
@@ -409,11 +412,15 @@ STUDENT PROFILE (ALREADY KNOWN — NEVER ASK THE STUDENT THEIR NAME, CLASS, BOAR
                             )
                         )
                 elif msg_type == "interrupt":
-                    # Client explicitly interrupted AI (barge-in or tap): discard any remaining old turn audio
-                    self.interrupted_turn = True
+                    # Client explicitly interrupted AI (tap or verified barge-in):
+                    # Only discard remaining old-turn audio if Gemini actually has a turn still in flight;
+                    # if Gemini already sent turn_complete (client was just draining speaker buffer),
+                    # do NOT arm interrupted_turn or it could accidentally drop the start of the NEXT reply.
+                    if self.ai_turn_in_flight:
+                        self.interrupted_turn = True
                     self.ai_spoke_this_turn = False
                     self.current_ai_transcript = ""
-                    await self.ws.send_json({"type": "interrupted"})
+                    self.filler_sent_this_turn = False
                 elif msg_type == "user_turn_end":
                     # Gemini Live's native automatic_activity_detection handles end-of-speech cleanly;
                     # do NOT force a second end_of_turn here (which previously caused duplicate/repeated replies).
@@ -551,6 +558,22 @@ STUDENT PROFILE (ALREADY KNOWN — NEVER ASK THE STUDENT THEIR NAME, CLASS, BOAR
                 "info": "Could not fetch external details right now; answer smoothly using your Class 10/12 NCERT mentor knowledge."
             }
 
+    async def _log_turn_background(self, user_text: str, ai_text: str) -> None:
+        """Non-blocking background ChromaDB logging so voice streaming never stalls."""
+        try:
+            await asyncio.to_thread(
+                chroma_journey_service.log_interaction,
+                self.user_id,
+                user_text,
+                ai_text,
+                self.subject if self.mode == "viva" else "Voice Mentor",
+                self.category,
+                "viva" if self.mode == "viva" else "voice_live",
+                "voice",
+            )
+        except Exception as err:
+            print(f"[ChromaLive] log error: {err}")
+
     async def _gemini_to_client(self, session):
         while self.is_running:
             try:
@@ -589,7 +612,10 @@ STUDENT PROFILE (ALREADY KNOWN — NEVER ASK THE STUDENT THEIR NAME, CLASS, BOAR
                     if server_content is not None:
                         if getattr(server_content, "interrupted", False):
                             self.interrupted_turn = False
+                            self.ai_turn_in_flight = False
                             self.current_ai_transcript = ""
+                            self.ai_spoke_this_turn = False
+                            self.filler_sent_this_turn = False
                             await self.ws.send_json({"type": "interrupted"})
 
                         in_trans = getattr(server_content, "input_transcription", None)
@@ -619,6 +645,7 @@ STUDENT PROFILE (ALREADY KNOWN — NEVER ASK THE STUDENT THEIR NAME, CLASS, BOAR
                             for part in model_turn.parts:
                                 if part.inline_data and part.inline_data.data:
                                     self.ai_spoke_this_turn = True
+                                    self.ai_turn_in_flight = True
                                     audio_b64 = base64.b64encode(part.inline_data.data).decode("utf-8")
                                     await self.ws.send_json({
                                         "type": "audio_out",
@@ -639,24 +666,13 @@ STUDENT PROFILE (ALREADY KNOWN — NEVER ASK THE STUDENT THEIR NAME, CLASS, BOAR
                             self.initial_greeting_done = True
                             was_interrupted = self.interrupted_turn
                             self.interrupted_turn = False
+                            self.ai_turn_in_flight = False
 
                             ai_text = _INTERNAL_META_RE.sub(" ", self.current_ai_transcript).strip()
                             user_text = (self.current_user_transcript or self.last_user_query).strip()
 
                             if not was_greeting and not was_interrupted and ai_text and user_text:
-                                try:
-                                    await asyncio.to_thread(
-                                        chroma_journey_service.log_interaction,
-                                        self.user_id,
-                                        user_text,
-                                        ai_text,
-                                        self.subject if self.mode == "viva" else "Voice Mentor",
-                                        self.category,
-                                        "viva" if self.mode == "viva" else "voice_live",
-                                        "voice",
-                                    )
-                                except Exception as err:
-                                    print(f"[ChromaLive] log error: {err}")
+                                asyncio.create_task(self._log_turn_background(user_text, ai_text))
 
                             self.current_ai_transcript = ""
                             self.current_user_transcript = ""
