@@ -132,12 +132,19 @@ class _FlashcardsScreenState extends State<FlashcardsScreen>
     } else {
       base = StaticCurriculum.getChapters(effectiveClass, subject);
     }
+<<<<<<< HEAD
+    if (_chaptersBySubject.containsKey(subject) && _chaptersBySubject[subject]!.isNotEmpty) {
+      return _chaptersBySubject[subject]!;
+    }
+    return StaticCurriculum.getChapters(effectiveClass, subject);
+=======
     return CurriculumCatalog.ensureMinimumChapters(
       effectiveClass,
       subject,
       base,
       minCount: 10,
     );
+>>>>>>> 609afef8f3720ca8097dd02e1f815d32612cb378
   }
 
   @override
