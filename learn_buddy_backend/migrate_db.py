@@ -25,6 +25,10 @@ def run_safe(conn, sql: str, description: str):
         conn.commit()
         print(f"OK: {description}")
     except Exception as e:
+        try:
+            conn.rollback()
+        except Exception:
+            pass
         print(f"Skipped ({description}): {e}")
 
 
@@ -57,6 +61,37 @@ def main():
             "ALTER TABLE users ADD COLUMN auth_provider VARCHAR NOT NULL DEFAULT 'email'",
             "add users.auth_provider",
         )
+        is_pg = engine.url.drivername.startswith("postgres")
+        pct_col_type = "DOUBLE PRECISION" if is_pg else "REAL"
+        run_safe(
+            conn,
+            f"ALTER TABLE users ADD COLUMN previous_class_percentage {pct_col_type}",
+            "add users.previous_class_percentage",
+        )
+        if is_pg:
+            run_safe(
+                conn,
+                """
+                UPDATE users
+                SET previous_class_percentage = CAST(marksheet_data->>'percentage' AS DOUBLE PRECISION)
+                WHERE previous_class_percentage IS NULL
+                  AND marksheet_data IS NOT NULL
+                  AND marksheet_data->>'percentage' IS NOT NULL
+                """,
+                "backfill users.previous_class_percentage from marksheet_data",
+            )
+        else:
+            run_safe(
+                conn,
+                """
+                UPDATE users
+                SET previous_class_percentage = CAST(json_extract(marksheet_data, '$.percentage') AS REAL)
+                WHERE previous_class_percentage IS NULL
+                  AND marksheet_data IS NOT NULL
+                  AND json_extract(marksheet_data, '$.percentage') IS NOT NULL
+                """,
+                "backfill users.previous_class_percentage from marksheet_data (sqlite)",
+            )
 
     print("Done.")
 

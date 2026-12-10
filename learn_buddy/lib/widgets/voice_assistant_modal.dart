@@ -77,7 +77,24 @@ class _VoiceAssistantModalState extends State<VoiceAssistantModal> {
     final name = (user?['name'] ?? 'Student').toString();
     final userId = user?['id']?.toString();
     final studentClass = (user?['student_class'] as num?)?.toInt() ?? 10;
+    final board = user?['board']?.toString();
+    final school = user?['school']?.toString();
     final stream = user?['stream']?.toString();
+    final subjectsCsv = ((user?['subjects'] as List?) ?? [])
+        .map((e) => e.toString().trim())
+        .where((e) => e.isNotEmpty)
+        .join(',');
+    final prevPctRaw = user?['previous_class_percentage'] ??
+        (user?['marksheet_data'] is Map ? user!['marksheet_data']['percentage'] : null);
+    final prevPct = prevPctRaw is num ? prevPctRaw.toDouble() : null;
+    final weakCsv = ((user?['weak_subjects'] as List?) ?? [])
+        .map((e) => e.toString().trim())
+        .where((e) => e.isNotEmpty)
+        .join(',');
+    final strongCsv = ((user?['strong_subjects'] as List?) ?? [])
+        .map((e) => e.toString().trim())
+        .where((e) => e.isNotEmpty)
+        .join(',');
     final lang = languageNotifier.value == 'hi' ? 'hi' : 'hinglish';
     if (!mounted) return;
     setState(() {
@@ -92,7 +109,13 @@ class _VoiceAssistantModalState extends State<VoiceAssistantModal> {
       userId: userId,
       token: token,
       studentClass: studentClass,
+      board: board,
+      school: school,
       stream: stream,
+      subjects: subjectsCsv.isNotEmpty ? subjectsCsv : null,
+      previousClassPercentage: prevPct,
+      weakSubjects: weakCsv.isNotEmpty ? weakCsv : null,
+      strongSubjects: strongCsv.isNotEmpty ? strongCsv : null,
       baseUrl: ApiConfig.baseUrl,
       onStateChange: (stateStr) {
         if (!mounted) return;

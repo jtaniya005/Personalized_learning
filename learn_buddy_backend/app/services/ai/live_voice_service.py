@@ -1,6 +1,7 @@
 import asyncio
 import base64
 import re
+import time
 from typing import Dict, List, Optional
 
 from fastapi import WebSocket, WebSocketDisconnect
@@ -10,7 +11,11 @@ from app.core.config import settings
 from app.services.ai.categorization_service import CATEGORIES
 from app.services.ai.chroma_service import chroma_journey_service
 from app.services.ai.gemini_service import TONE_INSTRUCTIONS, gemini_mentor_service, get_gemini_client
-from app.services.ai.mentor_graph import _fetch_career_rag_context, mentor_graph_service
+from app.services.ai.mentor_graph import (
+    _fetch_career_rag_context,
+    format_marksheet_summary,
+    mentor_graph_service,
+)
 from app.services.ai.prompt_manager import prompt_manager
 from app.services.ai.rag_service import rag_service
 
@@ -19,8 +24,10 @@ _INTERNAL_META_RE = re.compile(
     re.IGNORECASE,
 )
 
-# Reassuring spoken filler lines played immediately when accessing Pinecone knowledge
-# so the student never feels any awkward silence or delay.
+# Canonical single Gemini Live male voice used consistently across the entire portal
+UNIFIED_LIVE_VOICE = "Puck"
+
+# Reassuring filler cache (kept only for backward-compatible startup import; audio is spoken natively by Gemini Live)
 _FILLER_TEXTS: Dict[str, str] = {
     "hi": "एक सेकंड रुकिए, मैं आपके लिए बेहतर जानकारी जुटा रहा हूँ।",
     "hinglish": "Ek second ruko, main aapke liye behtar jankari juta raha hoon.",
@@ -85,6 +92,8 @@ class UnifiedLiveAudioSession:
         school: Optional[str] = None,
         stream: Optional[str] = None,
         subjects: Optional[List[str]] = None,
+        previous_class_percentage: Optional[float] = None,
+        marksheet_data: Optional[dict] = None,
         category: str = "average",
         weak_subjects: Optional[List[str]] = None,
         strong_subjects: Optional[List[str]] = None,
@@ -95,7 +104,7 @@ class UnifiedLiveAudioSession:
         self.ws = websocket
         self.mode = mode or "mentor"
         self.language = language or "hi"
-        self.voice = voice or "Puck"
+        self.voice = UNIFIED_LIVE_VOICE
         self.student_name = (student_name or "Student").strip()
         self.user_id = str(user_id or self.student_name or "guest_student").strip()
         self.student_class = int(student_class or 10)
@@ -103,6 +112,8 @@ class UnifiedLiveAudioSession:
         self.school = school or ""
         self.stream = stream or ("General (Class 10)" if self.student_class == 10 else "Science")
         self.subjects = list(subjects or [])
+        self.previous_class_percentage = previous_class_percentage
+        self.marksheet_data = dict(marksheet_data or {})
         self.category = category or "average"
         self.weak_subjects = list(weak_subjects or [])
         self.strong_subjects = list(strong_subjects or [])
@@ -117,6 +128,7 @@ class UnifiedLiveAudioSession:
         self.current_user_transcript = ""
         self.current_ai_transcript = ""
         self.ai_spoke_this_turn = False
+        self.filler_sent_this_turn = False
 
     def _build_system_prompt(self, past_memory_str: str) -> str:
         cat_info = CATEGORIES.get(self.category, CATEGORIES["average"])
@@ -128,29 +140,52 @@ class UnifiedLiveAudioSession:
                 topic=self.topic,
                 language=self.language,
             )
+            enrolled_str = (
+                ", ".join(self.subjects)
+                if self.subjects
+                else f"Standard Class {self.student_class} subjects"
+            )
             return f"""{base}
 
 STUDENT PROFILE:
 - Name: {self.student_name}
-- Class: Class {self.student_class} ({self.stream})
-- Viva Subject: {self.subject}
-- Viva Topic: {self.topic}
-Keep spoken responses crisp (2-3 natural sentences), warm, and ask one sharp cross-question per turn. Never use markdown symbols or mention internal tools."""
+- Class: Class {self.student_class} ({self.board}, {self.stream})
+- Student's Enrolled Subjects: {enrolled_str}
+- SELECTED VIVA REVISION SUBJECT (LOCKED): {self.subject}
+- SELECTED TOPIC / CHAPTER: {self.topic}
+
+STRICT SUBJECT LOCK (NON-NEGOTIABLE):
+- The student specifically chose **{self.subject}** for this oral revision session.
+- You MUST ask oral revision questions STRICTLY about **{self.subject}** (especially **{self.topic}**) for Class {self.student_class}.
+- NEVER ask questions from any other subject. If the student drifts off-topic, warmly bring them back to **{self.subject}**.
+- Ask ONE crisp revision question per turn, give immediate encouraging feedback on their spoken answer, and move smoothly to the next **{self.subject}** question.
+- Keep spoken responses crisp (2–3 natural sentences). Never use markdown symbols or mention internal tools."""
 
         voice_skill = prompt_manager.get_voice_live_prompt(language=self.language)
+        prev_pct, marks_summary, derived_weak, derived_strong = format_marksheet_summary(
+            self.marksheet_data,
+            self.previous_class_percentage,
+        )
+        effective_weak = self.weak_subjects or derived_weak
+        effective_strong = self.strong_subjects or derived_strong
+        prev_class_label = "Class 9th" if self.student_class == 10 else "Class 11th"
+        prev_pct_str = f"{round(prev_pct, 2)}%" if prev_pct is not None else "Not provided yet"
+
         return f"""{voice_skill}
 
-STUDENT PROFILE (ALREADY KNOWN — NEVER ASK THE STUDENT THEIR NAME, CLASS, BOARD OR STREAM):
+STUDENT PROFILE (ALREADY KNOWN — NEVER ASK THE STUDENT THEIR NAME, CLASS, BOARD, STREAM, PREVIOUS MARKS, OR WEAK SUBJECTS):
 - Student Name: {self.student_name}
 - Current Class: Class {self.student_class}
 - Board: {self.board}
 {f"- School: {self.school}" if self.school else ""}
 - Stream: {self.stream}
 - Enrolled Subjects: {', '.join(self.subjects) if self.subjects else 'Standard Class ' + str(self.student_class) + ' subjects'}
+- Previous Class ({prev_class_label}) Overall Percentage: {prev_pct_str}
+{f"- Previous Class Subject-wise Marks: {marks_summary}" if marks_summary else "- Previous Class Subject-wise Marks: Not uploaded yet"}
 - Academic Performance Tier: {cat_info['title']} ({cat_info.get('title_hi', '')}) — {cat_info.get('prompt_tone', '')}
 - Preferred Mentor Tone ({self.buddy_tone}): {tone_guide}
-- Weak / Priority Subjects: {', '.join(self.weak_subjects) if self.weak_subjects else 'None flagged yet'}
-- Strong Subjects: {', '.join(self.strong_subjects) if self.strong_subjects else 'General'}
+- Weak / Priority Subjects (Give extra care & step-by-step clarity here): {', '.join(effective_weak) if effective_weak else 'None flagged yet'}
+- Strong Subjects: {', '.join(effective_strong) if effective_strong else 'General'}
 {f"STUDENT PAST LEARNING JOURNEY (ChromaDB Memory — use naturally for continuity):" + chr(10) + past_memory_str if past_memory_str else ""}
 """
 
@@ -234,74 +269,109 @@ STUDENT PROFILE (ALREADY KNOWN — NEVER ASK THE STUDENT THEIR NAME, CLASS, BOAR
         first_name = self.student_name.split()[0] if self.student_name else "Dost"
         if self.mode == "viva":
             if self.language == "hi":
-                return f"नमस्ते {first_name}! Teach Buddy Oral Viva में आपका स्वागत है। आज का टॉपिक है {self.subject} से {self.topic}। चलिए, इसे अपने शब्दों में समझाइए!"
+                return f"नमस्ते {first_name}! मैं midnight_skipper हूँ। आज हम {self.subject} के {self.topic} का Oral Revision करेंगे — चलिए, सबसे पहले {self.topic} का मुख्य concept अपने शब्दों में बताइए!"
             if self.language == "hinglish":
-                return f"Namaste {first_name}! Welcome to Teach Buddy Oral Viva! Aaj aap mujhe {self.subject} ka topic {self.topic} apne words mein samjhaiye. Shuru karo!"
-            return f"Hello {first_name}! Welcome to Teach Buddy Oral Viva. Today you are teaching me {self.topic} from {self.subject}. Go ahead and explain it in your own words!"
+                return f"Namaste {first_name}! Main midnight_skipper hoon. Aaj hum sirf {self.subject} ({self.topic}) ka Oral Viva revision karenge — chalo shuru karte hain, mujhe {self.topic} ka main concept apne words mein batao!"
+            return f"Hey {first_name}! I'm midnight_skipper. Today's Oral Viva revision is strictly for {self.subject}, focusing on {self.topic}. To kick off, explain the core idea of {self.topic} in your own words!"
 
         if self.language == "hi":
-            return f"नमस्ते {first_name}! मैं आपका Learn Buddy बोल रहा हूँ। आपकी Class {self.student_class} की तैयारी में आज किसी chapter का doubt clear करना है, career या college के बारे में जानना है, या study plan बनाना है? बेझिझक पूछो!"
+            return f"नमस्ते {first_name}! मैं midnight_skipper बोल रहा हूँ। आपकी Class {self.student_class} के किस doubt, career या study plan में मदद करूँ?"
         if self.language == "hinglish":
-            return f"Namaste {first_name}! Main aapka Learn Buddy bol raha hoon. Aapki Class {self.student_class} ki preparation mein aaj koi doubt solve karna hai, career ya college ke baare mein jaanna hai, ya study plan banana hai? Bolo!"
-        return f"Hey {first_name}! I'm Learn Buddy. Ready to help with your Class {self.student_class} doubts, careers, colleges, or study plan — what would you like to ask today?"
+            return f"Namaste {first_name}! Main midnight_skipper bol raha hoon. Class {self.student_class} ke kis doubt, career ya study plan mein help karoon?"
+        return f"Hey {first_name}! I'm midnight_skipper. How can I help with your Class {self.student_class} doubts, career, or study plan today?"
 
-    async def run(self):
-        client = get_gemini_client()
-
-        journey = await asyncio.to_thread(
-            chroma_journey_service.get_journey_context,
-            self.user_id,
-            f"Class {self.student_class} {self.stream} doubts career college study plan",
-            3,
-            4,
-        )
-        past_memory_str = journey.get("summary_text", "")
-        sys_prompt = self._build_system_prompt(past_memory_str)
-
-        config = types.LiveConnectConfig(
-            response_modalities=[types.Modality.AUDIO],
-            input_audio_transcription=types.AudioTranscriptionConfig(),
-            output_audio_transcription=types.AudioTranscriptionConfig(),
-            system_instruction=types.Content(
+    def _build_live_config(self, sys_prompt: str, *, include_fast_tuning: bool = True) -> types.LiveConnectConfig:
+        kwargs = {
+            "response_modalities": [types.Modality.AUDIO],
+            "input_audio_transcription": types.AudioTranscriptionConfig(),
+            "output_audio_transcription": types.AudioTranscriptionConfig(),
+            "system_instruction": types.Content(
                 parts=[types.Part.from_text(text=sys_prompt)]
             ),
-            speech_config=types.SpeechConfig(
+            "speech_config": types.SpeechConfig(
                 voice_config=types.VoiceConfig(
                     prebuilt_voice_config=types.PrebuiltVoiceConfig(
                         voice_name=self.voice
                     )
                 )
             ),
-            tools=self._build_tools(),
+            "tools": self._build_tools(),
+        }
+        if include_fast_tuning:
+            kwargs["realtime_input_config"] = types.RealtimeInputConfig(
+                automatic_activity_detection=types.AutomaticActivityDetection(
+                    end_of_speech_sensitivity=types.EndSensitivity.END_SENSITIVITY_HIGH,
+                    silence_duration_ms=300,
+                )
+            )
+            kwargs["thinking_config"] = types.ThinkingConfig(thinking_budget=0)
+            # Sliding-window compression prevents long voice sessions from cutting off mid-conversation
+            if hasattr(types, "ContextWindowCompressionConfig") and hasattr(types, "SlidingWindow"):
+                kwargs["context_window_compression"] = types.ContextWindowCompressionConfig(
+                    sliding_window=types.SlidingWindow()
+                )
+        return types.LiveConnectConfig(**kwargs)
+
+    async def _run_live_session(self, session) -> None:
+        self.is_running = True
+        await self.ws.send_json({
+            "type": "session_connected",
+            "mode": self.mode,
+            "model": self.live_model,
+        })
+
+        init_greeting = self._initial_greeting()
+        recv_task = asyncio.create_task(self._client_to_gemini(session))
+        send_task = asyncio.create_task(self._gemini_to_client(session))
+
+        await session.send(
+            input=(
+                f"You are midnight_skipper (created by Taniya Joshi). Warmly speak this short greeting immediately "
+                f"and wait for the student's question: '{init_greeting}'"
+            ),
+            end_of_turn=True,
         )
 
+        _, pending = await asyncio.wait(
+            [recv_task, send_task],
+            return_when=asyncio.FIRST_COMPLETED,
+        )
+        for task in pending:
+            task.cancel()
+
+    async def run(self):
+        client = get_gemini_client()
+
+        past_memory_str = ""
         try:
-            async with client.aio.live.connect(model=self.live_model, config=config) as session:
-                self.is_running = True
-                await self.ws.send_json({
-                    "type": "session_connected",
-                    "mode": self.mode,
-                    "model": self.live_model,
-                })
+            journey = await asyncio.wait_for(
+                asyncio.to_thread(
+                    chroma_journey_service.get_journey_context,
+                    self.user_id,
+                    f"Class {self.student_class} {self.stream} doubts career college study plan",
+                    2,
+                    2,
+                ),
+                timeout=1.2,
+            )
+            past_memory_str = journey.get("summary_text", "")
+        except Exception as mem_err:
+            print(f"[GeminiLive] Skipping slow memory preload for faster startup: {mem_err}")
 
-                init_greeting = self._initial_greeting()
-                recv_task = asyncio.create_task(self._client_to_gemini(session))
-                send_task = asyncio.create_task(self._gemini_to_client(session))
+        sys_prompt = self._build_system_prompt(past_memory_str)
 
-                await session.send(
-                    input=(
-                        f"You are Learn Buddy. Warmly speak this short greeting to start the call, "
-                        f"and wait for the student's question: '{init_greeting}'"
-                    ),
-                    end_of_turn=True,
-                )
-
-                _, pending = await asyncio.wait(
-                    [recv_task, send_task],
-                    return_when=asyncio.FIRST_COMPLETED,
-                )
-                for task in pending:
-                    task.cancel()
+        try:
+            config = self._build_live_config(sys_prompt, include_fast_tuning=True)
+            try:
+                async with client.aio.live.connect(model=self.live_model, config=config) as session:
+                    await self._run_live_session(session)
+            except Exception as tuning_err:
+                if self.is_running:
+                    raise
+                print(f"[GeminiLive] Retrying without fast-tuning config ({tuning_err})")
+                fallback_config = self._build_live_config(sys_prompt, include_fast_tuning=False)
+                async with client.aio.live.connect(model=self.live_model, config=fallback_config) as session:
+                    await self._run_live_session(session)
         except WebSocketDisconnect:
             pass
         except Exception as e:
@@ -360,15 +430,18 @@ STUDENT PROFILE (ALREADY KNOWN — NEVER ASK THE STUDENT THEIR NAME, CLASS, BOAR
 
     async def _send_reassuring_filler(self) -> None:
         """
-        Immediately sends a reassuring spoken filler ("Main aapke liye behtar jankari juta raha hoon...")
-        while Pinecone / LangGraph retrieves rich info, only if Gemini hasn't already spoken on this turn.
+        Marks tool-fetch state at most once per turn without pushing any Hindi/filler
+        sentence onto the UI screen and without playing a duplicate Edge-TTS voice.
+        Gemini Live's own single male voice (Puck) speaks naturally while tools run.
         """
+        if self.filler_sent_this_turn:
+            return
+        self.filler_sent_this_turn = True
         try:
-            filler_text, filler_b64 = await get_cached_filler(self.language)
             await self.ws.send_json({
                 "type": "fetching_info",
-                "text": filler_text,
-                "audio_base64": None if self.ai_spoke_this_turn else filler_b64,
+                "text": "",
+                "audio_base64": None,
             })
         except Exception as e:
             print(f"[GeminiLive] filler send note: {e}")
@@ -378,22 +451,48 @@ STUDENT PROFILE (ALREADY KNOWN — NEVER ASK THE STUDENT THEIR NAME, CLASS, BOAR
         query_val = str((args or {}).get("query") or "").strip()
         print(f"[GeminiLive][ServerTool] user={self.user_id} tool={name} query={query_val[:80]!r}")
 
-        # Immediately reassure the student while Pinecone / knowledge lookup runs
+        # Show visual fetching hint at most once per turn while lookup runs
         if name in ("get_career_and_college_info", "get_syllabus_and_faq_info", "consult_mentor_brain"):
             await self._send_reassuring_filler()
 
         if name == "get_career_and_college_info":
-            rag_ctx, _ = await asyncio.to_thread(
-                _fetch_career_rag_context,
-                query_val or "career and college options",
-                self.student_class,
-                self.stream,
-            )
+            t0 = time.time()
+            lookup_timeout = 30.0 if rag_service.model is None else 10.0
+            try:
+                rag_ctx, grounded = await asyncio.wait_for(
+                    asyncio.to_thread(
+                        _fetch_career_rag_context,
+                        query_val or "career and college options",
+                        self.student_class,
+                        self.stream,
+                    ),
+                    timeout=lookup_timeout,
+                )
+                print(
+                    f"[GeminiLive][Pinecone] tool=get_career_and_college_info "
+                    f"chars={len(rag_ctx)} grounded={grounded} elapsed={(time.time()-t0)*1000:.0f}ms"
+                )
+            except Exception as err:
+                print(f"[GeminiLive] career lookup timeout/fallback: {err}")
+                rag_ctx = f"Standard verified Indian Class {self.student_class} ({self.stream}) career paths and entrance exams apply."
             return {"verified_career_and_college_info": rag_ctx}
 
         if name == "get_syllabus_and_faq_info":
+            t0 = time.time()
+            lookup_timeout = 30.0 if rag_service.model is None else 10.0
             enriched_q = f"Class {self.student_class} {self.stream} {query_val}".strip()
-            syl_ctx = await asyncio.to_thread(rag_service.search_syllabus_and_faqs, enriched_q)
+            try:
+                syl_ctx = await asyncio.wait_for(
+                    asyncio.to_thread(rag_service.search_syllabus_and_faqs, enriched_q),
+                    timeout=lookup_timeout,
+                )
+                print(
+                    f"[GeminiLive][Pinecone] tool=get_syllabus_and_faq_info "
+                    f"chars={len(syl_ctx)} elapsed={(time.time()-t0)*1000:.0f}ms"
+                )
+            except Exception as err:
+                print(f"[GeminiLive] syllabus lookup timeout/fallback: {err}")
+                syl_ctx = ""
             return {
                 "verified_syllabus_and_faq_info": syl_ctx
                 or f"Standard NCERT Class {self.student_class} syllabus guidelines apply for {query_val}."
@@ -421,6 +520,8 @@ STUDENT PROFILE (ALREADY KNOWN — NEVER ASK THE STUDENT THEIR NAME, CLASS, BOAR
                 school=self.school,
                 stream=self.stream,
                 subjects=self.subjects,
+                previous_class_percentage=self.previous_class_percentage,
+                marksheet_data=self.marksheet_data,
                 performance_category=self.category,
                 weak_subjects=self.weak_subjects,
                 strong_subjects=self.strong_subjects,
@@ -434,6 +535,16 @@ STUDENT PROFILE (ALREADY KNOWN — NEVER ASK THE STUDENT THEIR NAME, CLASS, BOAR
 
         return {"info": "No data available."}
 
+    async def _safe_execute_silent_tool(self, name: str, args: dict) -> dict:
+        """Never lets an individual tool exception tear down the active Gemini Live voice session."""
+        try:
+            return await self._execute_silent_tool(name, args)
+        except Exception as err:
+            print(f"[GeminiLive] Tool '{name}' safe fallback after error: {err}")
+            return {
+                "info": "Could not fetch external details right now; answer smoothly using your Class 10/12 NCERT mentor knowledge."
+            }
+
     async def _gemini_to_client(self, session):
         while self.is_running:
             try:
@@ -441,21 +552,26 @@ STUDENT PROFILE (ALREADY KNOWN — NEVER ASK THE STUDENT THEIR NAME, CLASS, BOAR
                     server_content = response.server_content
                     tool_call = response.tool_call
 
-                    # 1. Execute silent backend tools (with instant reassuring filler!)
-                    if tool_call is not None:
-                        fn_responses = []
-                        for call in tool_call.function_calls:
-                            tool_result = await self._execute_silent_tool(
-                                call.name,
-                                dict(call.args or {}),
-                            )
-                            fn_responses.append(
-                                types.FunctionResponse(
-                                    name=call.name,
-                                    id=call.id,
-                                    response=tool_result,
+                    # 1. Execute silent backend tools concurrently for minimum latency (error-isolated)
+                    if tool_call is not None and tool_call.function_calls:
+                        calls = list(tool_call.function_calls)
+                        tool_results = await asyncio.gather(
+                            *(
+                                self._safe_execute_silent_tool(
+                                    call.name,
+                                    dict(call.args or {}),
                                 )
+                                for call in calls
                             )
+                        )
+                        fn_responses = [
+                            types.FunctionResponse(
+                                name=call.name,
+                                id=call.id,
+                                response=tool_result,
+                            )
+                            for call, tool_result in zip(calls, tool_results)
+                        ]
                         if fn_responses:
                             await session.send(
                                 input=types.LiveClientToolResponse(
@@ -534,6 +650,7 @@ STUDENT PROFILE (ALREADY KNOWN — NEVER ASK THE STUDENT THEIR NAME, CLASS, BOAR
                             self.current_user_transcript = ""
                             self.last_user_query = ""
                             self.ai_spoke_this_turn = False
+                            self.filler_sent_this_turn = False
 
                             await self.ws.send_json({"type": "turn_complete"})
             except asyncio.CancelledError:

@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:math';
 import 'package:flutter/material.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 import '../../state/app_settings.dart';
 import '../../theme/app_theme.dart';
 import '../../widgets/game_results_overlay.dart';
@@ -128,10 +129,21 @@ class _MemoryMatchGameState extends State<MemoryMatchGame> {
   void _checkWinCondition() {
     if (!_isMatched.contains(false)) {
       _gameTimer?.cancel();
+      _saveBestMoves(_moves);
       setState(() {
         _isGameOver = true;
       });
     }
+  }
+
+  Future<void> _saveBestMoves(int moves) async {
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      final prev = prefs.getInt('bb_best_memory');
+      if (prev == null || prev == 0 || moves < prev) {
+        await prefs.setInt('bb_best_memory', moves);
+      }
+    } catch (_) {}
   }
 
   String _formatTime(int seconds) {

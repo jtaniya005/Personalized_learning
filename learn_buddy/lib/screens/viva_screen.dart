@@ -1,15 +1,17 @@
 import 'dart:async';
-import 'dart:convert';
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:google_fonts/google_fonts.dart';
 import 'package:speech_to_text/speech_to_text.dart';
-import 'package:audioplayers/audioplayers.dart';
-import 'package:flutter_tts/flutter_tts.dart';
 
+import '../config/api_config.dart';
 import '../state/app_settings.dart';
 import '../theme/app_theme.dart';
 import '../models/flashcard_model.dart';
+import '../services/auth_service.dart';
 import '../services/learning_api_service.dart';
+import '../services/voice_assistant_service.dart';
+import '../services/web_audio_helper.dart';
 import '../widgets/lavender_widgets.dart';
 import '../widgets/waveform_visualizer.dart';
 import '../widgets/math_text.dart';
@@ -36,13 +38,14 @@ class _VivaScreenState extends State<VivaScreen> {
   final TextEditingController _inputController = TextEditingController();
   final ScrollController _scrollController = ScrollController();
   final SpeechToText _speech = SpeechToText();
-  final AudioPlayer _player = AudioPlayer();
-  final FlutterTts _tts = FlutterTts();
+  final VoiceAssistantService _voiceService = VoiceAssistantService();
 
   List<String> _subjects = ['Mathematics', 'Science', 'Social Science', 'English', 'Hindi'];
   Map<String, List<String>> _chaptersBySubject = {};
 
   bool _vivaStarted = false;
+  bool _isConnecting = false;
+  bool _usingLiveWs = false;
   bool _isListening = false;
   bool _isThinking = false;
   bool _isSpeaking = false;
@@ -52,6 +55,8 @@ class _VivaScreenState extends State<VivaScreen> {
   bool _speechReady = false;
   String _language = 'hinglish';
   String _liveTranscript = '';
+  String _liveUserBuffer = '';
+  String _liveAiBuffer = '';
 
   int _listenSessionId = 0;
   int _submittedSessionId = -1;
@@ -59,7 +64,7 @@ class _VivaScreenState extends State<VivaScreen> {
   DateTime? _lastSubmittedAt;
 
   Timer? _silenceTimer;
-  StreamSubscription<void>? _playerCompleteSub;
+  StreamSubscription<bool>? _speakingSub;
 
   final List<Map<String, String>> _turns = []; // {'role': 'examiner'|'student', 'text': '...'}
   VivaScorecard? _scorecard;
@@ -71,18 +76,16 @@ class _VivaScreenState extends State<VivaScreen> {
     _initAudioAndTts();
   }
 
-  void _initAudioAndTts() {
-    _playerCompleteSub = _player.onPlayerComplete.listen((_) {
-      _onExaminerFinishedSpeaking();
-    });
-    _tts.setCompletionHandler(() {
-      _onExaminerFinishedSpeaking();
-    });
-    _tts.setCancelHandler(() {
-      if (mounted) setState(() => _isSpeaking = false);
-    });
-    _tts.setErrorHandler((_) {
-      _onExaminerFinishedSpeaking();
+  Future<void> _initAudioAndTts() async {
+    await _voiceService.init();
+    if (!mounted) return;
+    _speakingSub = _voiceService.speakingStream.listen((speaking) {
+      if (!mounted) return;
+      final wasSpeaking = _isSpeaking;
+      setState(() => _isSpeaking = speaking);
+      if (wasSpeaking && !speaking) {
+        _onExaminerFinishedSpeaking();
+      }
     });
   }
 
@@ -101,32 +104,53 @@ class _VivaScreenState extends State<VivaScreen> {
   Future<void> _loadStudentCurriculum() async {
     final data = await LearningApiService.loadStudentSubjectsAndChapters();
     if (!mounted) return;
-    final subs = List<String>.from(data.subjects);
-    if (widget.initialSubject != null &&
-        widget.initialSubject!.trim().isNotEmpty &&
-        !subs.contains(widget.initialSubject!.trim())) {
-      subs.insert(0, widget.initialSubject!.trim());
+
+    // Strictly restrict Viva subjects to the student's enrolled subjects from profile setup
+    final enrolledRaw = ((AuthService.currentUser?['subjects'] as List?) ?? [])
+        .map((e) => e.toString().trim())
+        .where((e) => e.isNotEmpty)
+        .toList();
+
+    final subs = <String>[];
+    final sourceList = enrolledRaw.isNotEmpty ? enrolledRaw : data.subjects;
+    for (final s in sourceList) {
+      if (!subs.any((e) => e.toLowerCase() == s.toLowerCase())) {
+        subs.add(s);
+      }
     }
+    if (subs.isEmpty) {
+      subs.addAll(['Mathematics', 'Science', 'Social Science', 'English', 'Hindi']);
+    }
+
+    final initialSub = widget.initialSubject?.trim();
+    final matchedInitial = (initialSub != null && initialSub.isNotEmpty)
+        ? subs.firstWhere(
+            (s) => s.toLowerCase() == initialSub.toLowerCase(),
+            orElse: () => subs.first,
+          )
+        : subs.first;
+
     setState(() {
       _subjects = subs;
       _chaptersBySubject = data.chaptersBySubject;
-      _subject = (widget.initialSubject != null && widget.initialSubject!.trim().isNotEmpty)
-          ? widget.initialSubject!.trim()
-          : _subjects.first;
+      _subject = matchedInitial;
       final chaps = _chaptersBySubject[_subject] ?? [];
       _topicController.text = (widget.initialTopic != null && widget.initialTopic!.trim().isNotEmpty)
           ? widget.initialTopic!.trim()
-          : (chaps.isNotEmpty ? chaps.first : '$_subject Core Concept');
+          : (chaps.isNotEmpty ? chaps.first : '$_subject Core Revision');
     });
   }
 
   @override
   void dispose() {
+    if (_usingLiveWs && kIsWeb) {
+      stopLiveVoiceSession();
+      _usingLiveWs = false;
+    }
     _silenceTimer?.cancel();
-    _playerCompleteSub?.cancel();
+    _speakingSub?.cancel();
     _speech.stop();
-    _player.dispose();
-    _tts.stop();
+    _voiceService.dispose();
     _scrollController.dispose();
     _topicController.dispose();
     _inputController.dispose();
@@ -135,33 +159,27 @@ class _VivaScreenState extends State<VivaScreen> {
 
   Future<void> _speakText(String text, {String? audioBase64}) async {
     if (!mounted) return;
-    setState(() => _isSpeaking = true);
-
     if (audioBase64 != null && audioBase64.isNotEmpty) {
-      try {
-        await _player.stop();
-        await _player.play(BytesSource(base64Decode(audioBase64)));
-        return;
-      } catch (_) {}
+      await _voiceService.playVoiceResponse(
+        VoiceResponse(
+          question: '',
+          reply: text,
+          audioBase64: audioBase64,
+          ttsProvider: 'edge_tts',
+        ),
+      );
+      return;
     }
 
-    // Fallback to device TTS so AI ALWAYS speaks aloud like a real examiner
-    try {
-      final clean = text
-          .replaceAll(RegExp(r'[\*\#`\$]'), '')
-          .replaceAll(RegExp(r'\s+'), ' ')
-          .trim();
-      await _tts.setLanguage(_language == 'en' ? 'en-IN' : 'hi-IN');
-      await _tts.setSpeechRate(0.5);
-      await _tts.speak(clean);
-    } catch (_) {
-      _onExaminerFinishedSpeaking();
-    }
+    // Use the exact same portal backend male mentor voice (/api/tts)
+    await _voiceService.speakText(
+      text,
+      language: _language == 'en' ? 'en' : 'hinglish',
+    );
   }
 
   Future<void> _stopSpeaking() async {
-    await _player.stop();
-    await _tts.stop();
+    await _voiceService.stopSpeaking();
     if (mounted) setState(() => _isSpeaking = false);
   }
 
@@ -178,20 +196,146 @@ class _VivaScreenState extends State<VivaScreen> {
     }
   }
 
-  void _startViva() {
-    final topic = _topicController.text.trim();
-    if (topic.isEmpty) return;
-    final greeting =
-        'Namaste! Today YOU are the teacher for "$topic" in $_subject. Go ahead and explain the main concept to me in your own words — whenever you pause, I will ask my next question!';
+  Future<void> _startWebLiveViva(String topic) async {
+    final user = AuthService.currentUser;
+    final token = await AuthService.getAccessToken();
+    final studentClass = (user?['student_class'] as num?)?.toInt() ?? 10;
+    final studentName = (user?['name'] ?? 'Student').toString();
+    final userId = (user?['id'] ?? studentName).toString();
+    final board = (user?['board'] ?? 'CBSE').toString();
+    final school = (user?['school'] ?? '').toString();
+    final stream = (user?['stream'] ?? '').toString();
+    final subjectsStr = _subjects.join(',');
+    final prevPctRaw = user?['previous_class_percentage'];
+    final prevPct = prevPctRaw is num ? prevPctRaw.toDouble() : null;
+    final weakStr = ((user?['weak_subjects'] as List?) ?? []).map((e) => e.toString()).join(',');
+    final strongStr = ((user?['strong_subjects'] as List?) ?? []).map((e) => e.toString()).join(',');
+
+    _liveUserBuffer = '';
+    _liveAiBuffer = '';
+
     setState(() {
       _vivaStarted = true;
+      _usingLiveWs = true;
+      _isConnecting = true;
+      _isListening = false;
+      _isSpeaking = false;
+      _isThinking = false;
+      _scorecard = null;
+      _turns.clear();
+    });
+
+    startLiveVoiceSession(
+      baseUrl: ApiConfig.baseUrl,
+      language: _language,
+      voice: 'Puck',
+      name: studentName,
+      userId: userId,
+      token: token,
+      studentClass: studentClass,
+      board: board,
+      school: school,
+      stream: stream,
+      subjects: subjectsStr,
+      previousClassPercentage: prevPct,
+      weakSubjects: weakStr,
+      strongSubjects: strongStr,
+      mode: 'viva',
+      subject: _subject,
+      topic: topic,
+      onStateChange: (state) {
+        if (!mounted || !_usingLiveWs) return;
+        setState(() {
+          if (state == 'connecting') {
+            _isConnecting = true;
+            _isListening = false;
+            _isSpeaking = false;
+          } else if (state == 'listening') {
+            _isConnecting = false;
+            _isListening = true;
+            _isSpeaking = false;
+            _isThinking = false;
+          } else if (state == 'speaking') {
+            _isConnecting = false;
+            _isListening = false;
+            _isSpeaking = true;
+            _isThinking = false;
+          } else {
+            _isConnecting = false;
+            _isListening = false;
+            _isSpeaking = false;
+          }
+        });
+      },
+      onUserTranscript: (chunk) {
+        if (!mounted || !_usingLiveWs) return;
+        _liveUserBuffer += chunk;
+      },
+      onTranscript: (chunk) {
+        if (!mounted || !_usingLiveWs) return;
+        _liveAiBuffer += chunk;
+      },
+      onTurnComplete: () {
+        if (!mounted || !_usingLiveWs) return;
+        final userText = _liveUserBuffer.trim();
+        final aiText = _liveAiBuffer.trim();
+        _liveUserBuffer = '';
+        _liveAiBuffer = '';
+        if (userText.isEmpty && aiText.isEmpty) return;
+        setState(() {
+          if (userText.isNotEmpty) {
+            _turns.add({'role': 'student', 'text': userText});
+          }
+          if (aiText.isNotEmpty) {
+            _turns.add({'role': 'examiner', 'text': aiText});
+          }
+        });
+        _scrollToBottom();
+      },
+      onStatusHint: (_) {},
+      onAudioLevel: (_) {},
+      onError: (err) {
+        debugPrint('[Viva] Live WS fallback ($err)');
+        if (!mounted || !_usingLiveWs) return;
+        stopLiveVoiceSession();
+        _usingLiveWs = false;
+        setState(() {
+          _isConnecting = false;
+          _isListening = false;
+          _isSpeaking = false;
+        });
+        _startFallbackViva(topic);
+      },
+      onDetailsUpdated: (_) {},
+    );
+  }
+
+  void _startFallbackViva(String topic) {
+    final greeting =
+        'Namaste! Main midnight_skipper hoon. Today we will revise "$_subject" ($topic). Explain the core concept in your own words — whenever you pause, I will ask my next $_subject revision question!';
+    setState(() {
+      _vivaStarted = true;
+      _usingLiveWs = false;
+      _isConnecting = false;
       _scorecard = null;
       _turns.clear();
       _turns.add({'role': 'examiner', 'text': greeting});
     });
     _scrollToBottom();
-    // Speak greeting aloud -> automatically starts listening when greeting ends
     _speakText(greeting);
+  }
+
+  void _startViva() {
+    final topic = _topicController.text.trim().isNotEmpty
+        ? _topicController.text.trim()
+        : '$_subject Core Revision';
+    _topicController.text = topic;
+
+    if (kIsWeb) {
+      _startWebLiveViva(topic);
+      return;
+    }
+    _startFallbackViva(topic);
   }
 
   Future<void> _startListening() async {
@@ -313,6 +457,18 @@ class _VivaScreenState extends State<VivaScreen> {
   }
 
   Future<void> _toggleMic() async {
+    if (_usingLiveWs && kIsWeb) {
+      if (_isSpeaking) {
+        interruptLiveVoiceSession();
+        setState(() {
+          _isSpeaking = false;
+          _isListening = true;
+        });
+      } else if (!_isListening && !_isConnecting) {
+        await _startWebLiveViva(_topicController.text.trim());
+      }
+      return;
+    }
     if (_isSpeaking) {
       // Human barge-in: interrupt AI and start listening immediately
       await _stopSpeaking();
@@ -370,14 +526,46 @@ class _VivaScreenState extends State<VivaScreen> {
   }
 
   Future<void> _finishAndEvaluate() async {
+    // Flush any live transcript buffers and cleanly stop active Live Voice stream
+    if (_liveUserBuffer.trim().isNotEmpty) {
+      _turns.add({'role': 'student', 'text': _liveUserBuffer.trim()});
+      _liveUserBuffer = '';
+    }
+    if (_liveAiBuffer.trim().isNotEmpty) {
+      _turns.add({'role': 'examiner', 'text': _liveAiBuffer.trim()});
+      _liveAiBuffer = '';
+    }
+    if (_usingLiveWs && kIsWeb) {
+      stopLiveVoiceSession();
+      _usingLiveWs = false;
+    } else {
+      await _stopSpeaking();
+      if (_speech.isListening) {
+        try { await _speech.stop(); } catch (_) {}
+      }
+    }
+
     if (_turns.where((t) => t['role'] == 'student').isEmpty) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Please explain at least one point before evaluating!')),
-      );
+      if (mounted) {
+        setState(() {
+          _isConnecting = false;
+          _isListening = false;
+          _isSpeaking = false;
+          _vivaStarted = false;
+        });
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('Answer at least one viva question before scoring!')),
+        );
+      }
       return;
     }
 
-    setState(() => _isEvaluating = true);
+    setState(() {
+      _isConnecting = false;
+      _isListening = false;
+      _isSpeaking = false;
+      _isEvaluating = true;
+    });
     final transcript = _turns.map((t) => '${t['role'] == 'student' ? 'Student' : 'Examiner'}: ${t['text']}').join('\n');
 
     final card = await LearningApiService.evaluateViva(
@@ -496,7 +684,7 @@ class _VivaScreenState extends State<VivaScreen> {
         foregroundColor: isAvatarCallMode ? Colors.white : null,
         elevation: 0,
         title: Text(
-          'Teach Buddy • Oral Viva',
+          'Oral Viva · midnight_skipper',
           style: GoogleFonts.poppins(
             fontWeight: FontWeight.w700,
             color: isAvatarCallMode ? Colors.white : AppColors.textDark,
@@ -545,7 +733,7 @@ class _VivaScreenState extends State<VivaScreen> {
                   const SizedBox(width: 12),
                   Expanded(
                     child: Text(
-                      'Feynman Technique Oral Viva',
+                      'Live Voice Subject Revision',
                       style: GoogleFonts.poppins(fontSize: 18, fontWeight: FontWeight.w700, color: Colors.white),
                     ),
                   ),
@@ -553,15 +741,20 @@ class _VivaScreenState extends State<VivaScreen> {
               ),
               const SizedBox(height: 10),
               Text(
-                'Explain a chapter out loud in Hindi, English, or Hinglish. Buddy acts as a friendly examiner, asks 3-5 cross-questions, and scores your clarity out of 10.',
+                'Pick one of your enrolled subjects below. midnight_skipper will conduct a real-time live voice revision strictly on that subject and score your answers out of 10.',
                 style: GoogleFonts.inter(fontSize: 13, color: Colors.white.withOpacity(0.92), height: 1.4),
               ),
             ],
           ),
         ),
         const SizedBox(height: 20),
-        Text('Select Subject', style: GoogleFonts.poppins(fontWeight: FontWeight.w600, color: AppColors.textDark)),
-        const SizedBox(height: 8),
+        Text('Choose Your Enrolled Subject', style: GoogleFonts.poppins(fontWeight: FontWeight.w600, color: AppColors.textDark)),
+        const SizedBox(height: 3),
+        Text(
+          'Only subjects from your profile are shown — AI will ask questions strictly from the selected subject.',
+          style: GoogleFonts.inter(fontSize: 11.5, color: AppColors.textMuted),
+        ),
+        const SizedBox(height: 10),
         Wrap(
           spacing: 8,
           runSpacing: 8,
@@ -660,17 +853,21 @@ class _VivaScreenState extends State<VivaScreen> {
     AvatarVoiceState avatarState;
     String statusLabel;
     Color statusColor;
-    if (_isListening) {
+    if (_isConnecting) {
+      avatarState = AvatarVoiceState.thinking;
+      statusLabel = 'Connecting...';
+      statusColor = const Color(0xFF7B6EF6);
+    } else if (_isListening) {
       avatarState = AvatarVoiceState.listening;
-      statusLabel = 'Listening to your explanation...';
+      statusLabel = 'Listening · Speak your $_subject answer';
       statusColor = const Color(0xFF22D3A6);
     } else if (_isThinking) {
       avatarState = AvatarVoiceState.thinking;
-      statusLabel = 'Mentor is evaluating your response...';
+      statusLabel = 'midnight_skipper is preparing next question...';
       statusColor = const Color(0xFFF59E0B);
     } else if (_isSpeaking) {
       avatarState = AvatarVoiceState.speaking;
-      statusLabel = 'Mentor is speaking · Tap avatar to interrupt';
+      statusLabel = 'midnight_skipper is speaking · Tap avatar to interrupt';
       statusColor = const Color(0xFF7B6EF6);
     } else {
       avatarState = AvatarVoiceState.idle;
@@ -682,7 +879,7 @@ class _VivaScreenState extends State<VivaScreen> {
     if (!_showTranscript) {
       return TalkingAvatarStage(
         voiceState: avatarState,
-        avatarName: 'AI Mentor',
+        avatarName: 'midnight_skipper',
         subtitle: '$_subject • ${_topicController.text.trim()} ($studentTurnsCount/4)',
         statusText: statusLabel,
         onAvatarOrMicTap: _toggleMic,

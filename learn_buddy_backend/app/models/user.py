@@ -1,4 +1,4 @@
-from sqlalchemy import Column, Integer, String, Boolean, DateTime, JSON, Text
+from sqlalchemy import Column, Integer, Float, String, Boolean, DateTime, JSON, Text
 from datetime import datetime
 from app.db.database import Base
 
@@ -23,6 +23,7 @@ class User(Base):
     board = Column(String, nullable=True)                        # CBSE, ICSE, State, etc.
     stream = Column(String, nullable=True)                       # Science (PCM/PCB), Commerce, Arts
     subjects = Column(JSON, nullable=False, default=list)        # Enrolled subjects list
+    previous_class_percentage = Column(Float, nullable=True)     # Previous class overall % (Class 9th / 11th)
 
     # Profile & Preferences
     avatar_index = Column(Integer, nullable=False, default=0)
@@ -56,3 +57,15 @@ class User(Base):
     is_active = Column(Boolean, nullable=False, default=True)
     created_at = Column(DateTime, default=datetime.utcnow)
     updated_at = Column(DateTime, default=datetime.utcnow, onupdate=datetime.utcnow)
+
+
+class EmailOTP(Base):
+    __tablename__ = "email_otps"
+
+    id = Column(String, primary_key=True, index=True)
+    email = Column(String(255), index=True, nullable=False)
+    otp_code = Column(String(6), nullable=False)
+    expires_at = Column(DateTime, nullable=False)
+    is_used = Column(Boolean, nullable=False, default=False)
+    attempts = Column(Integer, nullable=False, default=0)
+    created_at = Column(DateTime, nullable=False, default=datetime.utcnow)

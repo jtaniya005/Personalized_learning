@@ -76,6 +76,7 @@ class _ShimmerLoaderState extends State<ShimmerLoader>
 }
 
 /// Reusable skeleton card matching Lavender Cream card proportions.
+/// Adapts spacing cleanly to any height so it never overflows even in compact lists.
 class ShimmerCardSkeleton extends StatelessWidget {
   final double height;
   final double borderRadius;
@@ -88,28 +89,35 @@ class ShimmerCardSkeleton extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final isCompact = height < 92;
+    final pad = isCompact ? 12.0 : 16.0;
+    final iconBox = isCompact ? 38.0 : 46.0;
+
     return Container(
       height: height,
-      padding: const EdgeInsets.all(16),
+      padding: EdgeInsets.all(pad),
       decoration: BoxDecoration(
         color: AppColors.paperCard,
         borderRadius: BorderRadius.circular(borderRadius),
         border: Border.all(color: AppColors.cardBorder),
       ),
-      child: const Row(
+      child: Row(
         children: [
-          ShimmerLoader(width: 46, height: 46, borderRadius: 14),
-          SizedBox(width: 14),
+          ShimmerLoader(width: iconBox, height: iconBox, borderRadius: 12),
+          const SizedBox(width: 14),
           Expanded(
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               mainAxisAlignment: MainAxisAlignment.center,
+              mainAxisSize: MainAxisSize.min,
               children: [
-                ShimmerLoader(width: 110, height: 12, borderRadius: 6),
-                SizedBox(height: 8),
-                ShimmerLoader(width: double.infinity, height: 15, borderRadius: 6),
-                SizedBox(height: 8),
-                ShimmerLoader(width: 160, height: 10, borderRadius: 6),
+                ShimmerLoader(width: 110, height: isCompact ? 10 : 12, borderRadius: 6),
+                SizedBox(height: isCompact ? 6 : 8),
+                ShimmerLoader(width: double.infinity, height: isCompact ? 12 : 15, borderRadius: 6),
+                if (!isCompact) ...[
+                  const SizedBox(height: 8),
+                  const ShimmerLoader(width: 160, height: 10, borderRadius: 6),
+                ],
               ],
             ),
           ),

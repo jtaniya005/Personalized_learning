@@ -18,7 +18,7 @@ final ValueNotifier<bool> streakAlertOn = ValueNotifier(true);
 final ValueNotifier<List<String>> weakSubjectsNotifier =
     ValueNotifier<List<String>>([]);
 final ValueNotifier<String> examTargetDateNotifier =
-    ValueNotifier<String>('2027-02-15');
+    ValueNotifier<String>('');
 
 /// Persists user preferences across app restarts using SharedPreferences.
 class AppSettings {
@@ -32,6 +32,7 @@ class AppSettings {
   static const _kReminderTime = 'pref_reminder_time';
   static const _kStreakAlert = 'pref_streak_alert_on';
   static const _kWeakSubjects = 'pref_weak_subjects';
+  static const _kExamTargetDate = 'pref_exam_target_date';
 
   static bool _initialized = false;
 
@@ -56,8 +57,15 @@ class AppSettings {
       if (savedWeak != null) {
         weakSubjectsNotifier.value = savedWeak;
       }
+      final savedExamDate = prefs.getString(_kExamTargetDate);
+      if (savedExamDate != null) {
+        examTargetDateNotifier.value = savedExamDate;
+      }
 
       isDarkNotifier.addListener(() => prefs.setBool(_kDark, isDarkNotifier.value));
+      examTargetDateNotifier.addListener(
+        () => prefs.setString(_kExamTargetDate, examTargetDateNotifier.value),
+      );
       languageNotifier
           .addListener(() => prefs.setString(_kLang, languageNotifier.value));
       dailyGoalMinutes
@@ -260,13 +268,13 @@ final Map<String, Map<String, String>> _strings = {
   'practice_btn': {'en': 'Practice', 'hi': 'अभ्यास करें'},
 
   // Chat
-  'ai_buddy': {'en': 'AI Buddy', 'hi': 'AI बडी'},
+  'ai_buddy': {'en': 'midnight_skipper', 'hi': 'midnight_skipper'},
   'tutor_online': {'en': 'Tutor · Online', 'hi': 'ट्यूटर · ऑनलाइन'},
   'voice': {'en': 'Voice', 'hi': 'आवाज़'},
   'listening': {'en': 'Listening', 'hi': 'सुन रहा है'},
   'try_asking': {'en': 'Try asking about', 'hi': 'ये पूछ कर देखें'},
   'chat_input_hint': {'en': 'Ask any doubt or concept...', 'hi': 'कोई भी सवाल या टॉपिक पूछें...'},
-  'buddy_thinking': {'en': 'AI Mentor is thinking...', 'hi': 'AI मेंटर सोच रहा है...'},
+  'buddy_thinking': {'en': 'midnight_skipper is thinking...', 'hi': 'midnight_skipper सोच रहा है...'},
   'stop': {'en': 'Stop', 'hi': 'रोकें'},
   'buddy_mentor': {'en': 'Your mentor · online', 'hi': 'आपका मेंटर · ऑनलाइन'},
   'todays_plan_card': {'en': "Today's plan", 'hi': 'आज की योजना'},

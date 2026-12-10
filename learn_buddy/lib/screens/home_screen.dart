@@ -178,7 +178,7 @@ class _HomeScreenState extends State<HomeScreen> {
                         Row(
                           children: [
                             Text(
-                              'AI Mentor',
+                              'midnight_skipper',
                               style: GoogleFonts.poppins(
                                 fontSize: 19,
                                 fontWeight: FontWeight.w700,
@@ -948,6 +948,20 @@ class _HomeDashboardBodyState extends State<_HomeDashboardBody> {
       }
     }
 
+    final dbExamDate = (summary?.examTargetDate ??
+            AuthService.currentUser?['exam_target_date']?.toString() ??
+            '')
+        .trim();
+    if (dbExamDate.isNotEmpty) {
+      examTargetDateNotifier.value = dbExamDate;
+    } else if (summary != null && summary.examTargetDate == null) {
+      // Only clear if backend explicitly reports null and local user also has none
+      final cachedDate = (AuthService.currentUser?['exam_target_date'] ?? '').toString().trim();
+      if (cachedDate.isEmpty) {
+        examTargetDateNotifier.value = '';
+      }
+    }
+
     setState(() {
       if (summary != null) _summary = summary;
       if (parsedSubjects.isNotEmpty) _liveSubjects = parsedSubjects;
@@ -956,13 +970,79 @@ class _HomeDashboardBodyState extends State<_HomeDashboardBody> {
     });
   }
 
-  int _daysUntilBoardExam() {
-    if (_summary.daysToExam != null) return _summary.daysToExam!;
-    final targetStr = examTargetDateNotifier.value;
-    final parsed = DateTime.tryParse(targetStr);
-    if (parsed == null) return 60;
-    final diff = parsed.difference(DateTime.now()).inDays;
+  DateTime? _parsedExamDate() {
+    final candidate = examTargetDateNotifier.value.trim().isNotEmpty
+        ? examTargetDateNotifier.value.trim()
+        : (_summary.examTargetDate ??
+                AuthService.currentUser?['exam_target_date']?.toString() ??
+                '')
+            .trim();
+    if (candidate.isEmpty) return null;
+    return DateTime.tryParse(candidate);
+  }
+
+  int? _daysUntilBoardExam() {
+    final parsed = _parsedExamDate();
+    if (parsed == null) return _summary.daysToExam;
+    final today = DateTime.now();
+    final todayDate = DateTime(today.year, today.month, today.day);
+    final targetDate = DateTime(parsed.year, parsed.month, parsed.day);
+    final diff = targetDate.difference(todayDate).inDays;
     return diff < 0 ? 0 : diff;
+  }
+
+  String _formatShortDate(DateTime dt) {
+    const months = [
+      'Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun',
+      'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec',
+    ];
+    return '${dt.day} ${months[dt.month - 1]} ${dt.year}';
+  }
+
+  Future<void> _pickBoardExamDate() async {
+    final now = DateTime.now();
+    final tomorrow = DateTime(now.year, now.month, now.day).add(const Duration(days: 1));
+    final existing = _parsedExamDate();
+    final initialDate = (existing != null && existing.isAfter(tomorrow))
+        ? existing
+        : DateTime(now.year + (now.month >= 3 ? 1 : 0), 2, 15);
+
+    final picked = await showDatePicker(
+      context: context,
+      initialDate: initialDate.isBefore(tomorrow) ? tomorrow : initialDate,
+      firstDate: tomorrow,
+      lastDate: DateTime(now.year + 3, 12, 31),
+      helpText: 'Select Expected Board Exam Date',
+      confirmText: 'Save Date',
+    );
+    if (picked == null || !mounted) return;
+
+    final iso =
+        '${picked.year.toString().padLeft(4, '0')}-${picked.month.toString().padLeft(2, '0')}-${picked.day.toString().padLeft(2, '0')}';
+
+    examTargetDateNotifier.value = iso;
+    setState(() {});
+
+    // Persist to DB via both user details & user settings endpoints
+    await Future.wait([
+      AuthService.updateDetails(examTargetDate: iso),
+      LearningApiService.syncUserSettings({'exam_target_date': iso}),
+    ]);
+
+    if (!mounted) return;
+    await _loadLiveStats();
+    if (!mounted) return;
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        backgroundColor: AppColors.primaryAction,
+        behavior: SnackBarBehavior.floating,
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
+        content: Text(
+          'Expected Board Exam date saved: ${_formatShortDate(picked)}',
+          style: GoogleFonts.inter(color: Colors.white),
+        ),
+      ),
+    );
   }
 
   List<Map<String, dynamic>> _subjects() => _liveSubjects;
@@ -1395,51 +1475,81 @@ class _HomeDashboardBodyState extends State<_HomeDashboardBody> {
               valueListenable: examTargetDateNotifier,
               builder: (context, _, __) {
                 final daysLeft = _daysUntilBoardExam();
+                final parsedDate = _parsedExamDate();
                 return Row(
                   children: [
                     Expanded(
-                      child: Container(
-                        padding: const EdgeInsets.all(14),
-                        decoration: BoxDecoration(
-                          color: AppColors.paperCard,
-                          borderRadius: BorderRadius.circular(18),
-                          border: Border.all(color: AppColors.cardBorder),
-                          boxShadow: AppColors.cardShadow,
-                        ),
-                        child: Row(
-                          children: [
-                            ThreeDIconBadge(
-                              icon: Icons.event_available_rounded,
-                              baseColor: AppColors.primaryAction,
-                              size: 38,
-                              iconSize: 19,
-                            ),
-                            const SizedBox(width: 10),
-                            Expanded(
-                              child: Column(
-                                crossAxisAlignment: CrossAxisAlignment.start,
-                                children: [
-                                  Text(
-                                    '$daysLeft Days',
-                                    style: GoogleFonts.poppins(
-                                      fontWeight: FontWeight.w800,
-                                      fontSize: 15,
-                                      color: AppColors.textDark,
-                                    ),
-                                  ),
-                                  Text(
-                                    'Board Countdown',
-                                    maxLines: 1,
-                                    overflow: TextOverflow.ellipsis,
-                                    style: GoogleFonts.inter(
-                                      fontSize: 11,
-                                      color: AppColors.textMuted,
-                                    ),
-                                  ),
-                                ],
+                      child: AnimatedScalePress(
+                        child: GestureDetector(
+                          key: const Key('set_exam_date_card'),
+                          onTap: _pickBoardExamDate,
+                          child: Container(
+                            padding: const EdgeInsets.all(14),
+                            decoration: BoxDecoration(
+                              color: AppColors.paperCard,
+                              borderRadius: BorderRadius.circular(18),
+                              border: Border.all(
+                                color: daysLeft == null
+                                    ? AppColors.primaryAction.withOpacity(0.45)
+                                    : AppColors.cardBorder,
                               ),
+                              boxShadow: AppColors.cardShadow,
                             ),
-                          ],
+                            child: Row(
+                              children: [
+                                ThreeDIconBadge(
+                                  icon: Icons.event_available_rounded,
+                                  baseColor: AppColors.primaryAction,
+                                  size: 38,
+                                  iconSize: 19,
+                                ),
+                                const SizedBox(width: 10),
+                                Expanded(
+                                  child: Column(
+                                    crossAxisAlignment: CrossAxisAlignment.start,
+                                    children: [
+                                      Row(
+                                        children: [
+                                          Expanded(
+                                            child: Text(
+                                              daysLeft != null
+                                                  ? '$daysLeft Days'
+                                                  : 'Set Exam Date',
+                                              maxLines: 1,
+                                              overflow: TextOverflow.ellipsis,
+                                              style: GoogleFonts.poppins(
+                                                fontWeight: FontWeight.w800,
+                                                fontSize: daysLeft != null ? 15 : 13.5,
+                                                color: daysLeft != null
+                                                    ? AppColors.textDark
+                                                    : AppColors.primaryText,
+                                              ),
+                                            ),
+                                          ),
+                                          Icon(
+                                            Icons.edit_calendar_rounded,
+                                            size: 14,
+                                            color: AppColors.textMuted,
+                                          ),
+                                        ],
+                                      ),
+                                      Text(
+                                        parsedDate != null
+                                            ? 'Expected · ${_formatShortDate(parsedDate)}'
+                                            : 'Expected Exam Date · Tap',
+                                        maxLines: 1,
+                                        overflow: TextOverflow.ellipsis,
+                                        style: GoogleFonts.inter(
+                                          fontSize: 10.5,
+                                          color: AppColors.textMuted,
+                                        ),
+                                      ),
+                                    ],
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
                         ),
                       ),
                     ),

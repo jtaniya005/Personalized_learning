@@ -67,6 +67,9 @@ void startLiveVoiceSession({
   String? school,
   String? stream,
   String? subjects,
+  double? previousClassPercentage,
+  String? weakSubjects,
+  String? strongSubjects,
   String mode = 'mentor',
   String? subject,
   String? topic,
@@ -95,6 +98,12 @@ void startLiveVoiceSession({
         if (school != null && school.isNotEmpty) 'school': school,
         if (stream != null && stream.isNotEmpty) 'stream': stream,
         if (subjects != null && subjects.isNotEmpty) 'subjects': subjects,
+        if (previousClassPercentage != null)
+          'previousClassPercentage': previousClassPercentage,
+        if (weakSubjects != null && weakSubjects.isNotEmpty)
+          'weakSubjects': weakSubjects,
+        if (strongSubjects != null && strongSubjects.isNotEmpty)
+          'strongSubjects': strongSubjects,
         if (subject != null && subject.isNotEmpty) 'subject': subject,
         if (topic != null && topic.isNotEmpty) 'topic': topic,
         if (baseUrl != null && baseUrl.isNotEmpty) 'baseUrl': baseUrl,

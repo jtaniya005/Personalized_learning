@@ -1,5 +1,7 @@
 import re
+import json
 import difflib
+import io
 import warnings
 warnings.filterwarnings("ignore", category=FutureWarning, module="fitz")
 import pymupdf as fitz
@@ -8,8 +10,10 @@ import numpy as np
 import pytesseract
 from PIL import Image
 from fastapi import HTTPException
+from google.genai import types
 
 from app.core.config import settings
+from app.services.ai.gemini_service import get_gemini_client, _extract_json_block
 
 # Configure Tesseract path if set in environment (especially useful on Windows)
 if settings.TESSERACT_CMD:
@@ -232,43 +236,248 @@ def parse_ocr_text(text: str) -> dict:
         "marks": marks
     }
 
-def extract_marksheet_data(file_bytes: bytes, filename: str, content_type: str) -> dict:
-    """Main pipeline for marksheet extraction from an uploaded file."""
+def _guess_image_mime(file_bytes: bytes, filename: str, content_type: str) -> str:
+    ct = (content_type or "").lower()
+    fn = (filename or "").lower()
+    if "png" in ct or fn.endswith(".png") or file_bytes[:8].startswith(b"\x89PNG"):
+        return "image/png"
+    if "webp" in ct or fn.endswith(".webp"):
+        return "image/webp"
+    return "image/jpeg"
+
+
+def _prepare_vision_parts(file_bytes: bytes, filename: str, content_type: str) -> list[types.Part]:
+    """Converts uploaded PDF or image bytes into Gemini Vision Part(s)."""
+    is_pdf = (content_type == "application/pdf") or (filename or "").lower().endswith(".pdf")
+    parts: list[types.Part] = []
+    if is_pdf:
+        doc = fitz.open(stream=file_bytes, filetype="pdf")
+        if len(doc) == 0:
+            raise HTTPException(
+                status_code=400,
+                detail="The uploaded PDF is empty. Please upload a valid marksheet PDF or image.",
+            )
+        # Render up to first 2 pages at crisp 200 DPI PNG
+        for page_idx in range(min(len(doc), 2)):
+            pix = doc[page_idx].get_pixmap(dpi=200)
+            png_bytes = pix.tobytes("png")
+            parts.append(types.Part.from_bytes(data=png_bytes, mime_type="image/png"))
+        return parts
+
+    # Validate & normalize image bytes (handles JPEG, PNG, WEBP, BMP, etc.)
     try:
-        if content_type == "application/pdf" or filename.lower().endswith(".pdf"):
-            images = pdf_to_images(file_bytes)
-            if not images:
-                raise HTTPException(status_code=400, detail="PDF is empty")
-        else:
-            np_arr = np.frombuffer(file_bytes, np.uint8)
-            img_array = cv2.imdecode(np_arr, cv2.IMREAD_COLOR)
-            if img_array is None:
-                raise HTTPException(status_code=400, detail="Invalid image file")
-            images = [img_array]
-
-        full_text = ""
-        for img in images:
-            preprocessed = preprocess_for_ocr(img)
-            text = ocr_image_array(preprocessed)
-            full_text += text + "\n"
-
-        print("=" * 40)
-        print("RAW OCR TEXT:")
-        print(full_text)
-        print("=" * 40)
-
-        result = parse_ocr_text(full_text)
-        if not result["marks"] and result["previous_class_percentage"] is None:
-            raise HTTPException(status_code=422, detail="Could not extract any marks from this image.")
-        
-        return result
-
-    except pytesseract.TesseractNotFoundError:
+        pil_img = Image.open(io.BytesIO(file_bytes))
+        pil_img.verify()
+        # Re-open for optional format normalization if not standard PNG/JPEG/WEBP
+        pil_img = Image.open(io.BytesIO(file_bytes))
+        mime = _guess_image_mime(file_bytes, filename, content_type)
+        if pil_img.format not in ("JPEG", "PNG", "WEBP"):
+            buf = io.BytesIO()
+            pil_img.convert("RGB").save(buf, format="JPEG", quality=92)
+            file_bytes = buf.getvalue()
+            mime = "image/jpeg"
+        parts.append(types.Part.from_bytes(data=file_bytes, mime_type=mime))
+        return parts
+    except Exception:
         raise HTTPException(
-            status_code=500, 
-            detail="Tesseract is not installed or not on PATH. Please configure TESSERACT_CMD or install it."
+            status_code=400,
+            detail="Invalid image file. Please upload a clear JPG, PNG, or PDF of your marksheet.",
+        )
+
+
+def _normalize_subject_name(raw_name: str) -> str:
+    clean = re.sub(r"\s+", " ", (raw_name or "").strip())
+    clean = re.sub(r"^\d+[\.)\-\s]+", "", clean).strip()
+    if not clean:
+        return ""
+    matched = match_known_subject(clean)
+    return matched if matched else clean
+
+
+def _extract_marksheet_with_gemini_vision(
+    file_bytes: bytes, filename: str, content_type: str
+) -> dict:
+    """
+    Primary marksheet extractor powered by Gemini 2.5 Flash Vision.
+    Accurately validates document authenticity, extracts student name, class,
+    overall percentage, and ALL subject-wise marks (including State Board subjects).
+    """
+    image_parts = _prepare_vision_parts(file_bytes, filename, content_type)
+    client = get_gemini_client()
+
+    prompt = """You are a strict academic marksheet verification and OCR engine for Indian school board marksheets (CBSE, ICSE, State Boards, Class 9/10/11/12).
+
+Carefully inspect the attached document/image and return ONLY a valid JSON object matching this exact schema:
+{
+  "is_valid_marksheet": true or false,
+  "rejection_reason": "Short English explanation if is_valid_marksheet is false, otherwise empty string",
+  "detected_name": "Full student name as printed on the marksheet (Candidate Name / Student Name, NOT father's or mother's name), or null if unreadable",
+  "detected_class": integer class number (e.g. 9, 10, 11, 12, or lower if printed) or null if not clearly shown,
+  "previous_class_percentage": float overall percentage (0-100) if explicitly printed, else null,
+  "marks": [
+    {
+      "subject": "Subject name in clean English (e.g. Mathematics, Science, English, Sanskrit, Physics)",
+      "marks_obtained": number,
+      "total_marks": number
+    }
+  ]
+}
+
+STRICT RULES:
+1. If the image is NOT a real school/board academic marksheet, report card, or grade sheet (for example: a selfie, random photo, meme, ID card, Aadhaar card, admit card without marks, syllabus, timetable, blank page, or random screenshot), you MUST set "is_valid_marksheet": false and explain briefly in English in "rejection_reason".
+2. Extract EVERY academic subject row with numeric marks (use the FINAL/TOTAL marks obtained per subject if Theory + Practical are listed separately, e.g., Theory 65 + Practical 28 = Total 93 out of 100 -> marks_obtained: 93, total_marks: 100).
+3. Do NOT include summary rows like "Total", "Grand Total", "Aggregate", "Percentage", "CGPA", or "Result" inside the "marks" array.
+4. Keep custom/regional State Board subjects too (e.g. Sanskrit, Marathi, Gujarati, Tamil, Punjabi, Physical Education, Drawing, Computer Science, Accountancy, Economics, etc.).
+5. If total_marks is not explicitly printed for a subject row, assume 100 if marks_obtained <= 100.
+6. Return ONLY raw JSON with no markdown fences or commentary."""
+
+    res = client.models.generate_content(
+        model=settings.GEMINI_MODEL,
+        contents=[*image_parts, types.Part.from_text(text=prompt)],
+        config=types.GenerateContentConfig(
+            temperature=0.0,
+            max_output_tokens=1400,
+            response_mime_type="application/json",
+            thinking_config=types.ThinkingConfig(thinking_budget=0),
+        ),
+    )
+
+    parsed = _extract_json_block(res.text or "")
+    if not isinstance(parsed, dict):
+        raise ValueError("Gemini Vision returned non-JSON response")
+
+    is_valid_doc = parsed.get("is_valid_marksheet", False)
+    if not is_valid_doc:
+        reason = str(parsed.get("rejection_reason") or "").strip()
+        detail = (
+            "Invalid marksheet: This image does not appear to be a valid academic marksheet. "
+            "Please upload a clear photo or PDF of your own marksheet showing your full name and subject-wise marks."
+        )
+        if reason and len(reason) < 160:
+            detail = (
+                f"Invalid marksheet: {reason}. "
+                "Please upload a clear photo or PDF of your own marksheet showing your full name and subject-wise marks."
+            )
+        raise HTTPException(status_code=400, detail=detail)
+
+    raw_marks = parsed.get("marks") if isinstance(parsed.get("marks"), list) else []
+    cleaned_marks = []
+    seen_subjects = set()
+    sum_obt = 0.0
+    sum_tot = 0.0
+
+    for row in raw_marks:
+        if not isinstance(row, dict):
+            continue
+        subj = _normalize_subject_name(str(row.get("subject") or ""))
+        if not subj:
+            continue
+        subj_lower = subj.lower()
+        if subj_lower in ("total", "grand total", "aggregate", "percentage", "result", "cgpa", "grade"):
+            continue
+        if subj_lower in seen_subjects:
+            continue
+        try:
+            obt = float(row.get("marks_obtained"))
+            tot = float(row.get("total_marks") or 100.0)
+        except (TypeError, ValueError):
+            continue
+        if tot <= 0 or obt < 0 or obt > tot:
+            continue
+        seen_subjects.add(subj_lower)
+        cleaned_marks.append({
+            "subject": subj,
+            "marks_obtained": round(obt, 2),
+            "total_marks": round(tot, 2),
+        })
+        sum_obt += obt
+        sum_tot += tot
+
+    detected_name = parsed.get("detected_name")
+    if isinstance(detected_name, str):
+        detected_name = re.sub(r"\s+", " ", detected_name).strip() or None
+    else:
+        detected_name = None
+
+    detected_class = parsed.get("detected_class")
+    try:
+        detected_class = int(detected_class) if detected_class is not None else None
+    except (TypeError, ValueError):
+        detected_class = None
+
+    pct = parsed.get("previous_class_percentage")
+    try:
+        pct = round(float(pct), 2) if pct is not None else None
+    except (TypeError, ValueError):
+        pct = None
+    if pct is None and sum_tot > 0:
+        pct = round((sum_obt / sum_tot) * 100.0, 2)
+
+    return {
+        "is_valid_marksheet": True,
+        "previous_class_percentage": pct,
+        "detected_name": detected_name,
+        "detected_class": detected_class,
+        "marks": cleaned_marks,
+        "extractor": "gemini_vision",
+    }
+
+
+def _extract_with_tesseract(file_bytes: bytes, filename: str, content_type: str) -> dict:
+    """Fallback Tesseract OCR pipeline used only if Gemini Vision is unavailable."""
+    if content_type == "application/pdf" or filename.lower().endswith(".pdf"):
+        images = pdf_to_images(file_bytes)
+        if not images:
+            raise HTTPException(status_code=400, detail="The uploaded PDF is empty.")
+    else:
+        np_arr = np.frombuffer(file_bytes, np.uint8)
+        img_array = cv2.imdecode(np_arr, cv2.IMREAD_COLOR)
+        if img_array is None:
+            raise HTTPException(status_code=400, detail="Invalid image file. Please upload a clear JPG, PNG, or PDF.")
+        images = [img_array]
+
+    full_text = ""
+    for img in images:
+        preprocessed = preprocess_for_ocr(img)
+        text = ocr_image_array(preprocessed)
+        full_text += text + "\n"
+
+    result = parse_ocr_text(full_text)
+    result["extractor"] = "tesseract"
+    return result
+
+
+def extract_marksheet_data(file_bytes: bytes, filename: str, content_type: str) -> dict:
+    """Main pipeline for marksheet extraction: Gemini Vision primary with Tesseract fallback."""
+    try:
+        result = _extract_marksheet_with_gemini_vision(file_bytes, filename, content_type)
+        if result["marks"]:
+            return result
+        raise HTTPException(
+            status_code=400,
+            detail="Could not extract subject-wise marks from this file. Please upload a clearer photo or PDF of your marksheet.",
         )
     except HTTPException:
         raise
-    except Exception as e:
-        raise HTTPException(status_code=500, detail=f"OCR processing failed: {str(e)}")
+    except Exception as vision_err:
+        print(f"[OCR] Gemini Vision unavailable ({vision_err}); falling back to Tesseract OCR.")
+        try:
+            result = _extract_with_tesseract(file_bytes, filename, content_type)
+            if not result["marks"] and result["previous_class_percentage"] is None:
+                raise HTTPException(
+                    status_code=400,
+                    detail="Could not extract subject-wise marks from this image. Please upload a clear photo or PDF of your valid marksheet.",
+                )
+            return result
+        except pytesseract.TesseractNotFoundError:
+            raise HTTPException(
+                status_code=500,
+                detail="Marksheet scanner service is temporarily unavailable. Please try again or enter your marks manually.",
+            )
+        except HTTPException:
+            raise
+        except Exception as e:
+            raise HTTPException(
+                status_code=500,
+                detail=f"Failed to scan marksheet: {str(e)}",
+            )

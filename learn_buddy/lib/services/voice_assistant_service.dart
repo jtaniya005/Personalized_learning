@@ -263,6 +263,8 @@ class VoiceAssistantService {
       'school': user?['school'],
       'stream': user?['stream'],
       'subjects': user?['subjects'] ?? [],
+      'previous_class_percentage': user?['previous_class_percentage'],
+      'marksheet_data': user?['marksheet_data'] ?? {},
       'performance_category': user?['performance_category'] ?? 'average',
       'weak_subjects': user?['weak_subjects'] ?? [],
       'strong_subjects': user?['strong_subjects'] ?? [],

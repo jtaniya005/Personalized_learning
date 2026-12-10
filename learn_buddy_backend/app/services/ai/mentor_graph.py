@@ -38,6 +38,8 @@ class MentorState(TypedDict, total=False):
     school: str
     stream: str
     subjects: List[str]
+    previous_class_percentage: Optional[float]
+    marksheet_data: Dict[str, Any]
     performance_category: str
     weak_subjects: List[str]
     strong_subjects: List[str]
@@ -154,6 +156,63 @@ def _fetch_career_rag_context(query: str, student_class: int, stream: str) -> tu
     return "\n\n".join(blocks), True
 
 
+def format_marksheet_summary(
+    marksheet_data: Optional[Dict[str, Any]],
+    previous_class_percentage: Optional[float] = None,
+) -> tuple[Optional[float], str, List[str], List[str]]:
+    """
+    Extracts (overall_percentage, formatted_subject_marks, derived_weak, derived_strong)
+    from a student's DB marksheet_data and previous_class_percentage.
+    """
+    ms = marksheet_data if isinstance(marksheet_data, dict) else {}
+    pct = previous_class_percentage
+    if pct is None and ms.get("percentage") is not None:
+        try:
+            pct = float(ms["percentage"])
+        except (TypeError, ValueError):
+            pct = None
+
+    marks_list = ms.get("marks") if isinstance(ms.get("marks"), list) else []
+    formatted_items: List[str] = []
+    derived_weak: List[str] = []
+    derived_strong: List[str] = []
+
+    for item in marks_list:
+        if not isinstance(item, dict):
+            continue
+        sub = str(item.get("subject") or "").strip()
+        if not sub:
+            continue
+        obt = item.get("marks_obtained", item.get("obtained"))
+        tot = item.get("total_marks", item.get("total", 100))
+        sub_pct = item.get("percentage")
+        try:
+            obt_f = float(obt) if obt is not None else None
+            tot_f = float(tot) if tot is not None else 100.0
+            if sub_pct is None and obt_f is not None and tot_f > 0:
+                sub_pct = round((obt_f / tot_f) * 100.0, 1)
+            elif sub_pct is not None:
+                sub_pct = round(float(sub_pct), 1)
+        except (TypeError, ValueError):
+            obt_f, tot_f, sub_pct = None, 100.0, None
+
+        if obt_f is not None:
+            obt_str = str(int(obt_f)) if obt_f.is_integer() else f"{obt_f:.1f}"
+            tot_str = str(int(tot_f)) if tot_f.is_integer() else f"{tot_f:.1f}"
+            pct_str = f" ({sub_pct}%)" if sub_pct is not None else ""
+            formatted_items.append(f"{sub}: {obt_str}/{tot_str}{pct_str}")
+        elif sub_pct is not None:
+            formatted_items.append(f"{sub}: {sub_pct}%")
+
+        if sub_pct is not None:
+            if sub_pct < 65.0 and sub not in derived_weak:
+                derived_weak.append(sub)
+            elif sub_pct >= 85.0 and sub not in derived_strong:
+                derived_strong.append(sub)
+
+    return pct, ", ".join(formatted_items), derived_weak, derived_strong
+
+
 def _build_specialist_system_prompt(state: MentorState, intent: str) -> str:
     """Combines app/skill/*.txt prompt + student profile + ChromaDB journey + RAG context."""
     language = state.get("language") or "hi"
@@ -168,8 +227,14 @@ def _build_specialist_system_prompt(state: MentorState, intent: str) -> str:
     cat_info = CATEGORIES.get(cat_id, CATEGORIES["average"])
     tone_key = state.get("buddy_tone") or "friendly"
     tone_guide = TONE_INSTRUCTIONS.get(tone_key, TONE_INSTRUCTIONS["friendly"])
-    weak_subs = state.get("weak_subjects") or []
-    strong_subs = state.get("strong_subjects") or []
+    prev_pct, marks_summary, derived_weak, derived_strong = format_marksheet_summary(
+        state.get("marksheet_data"),
+        state.get("previous_class_percentage"),
+    )
+    weak_subs = list(state.get("weak_subjects") or []) or derived_weak
+    strong_subs = list(state.get("strong_subjects") or []) or derived_strong
+    prev_class_label = "Class 9th" if student_class == 10 else "Class 11th"
+    prev_pct_str = f"{round(prev_pct, 2)}%" if prev_pct is not None else "Not provided yet"
     journey_summary = (state.get("journey_summary") or "").strip()
     rag_context = (state.get("rag_context") or "").strip()
 
@@ -181,16 +246,18 @@ def _build_specialist_system_prompt(state: MentorState, intent: str) -> str:
 
     sections = [
         skill_prompt,
-        f"""STUDENT PROFILE (ALREADY KNOWN — DO NOT ASK THE STUDENT THEIR NAME, CLASS, BOARD OR STREAM):
+        f"""STUDENT PROFILE (ALREADY KNOWN — DO NOT ASK THE STUDENT THEIR NAME, CLASS, BOARD, STREAM, PREVIOUS MARKS, OR WEAK SUBJECTS):
 - Name: {user_name}
 - Current Class: Class {student_class}
 - Board: {board}
 {f"- School: {school}" if school else ""}
 - Stream: {stream}
 - Enrolled Subjects: {', '.join(subjects) if subjects else 'Standard Class ' + str(student_class) + ' syllabus'}
+- Previous Class ({prev_class_label}) Overall Percentage: {prev_pct_str}
+{f"- Previous Class Subject-wise Marks: {marks_summary}" if marks_summary else "- Previous Class Subject-wise Marks: Not uploaded yet"}
 - Academic Performance Tier: {cat_info['title']} ({cat_info.get('title_hi', '')}) — {cat_info.get('prompt_tone', '')}
 - Preferred Mentor Tone ({tone_key}): {tone_guide}
-- Weak / Priority Subjects: {', '.join(weak_subs) if weak_subs else 'None flagged yet'}
+- Weak / Priority Subjects (Give extra care & step-by-step clarity here): {', '.join(weak_subs) if weak_subs else 'None flagged yet'}
 - Strong Subjects: {', '.join(strong_subs) if strong_subs else 'General'}""",
     ]
 
@@ -227,8 +294,17 @@ async def _call_specialist_llm(
     client = get_gemini_client()
     sys_prompt = _build_specialist_system_prompt(state, intent)
     contents = _build_conversation_contents(state)
-    if state.get("channel") == "voice":
+    is_voice = state.get("channel") == "voice"
+    if is_voice:
         max_tokens = min(max_tokens, 320)
+
+    gen_config_kwargs: Dict[str, Any] = {
+        "system_instruction": sys_prompt,
+        "temperature": temperature,
+        "max_output_tokens": max_tokens,
+        # Zero thinking budget keeps Gemini 2.5 Flash fast & snappy for both text chat and voice
+        "thinking_config": types.ThinkingConfig(thinking_budget=0),
+    }
 
     try:
         res = await asyncio.wait_for(
@@ -236,11 +312,7 @@ async def _call_specialist_llm(
                 client.models.generate_content,
                 model=settings.GEMINI_MODEL,
                 contents=contents,
-                config=types.GenerateContentConfig(
-                    system_instruction=sys_prompt,
-                    temperature=temperature,
-                    max_output_tokens=max_tokens,
-                ),
+                config=types.GenerateContentConfig(**gen_config_kwargs),
             ),
             timeout=25.0,
         )
@@ -249,7 +321,7 @@ async def _call_specialist_llm(
         print(f"[LangGraph][{intent}_node] Gemini error: {e}")
         user_name = state.get("user_name") or "Student"
         return (
-            f"Hi {user_name}! Main aapka Learn Buddy hoon. Abhi network thoda slow lag raha hai — "
+            f"Hi {user_name}! Main midnight_skipper hoon (created by Taniya Joshi). Abhi network thoda slow lag raha hai — "
             "ek baar phir se apna doubt ya career question puchho, main turant help karta hoon!"
         )
 
@@ -259,16 +331,23 @@ async def _call_specialist_llm(
 # ────────────────────────────────────────────────────────────────────────
 
 async def memory_load_node(state: MentorState) -> Dict[str, Any]:
-    """Loads student's past ChromaDB learning journey & recent conversation turns."""
+    """Loads student's past ChromaDB learning journey & recent conversation turns (bounded for low latency)."""
     user_id = state.get("user_id") or "guest_student"
     query = state.get("query") or ""
-    journey = await asyncio.to_thread(
-        chroma_journey_service.get_journey_context,
-        user_id,
-        query,
-        3,
-        5,
-    )
+    try:
+        journey = await asyncio.wait_for(
+            asyncio.to_thread(
+                chroma_journey_service.get_journey_context,
+                user_id,
+                query,
+                3,
+                5,
+            ),
+            timeout=1.2,
+        )
+    except Exception as e:
+        print(f"[LangGraph][memory_load_node] skipped fast ({e})")
+        journey = {}
     context_titles = [
         (m.get("metadata") or {}).get("query", "")
         for m in journey.get("semantic_matches", [])
@@ -283,54 +362,11 @@ async def memory_load_node(state: MentorState) -> Dict[str, Any]:
 
 async def intent_node(state: MentorState) -> Dict[str, Any]:
     """
-    Silent Intent Classification Node powered by Gemini 2.5 Flash + app/skill/intent_node.txt.
-    Understands what the student needs and routes invisibly to the right specialist node.
+    Fast deterministic Intent Classification Node (0ms latency) so text chat makes
+    only ONE Gemini 2.5 Flash call per user turn instead of two sequential LLM calls.
     """
     query = (state.get("query") or "").strip()
-    recent = state.get("recent_history") or []
-    recent_hint = ""
-    if recent:
-        last = recent[-1]
-        recent_hint = f"\nPrevious turn context: Student asked '{(last.get('query') or '')[:120]}'"
-
-    intent_prompt = prompt_manager.get_intent_classifier_prompt()
-    client = get_gemini_client()
-
     detected_intent, detected_subject, needs_rag = _heuristic_intent(query)
-
-    if intent_prompt:
-        try:
-            res = await asyncio.wait_for(
-                asyncio.to_thread(
-                    client.models.generate_content,
-                    model=settings.GEMINI_MODEL,
-                    contents=[
-                        types.Content(
-                            role="user",
-                            parts=[types.Part.from_text(text=f"Student message: {query}{recent_hint}")],
-                        )
-                    ],
-                    config=types.GenerateContentConfig(
-                        system_instruction=intent_prompt,
-                        temperature=0.0,
-                        max_output_tokens=256,
-                        response_mime_type="application/json",
-                        thinking_config=types.ThinkingConfig(thinking_budget=0),
-                    ),
-                ),
-                timeout=8.0,
-            )
-            parsed = _extract_json_block(res.text or "")
-            if isinstance(parsed, dict):
-                cand_intent = str(parsed.get("intent", "")).strip().lower()
-                if cand_intent in VALID_INTENTS:
-                    detected_intent = cand_intent
-                cand_sub = str(parsed.get("subject", "")).strip()
-                if cand_sub:
-                    detected_subject = cand_sub
-                needs_rag = bool(parsed.get("needs_career_rag", detected_intent == "career"))
-        except Exception as e:
-            print(f"[LangGraph][intent_node] heuristic fallback used ({e})")
 
     # Preserve explicit subject if caller passed a specific subject (not "General")
     explicit_sub = (state.get("subject") or "").strip()
@@ -372,7 +408,10 @@ async def doubt_node(state: MentorState) -> Dict[str, Any]:
     syllabus_ctx = ""
     try:
         q = f"Class {state.get('student_class', 10)} {state.get('detected_subject', '')} {state.get('query', '')}".strip()
-        syllabus_ctx = await asyncio.to_thread(rag_service.search_syllabus_and_faqs, q)
+        syllabus_ctx = await asyncio.wait_for(
+            asyncio.to_thread(rag_service.search_syllabus_and_faqs, q),
+            timeout=2.5,
+        )
     except Exception:
         pass
     enriched_state: MentorState = {**state, "rag_context": syllabus_ctx} if syllabus_ctx else state
@@ -381,12 +420,18 @@ async def doubt_node(state: MentorState) -> Dict[str, Any]:
 
 
 async def career_node(state: MentorState) -> Dict[str, Any]:
-    rag_ctx, grounded = await asyncio.to_thread(
-        _fetch_career_rag_context,
-        state.get("query", ""),
-        state.get("student_class", 10),
-        state.get("stream", ""),
-    )
+    try:
+        rag_ctx, grounded = await asyncio.wait_for(
+            asyncio.to_thread(
+                _fetch_career_rag_context,
+                state.get("query", ""),
+                state.get("student_class", 10),
+                state.get("stream", ""),
+            ),
+            timeout=3.5,
+        )
+    except Exception:
+        rag_ctx, grounded = "", False
     enriched_state: MentorState = {**state, "rag_context": rag_ctx}
     reply = await _call_specialist_llm(enriched_state, intent="career", temperature=0.6, max_tokens=1050)
     return {"reply": reply, "rag_context": rag_ctx, "career_grounded": grounded}
@@ -396,7 +441,10 @@ async def study_plan_node(state: MentorState) -> Dict[str, Any]:
     syllabus_ctx = ""
     try:
         q = f"Class {state.get('student_class', 10)} {state.get('stream', '')} {state.get('query', '')}".strip()
-        syllabus_ctx = await asyncio.to_thread(rag_service.search_syllabus_and_faqs, q)
+        syllabus_ctx = await asyncio.wait_for(
+            asyncio.to_thread(rag_service.search_syllabus_and_faqs, q),
+            timeout=2.5,
+        )
     except Exception:
         pass
     enriched_state: MentorState = {**state, "rag_context": syllabus_ctx} if syllabus_ctx else state
@@ -529,6 +577,8 @@ class MentorGraphService:
         school: Optional[str] = None,
         stream: Optional[str] = None,
         subjects: Optional[List[str]] = None,
+        previous_class_percentage: Optional[float] = None,
+        marksheet_data: Optional[Dict[str, Any]] = None,
         performance_category: str = "average",
         weak_subjects: Optional[List[str]] = None,
         strong_subjects: Optional[List[str]] = None,
@@ -547,6 +597,8 @@ class MentorGraphService:
             "school": school or "",
             "stream": stream or ("General (Class 10)" if int(student_class or 10) == 10 else "Science"),
             "subjects": list(subjects or []),
+            "previous_class_percentage": previous_class_percentage,
+            "marksheet_data": dict(marksheet_data or {}),
             "performance_category": performance_category or "average",
             "weak_subjects": list(weak_subjects or []),
             "strong_subjects": list(strong_subjects or []),

@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:google_fonts/google_fonts.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 import '../../state/app_settings.dart';
 import '../../theme/app_theme.dart';
 import '../../widgets/lavender_widgets.dart';
@@ -10,6 +11,7 @@ import '../../services/learning_api_service.dart';
 import 'math_sprint_game.dart';
 import 'memory_match_game.dart';
 import 'tic_tac_toe_game.dart';
+import 'formula_blitz_game.dart';
 
 class BrainBreakMenu extends StatefulWidget {
   final bool unlockedFromFocus;
@@ -51,9 +53,15 @@ class _BrainBreakMenuState extends State<BrainBreakMenu> {
   late int _breakSecondsLeft = widget.breakMinutes * 60;
   bool _bonusClaimed = false;
 
+  int _bestMathScore = 0;
+  int _bestBlitzScore = 0;
+  int _bestMemoryMoves = 0;
+  int _tttWins = 0;
+
   @override
   void initState() {
     super.initState();
+    _loadArcadeStats();
     if (widget.unlockedFromFocus) {
       _breakTimer = Timer.periodic(const Duration(seconds: 1), (t) {
         if (!mounted) return;
@@ -67,6 +75,19 @@ class _BrainBreakMenuState extends State<BrainBreakMenu> {
     }
   }
 
+  Future<void> _loadArcadeStats() async {
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      if (!mounted) return;
+      setState(() {
+        _bestMathScore = prefs.getInt('bb_best_math') ?? 0;
+        _bestBlitzScore = prefs.getInt('bb_best_blitz') ?? 0;
+        _bestMemoryMoves = prefs.getInt('bb_best_memory') ?? 0;
+        _tttWins = prefs.getInt('bb_best_ttt_wins') ?? 0;
+      });
+    } catch (_) {}
+  }
+
   @override
   void dispose() {
     _breakTimer?.cancel();
@@ -77,6 +98,7 @@ class _BrainBreakMenuState extends State<BrainBreakMenu> {
     setState(() {
       _activeGameIndex = null;
     });
+    _loadArcadeStats();
     if (!_bonusClaimed) {
       _bonusClaimed = true;
       LearningApiService.logStudySession(
@@ -99,6 +121,130 @@ class _BrainBreakMenuState extends State<BrainBreakMenu> {
     return '$m:$s';
   }
 
+  Widget _buildGameCard({
+    required int fadeIndex,
+    required int gameIndex,
+    required IconData icon,
+    required Color baseColor,
+    required String title,
+    required String subtitle,
+    required List<String> tags,
+    required String bestLabel,
+    required String xpBadge,
+  }) {
+    return FadeSlideIn(
+      index: fadeIndex,
+      child: LavenderCard(
+        onTap: () => setState(() => _activeGameIndex = gameIndex),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Row(
+              children: [
+                ThreeDIconBadge(
+                  icon: icon,
+                  baseColor: baseColor,
+                  size: 48,
+                  iconSize: 24,
+                ),
+                const SizedBox(width: 14),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Row(
+                        children: [
+                          Expanded(
+                            child: Text(
+                              title,
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: GoogleFonts.poppins(
+                                fontSize: 15,
+                                fontWeight: FontWeight.w700,
+                                color: AppColors.textDark,
+                              ),
+                            ),
+                          ),
+                          Container(
+                            padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+                            decoration: BoxDecoration(
+                              color: AppColors.lavenderTint,
+                              borderRadius: BorderRadius.circular(10),
+                            ),
+                            child: Text(
+                              xpBadge,
+                              style: GoogleFonts.poppins(
+                                fontSize: 10.5,
+                                fontWeight: FontWeight.w700,
+                                color: AppColors.primaryText,
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
+                      const SizedBox(height: 3),
+                      Text(
+                        subtitle,
+                        style: GoogleFonts.inter(
+                          fontSize: 12.5,
+                          color: AppColors.textMuted,
+                          height: 1.35,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+                const SizedBox(width: 6),
+                Icon(Icons.play_arrow_rounded, color: AppColors.primaryAction),
+              ],
+            ),
+            const SizedBox(height: 12),
+            Wrap(
+              spacing: 6,
+              runSpacing: 6,
+              children: [
+                ...tags.map(
+                  (t) => Container(
+                    padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3.5),
+                    decoration: BoxDecoration(
+                      color: AppColors.paper,
+                      borderRadius: BorderRadius.circular(10),
+                      border: Border.all(color: AppColors.rule),
+                    ),
+                    child: Text(
+                      t,
+                      style: GoogleFonts.inter(
+                        fontSize: 10.5,
+                        fontWeight: FontWeight.w600,
+                        color: AppColors.textMuted,
+                      ),
+                    ),
+                  ),
+                ),
+                Container(
+                  padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3.5),
+                  decoration: BoxDecoration(
+                    color: AppColors.creamPeach.withOpacity(0.55),
+                    borderRadius: BorderRadius.circular(10),
+                  ),
+                  child: Text(
+                    bestLabel,
+                    style: GoogleFonts.inter(
+                      fontSize: 10.5,
+                      fontWeight: FontWeight.w700,
+                      color: AppColors.marigoldDeep,
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     AppThemeScope.of(context);
@@ -107,8 +253,10 @@ class _BrainBreakMenuState extends State<BrainBreakMenu> {
       final Widget gameWidget = _activeGameIndex == 0
           ? MathSprintGame(onBackToGames: _onBackToGames)
           : _activeGameIndex == 1
-              ? MemoryMatchGame(onBackToGames: _onBackToGames)
-              : TicTacToeGame(onBackToGames: _onBackToGames);
+              ? FormulaBlitzGame(onBackToGames: _onBackToGames)
+              : _activeGameIndex == 2
+                  ? MemoryMatchGame(onBackToGames: _onBackToGames)
+                  : TicTacToeGame(onBackToGames: _onBackToGames);
       return PopScope(
         canPop: false,
         onPopInvokedWithResult: (didPop, _) {
@@ -133,7 +281,7 @@ class _BrainBreakMenuState extends State<BrainBreakMenu> {
           child: ConstrainedBox(
             constraints: const BoxConstraints(maxWidth: 600),
             child: ListView(
-              padding: const EdgeInsets.all(24),
+              padding: const EdgeInsets.all(20),
               children: [
                 if (widget.unlockedFromFocus) ...[
                   Container(
@@ -191,101 +339,66 @@ class _BrainBreakMenuState extends State<BrainBreakMenu> {
                     ],
                   ),
                 ),
-                const SizedBox(height: 8),
+                const SizedBox(height: 6),
                 FadeSlideIn(
                   index: 1,
                   child: Text(
-                    tr(context, 'brain_break_sub'),
+                    'Recharge your mind between chapters with timed speed sprints, formula blitz, memory recall & strategy.',
                     style: Theme.of(context).textTheme.bodyMedium,
                     textAlign: TextAlign.center,
                   ),
                 ),
-                const SizedBox(height: 28),
-                FadeSlideIn(
-                  index: 2,
-                  child: LavenderCard(
-                    onTap: () => setState(() => _activeGameIndex = 0),
-                    child: Row(
-                      children: [
-                        ThreeDIconBadge(
-                          icon: Icons.calculate_rounded,
-                          baseColor: AppColors.primaryAction,
-                          size: 48,
-                          iconSize: 24,
-                        ),
-                        const SizedBox(width: 16),
-                        Expanded(
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              Text(tr(context, 'game_math_title'), style: Theme.of(context).textTheme.titleMedium),
-                              const SizedBox(height: 4),
-                              Text(tr(context, 'game_math_sub'), style: Theme.of(context).textTheme.bodyMedium),
-                            ],
-                          ),
-                        ),
-                        Icon(Icons.play_arrow_rounded, color: AppColors.primaryAction),
-                      ],
-                    ),
-                  ),
+                const SizedBox(height: 22),
+
+                _buildGameCard(
+                  fadeIndex: 2,
+                  gameIndex: 0,
+                  icon: Icons.calculate_rounded,
+                  baseColor: AppColors.primaryAction,
+                  title: 'Quick Math Sprint',
+                  subtitle: 'Beat the 30-second clock with Easy/Medium/Hard arithmetic & combo streak multipliers.',
+                  tags: const ['30s Sprint', 'Easy · Med · Hard', 'Combo x3'],
+                  bestLabel: 'Best: $_bestMathScore pts',
+                  xpBadge: '+15 XP',
                 ),
-                const SizedBox(height: 16),
-                FadeSlideIn(
-                  index: 3,
-                  child: LavenderCard(
-                    onTap: () => setState(() => _activeGameIndex = 1),
-                    child: Row(
-                      children: [
-                        ThreeDIconBadge(
-                          icon: Icons.view_module_rounded,
-                          baseColor: AppColors.lavender,
-                          size: 48,
-                          iconSize: 24,
-                        ),
-                        const SizedBox(width: 16),
-                        Expanded(
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              Text(tr(context, 'game_memory_title'), style: Theme.of(context).textTheme.titleMedium),
-                              const SizedBox(height: 4),
-                              Text(tr(context, 'game_memory_sub'), style: Theme.of(context).textTheme.bodyMedium),
-                            ],
-                          ),
-                        ),
-                        Icon(Icons.play_arrow_rounded, color: AppColors.primaryAction),
-                      ],
-                    ),
-                  ),
+                const SizedBox(height: 14),
+
+                _buildGameCard(
+                  fadeIndex: 3,
+                  gameIndex: 1,
+                  icon: Icons.bolt_rounded,
+                  baseColor: const Color(0xFFF59E0B),
+                  title: 'Formula & GK Blitz',
+                  subtitle: '45-second rapid-fire Class 10/12 Physics, Chemistry, Maths, Bio & GK quiz with instant tips.',
+                  tags: const ['45s Blitz', 'Instant Tips', 'Streak Bonus'],
+                  bestLabel: 'Best: $_bestBlitzScore pts',
+                  xpBadge: '+20 XP',
                 ),
-                const SizedBox(height: 16),
-                FadeSlideIn(
-                  index: 4,
-                  child: LavenderCard(
-                    onTap: () => setState(() => _activeGameIndex = 2),
-                    child: Row(
-                      children: [
-                        ThreeDIconBadge(
-                          icon: Icons.grid_3x3_rounded,
-                          baseColor: const Color(0xFF10B981),
-                          size: 48,
-                          iconSize: 24,
-                        ),
-                        const SizedBox(width: 16),
-                        Expanded(
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              Text(tr(context, 'game_ttt_title'), style: Theme.of(context).textTheme.titleMedium),
-                              const SizedBox(height: 4),
-                              Text(tr(context, 'game_ttt_sub'), style: Theme.of(context).textTheme.bodyMedium),
-                            ],
-                          ),
-                        ),
-                        Icon(Icons.play_arrow_rounded, color: AppColors.primaryAction),
-                      ],
-                    ),
-                  ),
+                const SizedBox(height: 14),
+
+                _buildGameCard(
+                  fadeIndex: 4,
+                  gameIndex: 2,
+                  icon: Icons.view_module_rounded,
+                  baseColor: AppColors.lavender,
+                  title: 'Memory Match',
+                  subtitle: 'Flip and pair 16 subject tiles in the fewest moves to sharpen visual recall.',
+                  tags: const ['4×4 Grid', 'Move Counter', 'Focus Boost'],
+                  bestLabel: _bestMemoryMoves > 0 ? 'Best: $_bestMemoryMoves moves' : 'Best: --',
+                  xpBadge: '+15 XP',
+                ),
+                const SizedBox(height: 14),
+
+                _buildGameCard(
+                  fadeIndex: 5,
+                  gameIndex: 3,
+                  icon: Icons.grid_3x3_rounded,
+                  baseColor: const Color(0xFF10B981),
+                  title: 'Tic-Tac-Toe vs midnight_skipper',
+                  subtitle: 'Outsmart midnight_skipper in a crisp tactical 3×3 board duel.',
+                  tags: const ['Smart AI', 'Tactical', 'Quick Round'],
+                  bestLabel: 'Wins: $_tttWins',
+                  xpBadge: '+10 XP',
                 ),
               ],
             ),

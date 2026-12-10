@@ -139,5 +139,13 @@ class Settings:
     # OCR Config
     TESSERACT_CMD: str = os.getenv("TESSERACT_CMD", "")
 
+    # SMTP Email OTP Verification
+    MAIL_USERNAME: str = os.getenv("MAIL_USERNAME", "").strip()
+    MAIL_PASSWORD: str = os.getenv("MAIL_PASSWORD", "").replace(" ", "").strip()
+    MAIL_FROM: str = os.getenv("MAIL_FROM", "").strip() or os.getenv("MAIL_USERNAME", "").strip()
+    MAIL_PORT: int = int(os.getenv("MAIL_PORT", "587") or "587")
+    MAIL_SERVER: str = os.getenv("MAIL_SERVER", "smtp.gmail.com").strip()
+    MAIL_FROM_NAME: str = os.getenv("MAIL_FROM_NAME", "Learn Buddy").strip()
+
 
 settings = Settings()

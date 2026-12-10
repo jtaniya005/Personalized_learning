@@ -1,5 +1,6 @@
 import 'dart:math';
 import 'package:flutter/material.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 import '../../state/app_settings.dart';
 import '../../theme/app_theme.dart';
 import '../../widgets/game_results_overlay.dart';
@@ -180,6 +181,12 @@ class _TicTacToeGameState extends State<TicTacToeGame> {
   }
 
   void _endGame(String titleKey, String messageKey, {required bool playerWon}) {
+    if (playerWon) {
+      SharedPreferences.getInstance().then((prefs) {
+        final wins = (prefs.getInt('bb_best_ttt_wins') ?? 0) + 1;
+        prefs.setInt('bb_best_ttt_wins', wins);
+      }).catchError((_) {});
+    }
     setState(() {
       _isGameOver = true;
       _playerWon = playerWon;

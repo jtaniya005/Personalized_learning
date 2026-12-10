@@ -9,7 +9,7 @@ from app.core.config import settings
 from app.core.security import decode_access_token
 from app.db.database import ACTIVE_DB_BACKEND, Base, SessionLocal, engine
 from app.dependencies.auth_deps import _verify_firebase_token, get_current_user_optional
-from app.models.user import User
+from app.models.user import User, EmailOTP
 from app.models.learning import (
     StudySession,
     QuizAttempt,
@@ -62,6 +62,7 @@ def _ensure_user_columns():
             ("board", "VARCHAR"),
             ("stream", "VARCHAR"),
             ("subjects", f"JSON NOT NULL DEFAULT {json_empty_arr}"),
+            ("previous_class_percentage", "DOUBLE PRECISION" if is_pg else "REAL"),
             ("avatar_index", "INTEGER NOT NULL DEFAULT 0"),
             ("profile_photo", "TEXT"),
             ("daily_goal_minutes", "INTEGER NOT NULL DEFAULT 30"),
@@ -81,15 +82,11 @@ def _ensure_user_columns():
             ("streak_days", "INTEGER NOT NULL DEFAULT 0"),
             ("xp_points", "INTEGER NOT NULL DEFAULT 0"),
             ("exam_target_date", "VARCHAR"),
-<<<<<<< HEAD
-            ("marksheet_history", "JSON DEFAULT '[]'"),
             ("google_id", "VARCHAR"),
             ("auth_provider", "VARCHAR NOT NULL DEFAULT 'email'"),
-=======
             ("is_active", f"BOOLEAN NOT NULL DEFAULT {bool_true}"),
             ("created_at", "TIMESTAMP DEFAULT CURRENT_TIMESTAMP"),
             ("updated_at", "TIMESTAMP DEFAULT CURRENT_TIMESTAMP"),
->>>>>>> 03f059835b7795900cc6a4f4394f8478108795fd
         ]
         with engine.begin() as conn:
             for col_name, col_def in migrations:
@@ -344,6 +341,9 @@ async def websocket_live_endpoint(
     school: Optional[str] = None,
     stream: Optional[str] = None,
     subjects: Optional[str] = None,
+    previous_class_percentage: Optional[float] = None,
+    weak_subjects: Optional[str] = None,
+    strong_subjects: Optional[str] = None,
     subject: Optional[str] = None,
     topic: Optional[str] = None,
 ):
@@ -363,9 +363,21 @@ async def websocket_live_endpoint(
     effective_stream = (db_user.stream if db_user and db_user.stream else None) or stream
     parsed_subjects = [s.strip() for s in (subjects or "").split(",") if s.strip()]
     effective_subjects = list(db_user.subjects or []) if (db_user and db_user.subjects) else parsed_subjects
+    effective_marksheet = dict(db_user.marksheet_data or {}) if (db_user and isinstance(db_user.marksheet_data, dict)) else {}
+    effective_prev_pct = (
+        db_user.previous_class_percentage
+        if (db_user and db_user.previous_class_percentage is not None)
+        else (
+            float(effective_marksheet["percentage"])
+            if effective_marksheet.get("percentage") is not None
+            else previous_class_percentage
+        )
+    )
     effective_cat = (db_user.performance_category if db_user and db_user.performance_category else None) or "average"
-    effective_weak = list(db_user.weak_subjects or []) if db_user else []
-    effective_strong = list(db_user.strong_subjects or []) if db_user else []
+    parsed_weak = [s.strip() for s in (weak_subjects or "").split(",") if s.strip()]
+    parsed_strong = [s.strip() for s in (strong_subjects or "").split(",") if s.strip()]
+    effective_weak = list(db_user.weak_subjects or []) if (db_user and db_user.weak_subjects) else parsed_weak
+    effective_strong = list(db_user.strong_subjects or []) if (db_user and db_user.strong_subjects) else parsed_strong
     effective_tone = (db_user.buddy_tone if db_user and db_user.buddy_tone else None) or "friendly"
     effective_lang = language or (db_user.language if db_user and db_user.language else "hi")
 
@@ -381,6 +393,8 @@ async def websocket_live_endpoint(
         school=effective_school,
         stream=effective_stream,
         subjects=effective_subjects,
+        previous_class_percentage=effective_prev_pct,
+        marksheet_data=effective_marksheet,
         category=effective_cat,
         weak_subjects=effective_weak,
         strong_subjects=effective_strong,

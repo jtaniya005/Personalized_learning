@@ -1,4 +1,6 @@
+import 'dart:async';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:google_fonts/google_fonts.dart';
 
 import '../state/app_settings.dart';
@@ -22,52 +24,131 @@ class _RegisterScreenState extends State<RegisterScreen> {
   final emailController = TextEditingController();
   final passwordController = TextEditingController();
   final confirmPasswordController = TextEditingController();
+  final otpController = TextEditingController();
 
   bool obscure = true;
   bool obscureConfirm = true;
   bool isLoading = false;
+  bool otpStep = false;
+  int resendCooldown = 0;
+  Timer? _cooldownTimer;
+  String? formError;
+
+  static final RegExp _emailRegex =
+      RegExp(r'^[^\s@]+@[^\s@]+\.[^\s@]{2,}$');
 
   @override
   void dispose() {
+    _cooldownTimer?.cancel();
     nameController.dispose();
     emailController.dispose();
     passwordController.dispose();
     confirmPasswordController.dispose();
+    otpController.dispose();
     super.dispose();
   }
 
-  Future<void> _handleRegister() async {
+  void _startCooldown([int seconds = 60]) {
+    _cooldownTimer?.cancel();
+    setState(() => resendCooldown = seconds);
+    _cooldownTimer = Timer.periodic(const Duration(seconds: 1), (timer) {
+      if (!mounted) {
+        timer.cancel();
+        return;
+      }
+      if (resendCooldown <= 1) {
+        timer.cancel();
+        setState(() => resendCooldown = 0);
+      } else {
+        setState(() => resendCooldown -= 1);
+      }
+    });
+  }
+
+  void _showSnack(String message, {bool isError = false}) {
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        backgroundColor: isError ? AppColors.errorAction : AppColors.deepLavender,
+        content: Text(message, style: const TextStyle(color: Colors.white)),
+      ),
+    );
+  }
+
+  Future<void> _handleSendOtp({bool isResend = false}) async {
     final name = nameController.text.trim();
     final email = emailController.text.trim().toLowerCase();
     final password = passwordController.text;
     final confirm = confirmPasswordController.text;
 
-    if (name.isEmpty || email.isEmpty || password.isEmpty) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-          backgroundColor: AppColors.deepLavender,
-          content: Text('Please fill all required fields', style: TextStyle(color: Colors.white)),
-        ),
+    if (!isResend) {
+      if (name.isEmpty || email.isEmpty || password.isEmpty) {
+        setState(() => formError = 'Please fill all required fields.');
+        return;
+      }
+      if (!_emailRegex.hasMatch(email)) {
+        setState(() => formError = 'Please enter a valid email address.');
+        return;
+      }
+      if (password.length < 6) {
+        setState(() => formError = 'Password must be at least 6 characters.');
+        return;
+      }
+      if (password != confirm) {
+        setState(() => formError = 'Passwords do not match.');
+        return;
+      }
+    }
+
+    setState(() {
+      isLoading = true;
+      formError = null;
+    });
+
+    final res = await AuthService.sendEmailOtp(
+      email: email,
+      purpose: 'register',
+    );
+
+    if (!mounted) return;
+    setState(() => isLoading = false);
+
+    if (res['success'] == true) {
+      setState(() {
+        otpStep = true;
+        otpController.clear();
+      });
+      _startCooldown((res['cooldown_seconds'] as num?)?.toInt() ?? 60);
+      _showSnack(
+        (res['message'] ?? '6-digit OTP sent to $email').toString(),
       );
+    } else {
+      final msg = (res['message'] ?? 'Could not send OTP to this email.').toString();
+      setState(() => formError = msg);
+      _showSnack(msg, isError: true);
+    }
+  }
+
+  Future<void> _handleVerifyAndRegister() async {
+    final name = nameController.text.trim();
+    final email = emailController.text.trim().toLowerCase();
+    final password = passwordController.text;
+    final otp = otpController.text.trim();
+
+    if (otp.length != 6) {
+      setState(() => formError = 'Please enter the 6-digit OTP sent to your email.');
       return;
     }
 
-    if (password != confirm) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-          backgroundColor: AppColors.deepLavender,
-          content: Text('Passwords do not match', style: TextStyle(color: Colors.white)),
-        ),
-      );
-      return;
-    }
+    setState(() {
+      isLoading = true;
+      formError = null;
+    });
 
-    setState(() => isLoading = true);
-
-    final res = await AuthService.register(
+    final res = await AuthService.registerWithOtp(
       name: name,
       email: email,
       password: password,
+      otp: otp,
       studentClass: 10,
     );
 
@@ -81,12 +162,9 @@ class _RegisterScreenState extends State<RegisterScreen> {
         ),
       );
     } else {
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          backgroundColor: AppColors.deepLavender,
-          content: Text(res['message'] ?? 'Registration failed', style: const TextStyle(color: Colors.white)),
-        ),
-      );
+      final msg = (res['message'] ?? 'Invalid or expired OTP.').toString();
+      setState(() => formError = msg);
+      _showSnack(msg, isError: true);
     }
   }
 
@@ -104,7 +182,7 @@ class _RegisterScreenState extends State<RegisterScreen> {
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               // ── Top Bar: Back Button ──
-              if (canPop)
+              if (otpStep || canPop)
                 Container(
                   width: 42,
                   height: 42,
@@ -119,7 +197,16 @@ class _RegisterScreenState extends State<RegisterScreen> {
                       size: 17,
                       color: AppColors.textDark,
                     ),
-                    onPressed: () => Navigator.of(context).pop(),
+                    onPressed: () {
+                      if (otpStep) {
+                        setState(() {
+                          otpStep = false;
+                          formError = null;
+                        });
+                      } else {
+                        Navigator.of(context).pop();
+                      }
+                    },
                   ),
                 ),
               const SizedBox(height: 24),
@@ -129,7 +216,7 @@ class _RegisterScreenState extends State<RegisterScreen> {
                 children: [
                   Flexible(
                     child: Text(
-                      tr(context, 'register_title'),
+                      otpStep ? 'Verify Your Email' : tr(context, 'register_title'),
                       style: GoogleFonts.poppins(
                         fontSize: 28,
                         fontWeight: FontWeight.w700,
@@ -146,7 +233,9 @@ class _RegisterScreenState extends State<RegisterScreen> {
 
               // ── Subtitle ──
               Text(
-                tr(context, 'register_sub'),
+                otpStep
+                    ? 'Enter the 6-digit OTP we sent to ${emailController.text.trim().toLowerCase()}'
+                    : tr(context, 'register_sub'),
                 style: GoogleFonts.inter(
                   fontSize: 14.5,
                   fontWeight: FontWeight.w400,
@@ -156,62 +245,222 @@ class _RegisterScreenState extends State<RegisterScreen> {
               ),
               const SizedBox(height: 28),
 
-              // ── 1. Full Name ──
-              _buildInputField(
-                controller: nameController,
-                hint: tr(context, 'full_name_hint'),
-                icon: Icons.person_outline_rounded,
-                iconColor: AppColors.primaryAction,
-                textInputAction: TextInputAction.next,
-              ),
-              const SizedBox(height: 14),
+              if (!otpStep) ...[
+                // ── 1. Full Name ──
+                _buildInputField(
+                  key: const Key('register_name_input'),
+                  controller: nameController,
+                  hint: tr(context, 'full_name_hint'),
+                  icon: Icons.person_outline_rounded,
+                  iconColor: AppColors.primaryAction,
+                  textInputAction: TextInputAction.next,
+                ),
+                const SizedBox(height: 14),
 
-              // ── 2. Email Address ──
-              _buildInputField(
-                controller: emailController,
-                hint: tr(context, 'email_hint'),
-                icon: Icons.mail_outline_rounded,
-                iconColor: AppColors.primaryAction,
-                keyboardType: TextInputType.emailAddress,
-                textInputAction: TextInputAction.next,
-              ),
-              const SizedBox(height: 14),
+                // ── 2. Email Address ──
+                _buildInputField(
+                  key: const Key('register_email_input'),
+                  controller: emailController,
+                  hint: tr(context, 'email_hint'),
+                  icon: Icons.mail_outline_rounded,
+                  iconColor: AppColors.primaryAction,
+                  keyboardType: TextInputType.emailAddress,
+                  textInputAction: TextInputAction.next,
+                ),
+                const SizedBox(height: 14),
 
-              // ── 3. Password ──
-              _buildInputField(
-                controller: passwordController,
-                hint: tr(context, 'password_hint'),
-                icon: Icons.lock_outline_rounded,
-                iconColor: AppColors.lavender,
-                isPassword: true,
-                obscure: obscure,
-                textInputAction: TextInputAction.next,
-                onToggleObscure: () => setState(() => obscure = !obscure),
-              ),
-              const SizedBox(height: 14),
+                // ── 3. Password ──
+                _buildInputField(
+                  key: const Key('register_password_input'),
+                  controller: passwordController,
+                  hint: tr(context, 'password_hint'),
+                  icon: Icons.lock_outline_rounded,
+                  iconColor: AppColors.lavender,
+                  isPassword: true,
+                  obscure: obscure,
+                  textInputAction: TextInputAction.next,
+                  onToggleObscure: () => setState(() => obscure = !obscure),
+                ),
+                const SizedBox(height: 14),
 
-              // ── 4. Confirm Password ──
-              _buildInputField(
-                controller: confirmPasswordController,
-                hint: tr(context, 'confirm_password_hint'),
-                icon: Icons.lock_outline_rounded,
-                iconColor: AppColors.lavender,
-                isPassword: true,
-                obscure: obscureConfirm,
-                textInputAction: TextInputAction.done,
-                onToggleObscure: () => setState(() => obscureConfirm = !obscureConfirm),
-                onSubmitted: (_) => _handleRegister(),
-              ),
-              const SizedBox(height: 28),
+                // ── 4. Confirm Password ──
+                _buildInputField(
+                  key: const Key('register_confirm_password_input'),
+                  controller: confirmPasswordController,
+                  hint: tr(context, 'confirm_password_hint'),
+                  icon: Icons.lock_outline_rounded,
+                  iconColor: AppColors.lavender,
+                  isPassword: true,
+                  obscure: obscureConfirm,
+                  textInputAction: TextInputAction.done,
+                  onToggleObscure: () =>
+                      setState(() => obscureConfirm = !obscureConfirm),
+                  onSubmitted: (_) => _handleSendOtp(),
+                ),
+              ] else ...[
+                // ── Step 2: 6-Digit Email OTP Verification ──
+                Container(
+                  width: double.infinity,
+                  padding: const EdgeInsets.all(14),
+                  decoration: BoxDecoration(
+                    color: AppColors.lavenderTint,
+                    borderRadius: BorderRadius.circular(16),
+                    border: Border.all(color: AppColors.borderHighlight),
+                  ),
+                  child: Row(
+                    children: [
+                      Icon(
+                        Icons.mark_email_read_outlined,
+                        color: AppColors.primaryText,
+                        size: 22,
+                      ),
+                      const SizedBox(width: 10),
+                      Expanded(
+                        child: Text(
+                          'Check your inbox (or Spam folder) for your 6-digit Learn Buddy OTP.',
+                          style: GoogleFonts.inter(
+                            fontSize: 12.5,
+                            color: AppColors.textDark,
+                            height: 1.35,
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+                const SizedBox(height: 18),
 
-              // ── Primary Button: Create Account ──
+                Container(
+                  decoration: BoxDecoration(
+                    color: AppColors.paperCard,
+                    borderRadius: BorderRadius.circular(16),
+                    border: Border.all(color: AppColors.borderHighlight, width: 1.4),
+                    boxShadow: [
+                      BoxShadow(
+                        color: AppColors.deepLavender.withOpacity(0.05),
+                        blurRadius: 10,
+                        offset: const Offset(0, 3),
+                      ),
+                    ],
+                  ),
+                  child: TextField(
+                    key: const Key('register_otp_input'),
+                    controller: otpController,
+                    keyboardType: TextInputType.number,
+                    textAlign: TextAlign.center,
+                    maxLength: 6,
+                    autofocus: true,
+                    inputFormatters: [FilteringTextInputFormatter.digitsOnly],
+                    textInputAction: TextInputAction.done,
+                    onChanged: (_) {
+                      if (formError != null) setState(() => formError = null);
+                    },
+                    onSubmitted: (_) => _handleVerifyAndRegister(),
+                    style: GoogleFonts.poppins(
+                      fontSize: 26,
+                      fontWeight: FontWeight.w700,
+                      letterSpacing: 12,
+                      color: AppColors.textDark,
+                    ),
+                    decoration: InputDecoration(
+                      filled: false,
+                      counterText: '',
+                      hintText: '• • • • • •',
+                      hintStyle: GoogleFonts.poppins(
+                        fontSize: 22,
+                        letterSpacing: 8,
+                        color: AppColors.textSubtle,
+                      ),
+                      border: InputBorder.none,
+                      enabledBorder: InputBorder.none,
+                      focusedBorder: InputBorder.none,
+                      contentPadding: const EdgeInsets.symmetric(
+                        horizontal: 16,
+                        vertical: 18,
+                      ),
+                    ),
+                  ),
+                ),
+                const SizedBox(height: 12),
+
+                Row(
+                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                  children: [
+                    TextButton(
+                      onPressed: isLoading
+                          ? null
+                          : () {
+                              setState(() {
+                                otpStep = false;
+                                formError = null;
+                              });
+                            },
+                      child: Text(
+                        'Change Email',
+                        style: GoogleFonts.poppins(
+                          fontSize: 12.5,
+                          fontWeight: FontWeight.w600,
+                          color: AppColors.textMuted,
+                        ),
+                      ),
+                    ),
+                    TextButton(
+                      onPressed: (isLoading || resendCooldown > 0)
+                          ? null
+                          : () => _handleSendOtp(isResend: true),
+                      child: Text(
+                        resendCooldown > 0
+                            ? 'Resend OTP in ${resendCooldown}s'
+                            : 'Resend OTP',
+                        style: GoogleFonts.poppins(
+                          fontSize: 12.5,
+                          fontWeight: FontWeight.w600,
+                          color: resendCooldown > 0
+                              ? AppColors.textSubtle
+                              : AppColors.primaryAction,
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+              ],
+
+              if (formError != null) ...[
+                const SizedBox(height: 12),
+                Container(
+                  width: double.infinity,
+                  padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+                  decoration: BoxDecoration(
+                    color: AppColors.errorBg,
+                    borderRadius: BorderRadius.circular(14),
+                  ),
+                  child: Text(
+                    formError!,
+                    style: GoogleFonts.inter(
+                      fontSize: 12.5,
+                      color: AppColors.errorText,
+                    ),
+                  ),
+                ),
+              ],
+
+              const SizedBox(height: 24),
+
+              // ── Primary Button ──
               isLoading
                   ? Center(
-                      child: CircularProgressIndicator(color: AppColors.primaryAction),
+                      child: CircularProgressIndicator(
+                        color: AppColors.primaryAction,
+                      ),
                     )
                   : LavenderButton(
-                      label: tr(context, 'auth_new'),
-                      onTap: _handleRegister,
+                      key: Key(otpStep
+                          ? 'verify_register_otp_btn'
+                          : 'send_register_otp_btn'),
+                      label: otpStep
+                          ? 'Verify OTP & Create Account'
+                          : 'Send Verification OTP',
+                      onTap: otpStep ? _handleVerifyAndRegister : _handleSendOtp,
                     ),
               const SizedBox(height: 26),
 
@@ -251,6 +500,7 @@ class _RegisterScreenState extends State<RegisterScreen> {
   }
 
   Widget _buildInputField({
+    Key? key,
     required TextEditingController controller,
     required String hint,
     required IconData icon,
@@ -276,10 +526,14 @@ class _RegisterScreenState extends State<RegisterScreen> {
         ],
       ),
       child: TextField(
+        key: key,
         controller: controller,
         obscureText: isPassword ? obscure : false,
         keyboardType: keyboardType,
         textInputAction: textInputAction,
+        onChanged: (_) {
+          if (formError != null) setState(() => formError = null);
+        },
         onSubmitted: onSubmitted,
         style: GoogleFonts.inter(
           fontSize: 15,

@@ -3,6 +3,7 @@ from fastapi import APIRouter, File, UploadFile, HTTPException, Depends, status
 from sqlalchemy.orm import Session
 from typing import Dict, Any, List
 import difflib
+import re
 
 from app.services.ocr_service import extract_marksheet_data, KNOWN_SUBJECTS
 from app.dependencies.auth_deps import get_current_user
@@ -21,73 +22,116 @@ router = APIRouter(prefix="/students", tags=["Students"])
 def get_expected_subjects(student_class: int) -> list[str]:
     return KNOWN_SUBJECTS
 
+_NAME_HONORIFICS = {"mr", "ms", "mrs", "miss", "master", "shri", "smt", "kumari", "km", "dr"}
+
+
+def _normalize_name_tokens(name: str) -> tuple[str, list[str]]:
+    cleaned = re.sub(r"[^a-zA-Z\s]", " ", (name or "").lower())
+    tokens = [t for t in cleaned.split() if t and t not in _NAME_HONORIFICS]
+    return " ".join(tokens), tokens
+
+
+def verify_student_name_match(detected_name: str | None, profile_name: str | None) -> bool:
+    """
+    Strictly verifies whether the marksheet's printed student name matches the user's profile name.
+    Allows minor OCR typos and middle-name differences (e.g. 'Amit Sharma' vs 'Amit Kumar Sharma'),
+    while rejecting marksheets belonging to a different student.
+    """
+    prof_full, prof_tokens = _normalize_name_tokens(profile_name or "")
+    det_full, det_tokens = _normalize_name_tokens(detected_name or "")
+    if not prof_tokens or not det_tokens:
+        return False
+
+    # 1. Overall similarity check
+    if difflib.SequenceMatcher(None, prof_full, det_full).ratio() >= 0.72:
+        return True
+
+    # Helper: does token a closely match any token in list b?
+    def _token_in(tok: str, pool: list[str]) -> bool:
+        return any(difflib.SequenceMatcher(None, tok, cand).ratio() >= 0.80 for cand in pool)
+
+    # 2. All profile tokens appear in marksheet name (handles middle names on board marksheets)
+    if all(_token_in(t, det_tokens) for t in prof_tokens):
+        return True
+
+    # 3. All marksheet tokens appear in profile name
+    if all(_token_in(t, prof_tokens) for t in det_tokens):
+        return True
+
+    return False
+
+
 @router.post("/me/marksheet/extract")
 async def extract_marksheet(
     file: UploadFile = File(...),
     current_user: User = Depends(get_current_user)
 ):
     """
-    Extracts marksheet data with validation:
-    - Validates that document is a 10th/12th (or respective previous class) marksheet.
-    - Rejects if for an invalid class (e.g. Class 6, 7, 8) or if not an academic marksheet.
-    - Extracts subjects, marks, percentage, and detected student name.
+    Extracts marksheet data with strict verification:
+    - Verifies the uploaded image/PDF is a genuine academic marksheet.
+    - Verifies the student name on the marksheet matches the logged-in user's profile name.
+    - Verifies valid subject-wise marks are extracted.
+    - Rejects invalid classes (< 9) or someone else's marksheet with clear English errors.
     """
     print(f"Extracting marksheet: {file.filename}, type: {file.content_type}")
     contents = await file.read()
     if not contents or len(contents) < 100:
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
-            detail="The uploaded file is empty or corrupted."
+            detail="The uploaded file is empty or corrupted. Please upload a valid marksheet image or PDF."
         )
 
     try:
-        result = extract_marksheet_data(contents, file.filename, file.content_type)
+        result = extract_marksheet_data(contents, file.filename or "marksheet.jpg", file.content_type or "")
     except HTTPException:
         raise
     except Exception as e:
         raise HTTPException(
             status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
-            detail=f"Could not parse marksheet: {str(e)}"
+            detail=f"Could not read the uploaded marksheet: {str(e)}"
         )
 
     detected_class = result.get("detected_class")
     marks = result.get("marks", [])
 
-    # Validation: Must contain at least 1 recognizable subject or percentage
-    if not marks and result.get("previous_class_percentage") is None:
+    # 1. Strict subject-wise marks validation
+    if not marks:
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
-            detail="Invalid Document: No academic subjects or marks could be detected. Please ensure this is a clear marksheet."
+            detail="Could not extract subject-wise marks from this file. Please upload a clear photo or PDF of your valid marksheet."
         )
 
-    # Validation: Marksheet must be 10th or 12th (or previous class 9/10/11)
-    # If a class was detected and it is below 9 (e.g. Class 6, 7, 8), REJECT immediately!
+    # 2. Validation: Marksheet must be Class 9/10/11/12 (reject below Class 9)
     if detected_class is not None and detected_class < 9:
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
-            detail=f"Invalid Marksheet Rejected: Detected Class {detected_class}. Learn Buddy only supports Class 10th & 12th students. Please upload a valid 10th or 12th marksheet."
+            detail=f"Invalid marksheet: Detected Class {detected_class}. Only Class 9th, 10th, 11th, or 12th marksheets are supported. Please upload the correct marksheet."
         )
+
+    # 3. Strict Student Name Verification against user's profile name
+    detected_name = (result.get("detected_name") or "").strip()
+    profile_name = (current_user.name or "").strip()
+    if profile_name and profile_name.lower() != "student":
+        if not detected_name:
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail="Student name could not be verified on this marksheet. Please upload a clearer photo or PDF showing your full name and subject-wise marks."
+            )
+        if not verify_student_name_match(detected_name, profile_name):
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail=f"Name mismatch: This marksheet belongs to '{detected_name}', which does not match your profile name '{profile_name}'. Please upload your own valid marksheet."
+            )
 
     warnings = []
 
-    # Name similarity check
-    detected_name = result.get("detected_name")
-    if detected_name and current_user.name and current_user.name.strip().lower() != "student":
-        similarity = difflib.SequenceMatcher(
-            None, detected_name.lower(), current_user.name.lower()
-        ).ratio()
-        if similarity < 0.5:
-            warnings.append(
-                f"Marksheet has name '{detected_name}', but your profile is '{current_user.name}'. Please verify this is your marksheet."
-            )
-
-    # Class compatibility check
+    # Class compatibility soft warning
     if detected_class is not None:
         expected_prev = 9 if current_user.student_class == 10 else 11
         valid_classes = [9, 10] if current_user.student_class == 10 else [10, 11, 12]
         if detected_class not in valid_classes:
             warnings.append(
-                f"Marksheet indicates Class {detected_class}, but for Class {current_user.student_class} we expect previous Class {expected_prev} or 10th/12th."
+                f"Marksheet indicates Class {detected_class}, whereas for Class {current_user.student_class} we usually expect Class {expected_prev} or board results."
             )
 
     result["warnings"] = warnings
@@ -149,6 +193,7 @@ def save_marksheet(
         "detected_class": payload.detected_class,
         "detected_name": payload.detected_name,
     }
+    current_user.previous_class_percentage = analysis["overall_percentage"]
     current_user.marksheet_history = history
     current_user.performance_category = analysis["overall_category"]["id"]
     current_user.weak_subjects = analysis["weak_subjects"]

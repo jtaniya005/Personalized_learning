@@ -3,8 +3,10 @@ import 'package:flutter/material.dart';
 import 'package:google_fonts/google_fonts.dart';
 import '../state/app_settings.dart';
 import '../theme/app_theme.dart';
+import '../services/auth_service.dart';
 import '../services/learning_api_service.dart';
 import '../models/mock_data.dart';
+import '../models/quiz_bank.dart';
 import '../widgets/animated_scale_press.dart';
 import '../widgets/confetti_overlay.dart';
 import '../widgets/lavender_widgets.dart';
@@ -87,12 +89,41 @@ class _QuizScreenState extends State<QuizScreen> {
     super.dispose();
   }
 
-  Future<void> _startQuiz() async {
-    final chap = _chapterController.text.trim();
-    if (chap.isEmpty) {
-      setState(() => _errorMsg = 'Please enter or tap a chapter first.');
+  Future<void> _startQuiz({bool useAiGenerator = false}) async {
+    final chap = _chapterController.text.trim().isNotEmpty
+        ? _chapterController.text.trim()
+        : '$_subject Board Practice';
+    _chapterController.text = chap;
+
+    final studentClass =
+        (AuthService.currentUser?['student_class'] as num?)?.toInt() ?? 10;
+
+    if (!useAiGenerator) {
+      // Instant 0ms load from built-in Class 10 & 12 board quiz bank
+      final qs = QuizBank.getQuestions(
+        studentClass: studentClass,
+        subject: _subject,
+        difficulty: _difficulty,
+        count: 5,
+      );
+      setState(() {
+        _chapter = chap;
+        _isLoading = false;
+        _errorMsg = null;
+        _questions = qs;
+        _quizStarted = qs.isNotEmpty;
+        _quizFinished = false;
+        _showConfetti = false;
+        _submittedAnswers.clear();
+        _currentIndex = 0;
+        _selectedOption = null;
+        _answeredCurrent = false;
+        _secondsRemaining = qs.length * 60;
+      });
+      _startCountdownTimer();
       return;
     }
+
     setState(() {
       _chapter = chap;
       _isLoading = true;
@@ -106,12 +137,21 @@ class _QuizScreenState extends State<QuizScreen> {
       _answeredCurrent = false;
     });
 
-    final qs = await LearningApiService.generateQuiz(
+    var qs = await LearningApiService.generateQuiz(
       subject: _subject,
       chapter: _chapter,
       numQuestions: 5,
       difficulty: _difficulty,
     );
+
+    if (qs.isEmpty) {
+      qs = QuizBank.getQuestions(
+        studentClass: studentClass,
+        subject: _subject,
+        difficulty: _difficulty,
+        count: 5,
+      );
+    }
 
     if (!mounted) return;
     setState(() {
@@ -119,23 +159,24 @@ class _QuizScreenState extends State<QuizScreen> {
       _isLoading = false;
       _quizStarted = qs.isNotEmpty;
       _secondsRemaining = qs.length * 60;
-      if (qs.isEmpty) {
-        _errorMsg = 'Could not connect to backend server to generate quiz. Ensure backend (port 8000) is running and retry.';
-      }
     });
 
     if (qs.isNotEmpty) {
-      _timer?.cancel();
-      _timer = Timer.periodic(const Duration(seconds: 1), (t) {
-        if (!mounted) return;
-        if (_secondsRemaining <= 1) {
-          t.cancel();
-          _finishQuiz();
-        } else {
-          setState(() => _secondsRemaining--);
-        }
-      });
+      _startCountdownTimer();
     }
+  }
+
+  void _startCountdownTimer() {
+    _timer?.cancel();
+    _timer = Timer.periodic(const Duration(seconds: 1), (t) {
+      if (!mounted) return;
+      if (_secondsRemaining <= 1) {
+        t.cancel();
+        _finishQuiz();
+      } else {
+        setState(() => _secondsRemaining--);
+      }
+    });
   }
 
   void _selectOption(int idx) {

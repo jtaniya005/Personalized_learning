@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:google_fonts/google_fonts.dart';
 
 import '../theme/app_theme.dart';
@@ -98,6 +99,15 @@ class _SettingsScreenState extends State<SettingsScreen> {
     final user = AuthService.currentUser;
     final nameController = TextEditingController(text: studentName);
     final schoolController = TextEditingController(text: (user?['school'] ?? '').toString());
+    final existingPrevPct = user?['previous_class_percentage'] ??
+        (user?['marksheet_data'] is Map ? user!['marksheet_data']['percentage'] : null);
+    final prevPctController = TextEditingController(
+      text: existingPrevPct is num
+          ? (existingPrevPct % 1 == 0
+              ? existingPrevPct.toInt().toString()
+              : existingPrevPct.toStringAsFixed(1))
+          : '',
+    );
     int tempAvatar = avatarIndex;
     int tempClass = studentClass;
     const boards = ['CBSE', 'ICSE', 'State Board'];
@@ -392,6 +402,25 @@ class _SettingsScreenState extends State<SettingsScreen> {
                           prefixIcon: Icon(Icons.school_outlined, size: 20),
                         ),
                       ),
+                      const SizedBox(height: 12),
+                      TextField(
+                        controller: prevPctController,
+                        keyboardType:
+                            const TextInputType.numberWithOptions(decimal: true),
+                        inputFormatters: [
+                          FilteringTextInputFormatter.allow(
+                              RegExp(r'^\d{0,3}\.?\d{0,2}')),
+                        ],
+                        style: GoogleFonts.inter(fontSize: 14, color: AppColors.textDark),
+                        decoration: InputDecoration(
+                          labelText: tempClass == 10
+                              ? 'Previous Class (9th) Percentage %'
+                              : 'Previous Class (11th) Percentage %',
+                          hintText: 'e.g. 82.5',
+                          prefixIcon: const Icon(Icons.percent_rounded, size: 20),
+                          suffixText: '%',
+                        ),
+                      ),
                       const SizedBox(height: 18),
 
                       // ── Subjects & Marks Section ──
@@ -613,6 +642,23 @@ class _SettingsScreenState extends State<SettingsScreen> {
                                   });
                                 }
 
+                                double? parsedPrevPct;
+                                final rawPrevPct = prevPctController.text.trim();
+                                if (rawPrevPct.isNotEmpty) {
+                                  parsedPrevPct = double.tryParse(rawPrevPct);
+                                  if (parsedPrevPct == null ||
+                                      parsedPrevPct < 0 ||
+                                      parsedPrevPct > 100) {
+                                    setSheetState(() {
+                                      formError =
+                                          'Enter a valid previous class percentage (0 to 100).';
+                                    });
+                                    return;
+                                  }
+                                  parsedPrevPct = double.parse(
+                                      parsedPrevPct.toStringAsFixed(2));
+                                }
+
                                 setSheetState(() {
                                   isSaving = true;
                                   formError = null;
@@ -625,6 +671,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
                                   board: tempBoard,
                                   stream: tempClass == 12 ? tempStream : 'General',
                                   subjects: subjectNames.isNotEmpty ? subjectNames : null,
+                                  previousClassPercentage: parsedPrevPct,
                                   school: schoolController.text.trim().isNotEmpty
                                       ? schoolController.text.trim()
                                       : null,
@@ -669,6 +716,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
     );
     nameController.dispose();
     schoolController.dispose();
+    prevPctController.dispose();
     for (final r in markRows) {
       r.dispose();
     }

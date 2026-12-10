@@ -5,6 +5,7 @@ from app.db.database import get_db
 from app.dependencies.auth_deps import get_current_user
 from app.models.user import User
 from app.schemas.user import UserOut, UserProfileUpdate, UserSettingsUpdate
+from app.services.ai.categorization_service import get_category_for_percentage
 
 router = APIRouter(tags=["User"])
 
@@ -21,8 +22,16 @@ def update_profile(
     current_user: User = Depends(get_current_user),
     db: Session = Depends(get_db),
 ):
-    for field, value in payload.dict(exclude_unset=True).items():
+    updates = payload.dict(exclude_unset=True)
+    for field, value in updates.items():
         setattr(current_user, field, value)
+    if (
+        updates.get("previous_class_percentage") is not None
+        and not current_user.performance_category
+    ):
+        current_user.performance_category = get_category_for_percentage(
+            float(updates["previous_class_percentage"])
+        )["id"]
     db.commit()
     db.refresh(current_user)
     return current_user

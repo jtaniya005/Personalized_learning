@@ -25,7 +25,7 @@ class TalkingAvatarStage extends StatefulWidget {
   const TalkingAvatarStage({
     super.key,
     required this.voiceState,
-    this.avatarName = 'Learn Buddy',
+    this.avatarName = 'midnight_skipper',
     this.subtitle = '',
     required this.statusText,
     required this.onAvatarOrMicTap,

@@ -1,3 +1,4 @@
+import 'dart:math';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:google_fonts/google_fonts.dart';
@@ -58,11 +59,17 @@ class _StudentDetailsScreenState extends State<StudentDetailsScreen> {
   // Step 1: Student Profile Details
   final nameController = TextEditingController();
   final schoolController = TextEditingController();
+  final prevPercentageController = TextEditingController();
+  final customSubjectController = TextEditingController();
+  final customSubjectFocusNode = FocusNode();
   int selectedClass = 10;
   int selectedAvatarIndex = 0;
   String selectedBoard = 'CBSE';
   String selectedStream = 'Science (PCM)';
   List<String> selectedSubjects = ['Mathematics', 'Science', 'Social Science', 'English', 'Hindi'];
+  final List<String> customSubjects = [];
+  bool showCustomSubjectInput = false;
+  String? customSubjectError;
   bool isSavingProfile = false;
   String? profileError;
 
@@ -92,6 +99,464 @@ class _StudentDetailsScreenState extends State<StudentDetailsScreen> {
     {'subject': 'English', 'icon': Icons.menu_book_rounded, 'obtained': 78, 'total': 100, 'percent': 78},
   ];
 
+  // Randomized Personalized Study Roadmap (10 distinct templates per class)
+  Map<String, dynamic>? _activeRoadmap;
+  int _lastRoadmapIndex = -1;
+
+  static const List<Map<String, dynamic>> _class10RoadmapPool = [
+    {
+      'tag': 'Concept Mastery Sprint',
+      'phases': [
+        {
+          'title': 'Phase 1: Core Foundations',
+          'duration': '(7 days)',
+          'topics': ['Real Numbers & Polynomials', 'Chemical Reactions & Equations', 'Light: Reflection & Refraction'],
+        },
+        {
+          'title': 'Phase 2: Application & PYQs',
+          'duration': '(10 days)',
+          'topics': ['Pair of Linear Equations Drill', 'NCERT Exemplar & Board PYQs', 'Life Processes Diagram Mastery'],
+        },
+        {
+          'title': 'Phase 3: Board Readiness',
+          'duration': '(5 days)',
+          'topics': ['Timed 3-Hour Sample Papers', 'Weak-Chapter Error Log', 'Formula & Map Rapid Review'],
+        },
+      ],
+    },
+    {
+      'tag': 'High-Weightage Board Boost',
+      'phases': [
+        {
+          'title': 'Phase 1: Scoring Chapters First',
+          'duration': '(8 days)',
+          'topics': ['Quadratic Equations & AP', 'Electricity & Circuit Numericals', 'Acids, Bases and Salts'],
+        },
+        {
+          'title': 'Phase 2: Deep Practice Sets',
+          'duration': '(9 days)',
+          'topics': ['Trigonometry Identities Drill', 'Nationalism in India & Europe', 'Case-Based & Assertion Questions'],
+        },
+        {
+          'title': 'Phase 3: Exam Simulation',
+          'duration': '(6 days)',
+          'topics': ['Full-Length Mock Tests', 'Step-Marking Presentation Check', 'Final 48-Hour Quick Notes'],
+        },
+      ],
+    },
+    {
+      'tag': 'Balanced Daily Momentum',
+      'phases': [
+        {
+          'title': 'Phase 1: Rebuild Key Basics',
+          'duration': '(6 days)',
+          'topics': ['Triangles & Coordinate Geometry', 'Metals and Non-Metals', 'Control & Coordination'],
+        },
+        {
+          'title': 'Phase 2: Mixed Subject Drills',
+          'duration': '(11 days)',
+          'topics': ['Daily 20-MCQ Speed Rounds', 'Carbon & Its Compounds Mechanisms', 'English Grammar & Writing Formats'],
+        },
+        {
+          'title': 'Phase 3: Accuracy Polish',
+          'duration': '(5 days)',
+          'topics': ['Section-Wise Timed Drills', 'Mistake Notebook Revision', 'Oral Viva Self-Testing'],
+        },
+      ],
+    },
+    {
+      'tag': 'Numerical & Diagram Ace',
+      'phases': [
+        {
+          'title': 'Phase 1: Visual & Formula Core',
+          'duration': '(7 days)',
+          'topics': ['Surface Areas & Volumes', 'Magnetic Effects of Current', 'Human Eye & Colourful World'],
+        },
+        {
+          'title': 'Phase 2: Problem Solving Lab',
+          'duration': '(10 days)',
+          'topics': ['Heredity & Reproduction Diagrams', 'Last 5 Years CBSE/State Papers', 'Statistics & Probability Speed Sets'],
+        },
+        {
+          'title': 'Phase 3: Score Maximization',
+          'duration': '(6 days)',
+          'topics': ['Two Full Board Mock Exams', 'Time-Per-Mark Optimization', 'High-Yield One-Page Summaries'],
+        },
+      ],
+    },
+    {
+      'tag': 'NCERT Line-by-Line Track',
+      'phases': [
+        {
+          'title': 'Phase 1: Textbook Clarity',
+          'duration': '(8 days)',
+          'topics': ['Circles & Geometric Proofs', 'NCERT In-Text & Back Exercises', 'Resources & Development Notes'],
+        },
+        {
+          'title': 'Phase 2: Active Recall Practice',
+          'duration': '(8 days)',
+          'topics': ['Flashcard Formula Drills', 'Chemical Equation Balancing Sprint', 'Civics Power Sharing & Federalism'],
+        },
+        {
+          'title': 'Phase 3: Final Exam Sprint',
+          'duration': '(6 days)',
+          'topics': ['Pre-Board Difficulty Mocks', 'Common Trap Questions Audit', 'Calm Revision & Sleep Routine'],
+        },
+      ],
+    },
+    {
+      'tag': 'Weak-to-Strong Turnaround',
+      'phases': [
+        {
+          'title': 'Phase 1: Bridge Concept Gaps',
+          'duration': '(9 days)',
+          'topics': ['Trigonometry Applications (Heights)', 'Ray Diagrams & Mirror Formula', 'Economics: Sectors & Money'],
+        },
+        {
+          'title': 'Phase 2: Confidence Builders',
+          'duration': '(9 days)',
+          'topics': ['Topic-Wise Mini Quizzes', 'Step-by-Step Numerical Practice', 'Map Work & Timeline Anchors'],
+        },
+        {
+          'title': 'Phase 3: Peak Performance',
+          'duration': '(5 days)',
+          'topics': ['Full-Syllabus Mock Assessment', 'Red-Zone Topic Quick Fix', 'Exam-Day Strategy Checklist'],
+        },
+      ],
+    },
+    {
+      'tag': '95+ Topper Precision Plan',
+      'phases': [
+        {
+          'title': 'Phase 1: High-Order Concepts',
+          'duration': '(7 days)',
+          'topics': ['HOTS Algebra & Geometry Problems', 'Competency-Based Science Cases', 'Literature Extract Analysis'],
+        },
+        {
+          'title': 'Phase 2: Speed & Precision',
+          'duration': '(10 days)',
+          'topics': ['Topper Answer-Sheet Structuring', 'Zero-Silly-Mistake Numerical Sets', 'Social Science 5-Mark Bullet Practice'],
+        },
+        {
+          'title': 'Phase 3: Distinction Polish',
+          'duration': '(6 days)',
+          'topics': ['Strict 180-Min Mock Runs', 'Keyword Highlighting Review', 'Rapid Formula & Definition Recall'],
+        },
+      ],
+    },
+    {
+      'tag': 'Smart Revision Blueprint',
+      'phases': [
+        {
+          'title': 'Phase 1: Quick Concept Refresh',
+          'duration': '(6 days)',
+          'topics': ['Polynomials & Factorisation', 'Life Processes & Our Environment', 'Print Culture & Modern World'],
+        },
+        {
+          'title': 'Phase 2: Targeted Practice',
+          'duration': '(10 days)',
+          'topics': ['Daily 45-Min Mixed Worksheets', 'Ohm\'s Law & Power Numericals', 'Unseen Passage & Letter Practice'],
+        },
+        {
+          'title': 'Phase 3: Test & Lock-In',
+          'duration': '(5 days)',
+          'topics': ['Board Pattern Full Tests', 'Wrong-Answer Re-Solve Cycle', 'Final Formula Flash Review'],
+        },
+      ],
+    },
+    {
+      'tag': 'Active Recall & Viva Plan',
+      'phases': [
+        {
+          'title': 'Phase 1: Teach-Back Basics',
+          'duration': '(7 days)',
+          'topics': ['Arithmetic Progressions', 'Carbon Compounds & Functional Groups', 'How Do Organisms Reproduce'],
+        },
+        {
+          'title': 'Phase 2: Oral Viva + Written Drill',
+          'duration': '(9 days)',
+          'topics': ['5-Min Voice Viva Per Chapter', 'Board PYQ Long Answers', 'Geography Agriculture & Minerals'],
+        },
+        {
+          'title': 'Phase 3: Exam Simulation',
+          'duration': '(6 days)',
+          'topics': ['3 Full Mock Papers', 'Marking Scheme Self-Grading', 'Light Pre-Exam Recap'],
+        },
+      ],
+    },
+    {
+      'tag': 'Structured 3-Week Accelerator',
+      'phases': [
+        {
+          'title': 'Phase 1: Foundation Lock',
+          'duration': '(7 days)',
+          'topics': ['Linear & Quadratic Equations', 'Light & Electricity Core Laws', 'Globalisation & Indian Economy'],
+        },
+        {
+          'title': 'Phase 2: Mastery Workouts',
+          'duration': '(9 days)',
+          'topics': ['Chapter-End Graded Tests', 'Balanced Chemical Equations Bank', 'Hindi/English Grammar Accuracy'],
+        },
+        {
+          'title': 'Phase 3: Final Lap',
+          'duration': '(5 days)',
+          'topics': ['Full Sample Paper Marathon', 'Error Pattern Cleanup', 'Confidence & Formula Sheet Review'],
+        },
+      ],
+    },
+  ];
+
+  static const List<Map<String, dynamic>> _class12RoadmapPool = [
+    {
+      'tag': 'Board + Entrance Dual Track',
+      'phases': [
+        {
+          'title': 'Phase 1: High-Weightage Core',
+          'duration': '(7 days)',
+          'topics': ['Electrostatics & Current Electricity', 'Matrices, Determinants & Calculus', 'Solutions & Electrochemistry'],
+        },
+        {
+          'title': 'Phase 2: Derivations & PYQs',
+          'duration': '(10 days)',
+          'topics': ['10-Year Board Derivations Bank', 'Organic Name Reactions Drill', 'Timed Numerical Problem Sets'],
+        },
+        {
+          'title': 'Phase 3: Full Exam Simulation',
+          'duration': '(6 days)',
+          'topics': ['3-Hour Board Mock Papers', 'Error & Step-Marking Audit', 'Formula Sheet Final Revision'],
+        },
+      ],
+    },
+    {
+      'tag': 'Calculus & Concept Power Plan',
+      'phases': [
+        {
+          'title': 'Phase 1: Build Analytical Base',
+          'duration': '(8 days)',
+          'topics': ['Continuity, Differentiability & Integrals', 'Ray & Wave Optics Fundamentals', 'Chemical Kinetics & d-Block'],
+        },
+        {
+          'title': 'Phase 2: Multi-Concept Practice',
+          'duration': '(9 days)',
+          'topics': ['Case-Study & Competency Sets', 'NCERT Exemplar Solved Drills', 'Vector & 3D Geometry Sprint'],
+        },
+        {
+          'title': 'Phase 3: Test & Sharpen',
+          'duration': '(5 days)',
+          'topics': ['Full-Syllabus Mock Tests', 'Weak-Unit Rapid Patching', 'Pre-Exam Quick Recall'],
+        },
+      ],
+    },
+    {
+      'tag': '95+ Distinction Blueprint',
+      'phases': [
+        {
+          'title': 'Phase 1: Precision Foundations',
+          'duration': '(7 days)',
+          'topics': ['Differential Equations & Probability', 'Magnetism & Electromagnetic Induction', 'Coordination Compounds Mastery'],
+        },
+        {
+          'title': 'Phase 2: Topper Writing Drills',
+          'duration': '(10 days)',
+          'topics': ['5-Mark Long-Answer Structuring', 'Aldehydes, Ketones & Amines Mechanisms', 'Previous Year Paper Marathon'],
+        },
+        {
+          'title': 'Phase 3: Peak Exam Polish',
+          'duration': '(6 days)',
+          'topics': ['Strict Timed Sample Papers', 'Zero-Calculation-Error Review', 'One-Page Chapter Mind Maps'],
+        },
+      ],
+    },
+    {
+      'tag': 'Smart Subject Rotation Plan',
+      'phases': [
+        {
+          'title': 'Phase 1: Core Unit Reset',
+          'duration': '(7 days)',
+          'topics': ['Core Theory & Definitions Lock', 'High-Yield Formulas & Graphs', 'NCERT Solved Examples Pass'],
+        },
+        {
+          'title': 'Phase 2: Intensive Problem Solving',
+          'duration': '(10 days)',
+          'topics': ['Daily Timed Mixed Practice', 'Board Marking-Scheme Answers', 'Chapter-Wise Speed Quizzes'],
+        },
+        {
+          'title': 'Phase 3: Mock & Refine',
+          'duration': '(5 days)',
+          'topics': ['2 Full Board Mock Papers', 'Mistake Log Re-Attempts', 'Final Summary Flashcards'],
+        },
+      ],
+    },
+    {
+      'tag': 'NCERT Mastery & Recall Track',
+      'phases': [
+        {
+          'title': 'Phase 1: Line-by-Line Clarity',
+          'duration': '(8 days)',
+          'topics': ['Semiconductors & Dual Nature', 'Biomolecules & Haloalkanes', 'Relations, Functions & ITF'],
+        },
+        {
+          'title': 'Phase 2: Application & Viva',
+          'duration': '(9 days)',
+          'topics': ['Assertion-Reasoning Mastery', 'Voice Oral Viva Concept Check', 'Previous 7-Year Board Questions'],
+        },
+        {
+          'title': 'Phase 3: Final Exam Lock',
+          'duration': '(5 days)',
+          'topics': ['Full Sample Paper Runs', 'Time Management Calibration', 'Calm Formula & Key Terms Recap'],
+        },
+      ],
+    },
+    {
+      'tag': 'Weak-Area Turnaround Sprint',
+      'phases': [
+        {
+          'title': 'Phase 1: Fix Tough Units First',
+          'duration': '(9 days)',
+          'topics': ['Step-by-Step Concept Breakdown', 'High-Frequency Numerical Templates', 'Core Diagram & Graph Practice'],
+        },
+        {
+          'title': 'Phase 2: Confidence Stacking',
+          'duration': '(9 days)',
+          'topics': ['Graded Easy-to-Hard Sets', 'Important Board Derivations', 'Short-Answer Precision Drills'],
+        },
+        {
+          'title': 'Phase 3: Ready for Boards',
+          'duration': '(5 days)',
+          'topics': ['Full-Length Mock Evaluation', 'Targeted Error Elimination', 'Final High-Yield Sheet'],
+        },
+      ],
+    },
+    {
+      'tag': 'Stream-Focused Mastery Plan',
+      'phases': [
+        {
+          'title': 'Phase 1: Syllabus Anchors',
+          'duration': '(7 days)',
+          'topics': ['High-Weightage Chapters Deep Dive', 'Core Case Studies & Applications', 'Standard Numericals & Formats'],
+        },
+        {
+          'title': 'Phase 2: Board Pattern Drills',
+          'duration': '(10 days)',
+          'topics': ['Section-Wise Timed Practice', 'Previous 5-Year Board Archive', 'Concept Cross-Questioning'],
+        },
+        {
+          'title': 'Phase 3: Score Booster',
+          'duration': '(6 days)',
+          'topics': ['Full-Length Mock Tests', 'Presentation & Keyword Audit', 'Rapid Last-Week Revision'],
+        },
+      ],
+    },
+    {
+      'tag': 'Fast-Track 21-Day Accelerator',
+      'phases': [
+        {
+          'title': 'Phase 1: Essential Core',
+          'duration': '(6 days)',
+          'topics': ['Must-Know Laws & Theorems', 'Core Formulas & Exceptions', 'Solved Textbook Walkthrough'],
+        },
+        {
+          'title': 'Phase 2: Heavy Practice Block',
+          'duration': '(10 days)',
+          'topics': ['Mixed Chapter Worksheets', 'Most Repeated Board Questions', 'Timed MCQ & Short-Answer Sets'],
+        },
+        {
+          'title': 'Phase 3: Exam Dress Rehearsal',
+          'duration': '(5 days)',
+          'topics': ['Back-to-Back Sample Papers', 'Error Pattern Repair', 'Final Confidence Revision'],
+        },
+      ],
+    },
+    {
+      'tag': 'Active Practice & Speed Plan',
+      'phases': [
+        {
+          'title': 'Phase 1: Conceptual Clarity',
+          'duration': '(7 days)',
+          'topics': ['Key Principles & Real-Life Cases', 'Important Derivations & Proofs', 'Summary Tables & Comparisons'],
+        },
+        {
+          'title': 'Phase 2: Timed Accuracy Sets',
+          'duration': '(10 days)',
+          'topics': ['Daily 30-Min Timed Sprints', 'Board PYQ Stepwise Solutions', 'Oral Viva Self-Explanations'],
+        },
+        {
+          'title': 'Phase 3: Test & Consolidate',
+          'duration': '(5 days)',
+          'topics': ['Full Board Mock Assessment', 'Tough-Question Re-Solve', 'Cheat-Sheet Rapid Scan'],
+        },
+      ],
+    },
+    {
+      'tag': 'Deep Focus Board Strategy',
+      'phases': [
+        {
+          'title': 'Phase 1: Build Strong Pillars',
+          'duration': '(8 days)',
+          'topics': ['High-Marks Core Chapters', 'Formula & Definition Bank', 'Structured Concept Notes'],
+        },
+        {
+          'title': 'Phase 2: Exam-Level Practice',
+          'duration': '(9 days)',
+          'topics': ['Competency & Case-Based Drills', 'Past Board Papers with Timer', 'Weak Topic Micro-Sessions'],
+        },
+        {
+          'title': 'Phase 3: Final Polish',
+          'duration': '(5 days)',
+          'topics': ['Full-Length Mock Simulation', 'Error Review & Quick Fixes', 'Final 2-Day Light Revision'],
+        },
+      ],
+    },
+  ];
+
+  Map<String, dynamic> _pickRandomRoadmap() {
+    final pool = selectedClass == 12 ? _class12RoadmapPool : _class10RoadmapPool;
+    final rng = Random();
+    int idx = rng.nextInt(pool.length);
+    if (pool.length > 1 && idx == _lastRoadmapIndex) {
+      idx = (idx + 1 + rng.nextInt(pool.length - 1)) % pool.length;
+    }
+    _lastRoadmapIndex = idx;
+
+    final base = pool[idx];
+    final basePhases = (base['phases'] as List).cast<Map<String, dynamic>>();
+
+    // Dynamically personalize Phase 1 with the student's weakest extracted subject or enrolled subject
+    String? prioritySubject;
+    if (extractedMarks.isNotEmpty) {
+      final sorted = List<Map<String, dynamic>>.from(extractedMarks)
+        ..sort((a, b) =>
+            ((a['percent'] as num?) ?? 100).compareTo((b['percent'] as num?) ?? 100));
+      prioritySubject = sorted.first['subject']?.toString().trim();
+    } else if (selectedSubjects.isNotEmpty) {
+      prioritySubject = selectedSubjects.first;
+    }
+
+    final phases = <Map<String, dynamic>>[];
+    for (int i = 0; i < basePhases.length; i++) {
+      final p = basePhases[i];
+      final topics = List<String>.from(p['topics'] as List);
+      if (i == 0 && prioritySubject != null && prioritySubject.isNotEmpty) {
+        final alreadyMentions = topics.any(
+          (t) => t.toLowerCase().contains(prioritySubject!.toLowerCase()),
+        );
+        if (!alreadyMentions) {
+          topics[0] = '$prioritySubject: Core Focus & Doubt Clearing';
+        }
+      }
+      phases.add({
+        'title': p['title'],
+        'duration': p['duration'],
+        'topics': topics,
+      });
+    }
+
+    return {
+      'tag': base['tag'],
+      'phases': phases,
+    };
+  }
+
   @override
   void initState() {
     super.initState();
@@ -99,6 +564,13 @@ class _StudentDetailsScreenState extends State<StudentDetailsScreen> {
     if (user != null) {
       if (user['name'] != null) nameController.text = user['name'].toString();
       if (user['school'] != null) schoolController.text = user['school'].toString();
+      final existingPct = user['previous_class_percentage'] ??
+          (user['marksheet_data'] is Map ? user['marksheet_data']['percentage'] : null);
+      if (existingPct is num) {
+        prevPercentageController.text = existingPct % 1 == 0
+            ? existingPct.toInt().toString()
+            : existingPct.toStringAsFixed(1);
+      }
       if (user['student_class'] != null) {
         selectedClass = (user['student_class'] as num?)?.toInt() ?? 10;
       }
@@ -118,6 +590,14 @@ class _StudentDetailsScreenState extends State<StudentDetailsScreen> {
           .toList();
       if (existingSubs.isNotEmpty) {
         selectedSubjects = existingSubs;
+        final presetsLower =
+            _quickSubjectSuggestions().map((s) => s.toLowerCase()).toSet();
+        for (final sub in existingSubs) {
+          if (!presetsLower.contains(sub.toLowerCase()) &&
+              !customSubjects.any((c) => c.toLowerCase() == sub.toLowerCase())) {
+            customSubjects.add(sub);
+          }
+        }
       } else {
         selectedSubjects = _defaultSubjectsForClassAndStream(selectedClass, selectedStream);
       }
@@ -150,6 +630,24 @@ class _StudentDetailsScreenState extends State<StudentDetailsScreen> {
       return;
     }
 
+    if (customSubjectController.text.trim().isNotEmpty) {
+      _addCustomSubject(silentIfDuplicate: true);
+    }
+
+    double? parsedPrevPct;
+    final rawPct = prevPercentageController.text.trim();
+    if (rawPct.isNotEmpty) {
+      parsedPrevPct = double.tryParse(rawPct);
+      if (parsedPrevPct == null || parsedPrevPct < 0 || parsedPrevPct > 100) {
+        setState(() {
+          profileError =
+              'Please enter a valid previous class percentage between 0 and 100.';
+        });
+        return;
+      }
+      parsedPrevPct = double.parse(parsedPrevPct.toStringAsFixed(2));
+    }
+
     setState(() {
       isSavingProfile = true;
       profileError = null;
@@ -166,6 +664,7 @@ class _StudentDetailsScreenState extends State<StudentDetailsScreen> {
       school: schoolController.text.trim().isNotEmpty ? schoolController.text.trim() : null,
       stream: selectedClass == 12 ? selectedStream : 'General',
       subjects: subjectsToSave,
+      previousClassPercentage: parsedPrevPct,
       avatarIndex: selectedAvatarIndex,
     );
 
@@ -197,9 +696,9 @@ class _StudentDetailsScreenState extends State<StudentDetailsScreen> {
       return;
     }
 
-    final defaults = selectedClass == 10
-        ? ['Mathematics', 'Science', 'Social Science', 'English', 'Hindi']
-        : ['Mathematics', 'Physics', 'Chemistry', 'English'];
+    final defaults = selectedSubjects.isNotEmpty
+        ? selectedSubjects
+        : _defaultSubjectsForClassAndStream(selectedClass, selectedStream);
     for (final sub in defaults) {
       _manualRows.add(_ManualMarkRow(subject: sub, obtained: '', total: '100'));
     }
@@ -219,10 +718,119 @@ class _StudentDetailsScreenState extends State<StudentDetailsScreen> {
     ];
   }
 
+  List<String> _allAvailableSubjects() {
+    final base = _quickSubjectSuggestions();
+    final seen = base.map((s) => s.toLowerCase()).toSet();
+    return [
+      ...base,
+      ...customSubjects.where((s) => !seen.contains(s.toLowerCase())),
+    ];
+  }
+
+  List<String> _additionalSubjectSuggestions() {
+    final pool = selectedClass == 10
+        ? const [
+            'Sanskrit',
+            'Physical Education',
+            'Home Science',
+            'Drawing / Fine Arts',
+            'Commerce',
+            'Agriculture',
+            'Marathi',
+            'Gujarati',
+            'Tamil',
+            'Telugu',
+            'Bengali',
+            'Urdu',
+            'Punjabi',
+          ]
+        : const [
+            'Physical Education',
+            'Psychology',
+            'Sociology',
+            'Sanskrit',
+            'Home Science',
+            'Fine Arts',
+            'Agriculture',
+            'Informatics Practices',
+            'Legal Studies',
+            'Entrepreneurship',
+          ];
+    final existingLower =
+        _allAvailableSubjects().map((s) => s.toLowerCase()).toSet();
+    return pool.where((s) => !existingLower.contains(s.toLowerCase())).toList();
+  }
+
+  void _addCustomSubject({String? preset, bool silentIfDuplicate = false}) {
+    final raw = (preset ?? customSubjectController.text)
+        .trim()
+        .replaceAll(RegExp(r'\s+'), ' ');
+    if (raw.isEmpty) {
+      if (!silentIfDuplicate) {
+        setState(() => customSubjectError = 'Please enter a subject name.');
+      }
+      return;
+    }
+    if (raw.length > 50) {
+      if (!silentIfDuplicate) {
+        setState(
+            () => customSubjectError = 'Subject name should be 50 characters or fewer.');
+      }
+      return;
+    }
+
+    final lower = raw.toLowerCase();
+    final allAvailable = _allAvailableSubjects();
+    final existingMatch = allAvailable.cast<String?>().firstWhere(
+          (s) => s != null && s.toLowerCase() == lower,
+          orElse: () => null,
+        );
+
+    if (existingMatch != null) {
+      final alreadySelected =
+          selectedSubjects.any((s) => s.toLowerCase() == lower);
+      setState(() {
+        if (!alreadySelected) {
+          selectedSubjects.add(existingMatch);
+          customSubjectError = null;
+          if (preset == null) customSubjectController.clear();
+        } else if (!silentIfDuplicate) {
+          customSubjectError = '"$existingMatch" is already in your subjects.';
+        }
+      });
+      return;
+    }
+
+    setState(() {
+      customSubjects.add(raw);
+      selectedSubjects.add(raw);
+      customSubjectError = null;
+      if (preset == null) customSubjectController.clear();
+    });
+  }
+
+  void _removeCustomSubject(String sub) {
+    final isSelected = selectedSubjects.contains(sub);
+    if (isSelected && selectedSubjects.length <= 1) {
+      setState(() {
+        customSubjectError = 'Keep at least one subject selected.';
+      });
+      return;
+    }
+    setState(() {
+      customSubjects.remove(sub);
+      selectedSubjects.remove(sub);
+      customSubjectError = null;
+    });
+  }
+
   @override
   void dispose() {
     nameController.dispose();
     schoolController.dispose();
+    prevPercentageController.dispose();
+    customSubjectController.dispose();
+    customSubjectFocusNode.dispose();
     for (final r in _manualRows) {
       r.dispose();
     }
@@ -391,6 +999,9 @@ class _StudentDetailsScreenState extends State<StudentDetailsScreen> {
         ),
       );
       setState(() {
+        if (goToPlanReveal) {
+          _activeRoadmap = _pickRandomRoadmap();
+        }
         currentStep = goToPlanReveal ? OnboardingStep.planReveal : OnboardingStep.marksheetReview;
       });
     } else {
@@ -587,7 +1198,10 @@ class _StudentDetailsScreenState extends State<StudentDetailsScreen> {
   // Step 1: Complete Student Profile (Shared directly with AI Buddy)
   // ══════════════════════════════════════════════════════════════
   Widget _buildStudentProfileStep() {
-    final availableSubjects = _quickSubjectSuggestions();
+    final presetSubjects = _quickSubjectSuggestions();
+    final presetSetLower = presetSubjects.map((s) => s.toLowerCase()).toSet();
+    final availableSubjects = _allAvailableSubjects();
+    final extraSuggestions = _additionalSubjectSuggestions().take(6).toList();
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
@@ -683,7 +1297,15 @@ class _StudentDetailsScreenState extends State<StudentDetailsScreen> {
                 onTap: () {
                   setState(() {
                     selectedClass = c;
-                    selectedSubjects = _defaultSubjectsForClassAndStream(c, selectedStream);
+                    final defaults =
+                        _defaultSubjectsForClassAndStream(c, selectedStream);
+                    selectedSubjects = [
+                      ...defaults,
+                      ...customSubjects.where(
+                        (s) => !defaults
+                            .any((d) => d.toLowerCase() == s.toLowerCase()),
+                      ),
+                    ];
                   });
                 },
                 child: AnimatedContainer(
@@ -771,7 +1393,14 @@ class _StudentDetailsScreenState extends State<StudentDetailsScreen> {
                 onSelected: (_) {
                   setState(() {
                     selectedStream = st;
-                    selectedSubjects = _defaultSubjectsForClassAndStream(12, st);
+                    final defaults = _defaultSubjectsForClassAndStream(12, st);
+                    selectedSubjects = [
+                      ...defaults,
+                      ...customSubjects.where(
+                        (s) => !defaults
+                            .any((d) => d.toLowerCase() == s.toLowerCase()),
+                      ),
+                    ];
                   });
                 },
               );
@@ -791,42 +1420,290 @@ class _StudentDetailsScreenState extends State<StudentDetailsScreen> {
         ),
 
         const SizedBox(height: 16),
-        Text(
-          'Your Subjects',
-          style: GoogleFonts.poppins(
-            fontSize: 12.5,
-            fontWeight: FontWeight.w600,
-            color: AppColors.textMuted,
+        TextField(
+          key: const Key('previous_percentage_input'),
+          controller: prevPercentageController,
+          keyboardType: const TextInputType.numberWithOptions(decimal: true),
+          inputFormatters: [
+            FilteringTextInputFormatter.allow(RegExp(r'^\d{0,3}\.?\d{0,2}')),
+          ],
+          style: GoogleFonts.inter(fontSize: 14, color: AppColors.textDark),
+          decoration: InputDecoration(
+            labelText: selectedClass == 10
+                ? 'Previous Class (9th) Percentage %'
+                : 'Previous Class (11th) Percentage %',
+            hintText: 'e.g. 82.5',
+            prefixIcon: const Icon(Icons.percent_rounded, size: 20),
+            suffixText: '%',
           ),
         ),
+
+        const SizedBox(height: 16),
+        Row(
+          mainAxisAlignment: MainAxisAlignment.spaceBetween,
+          children: [
+            Text(
+              'Your Subjects',
+              style: GoogleFonts.poppins(
+                fontSize: 12.5,
+                fontWeight: FontWeight.w600,
+                color: AppColors.textMuted,
+              ),
+            ),
+            Text(
+              '${selectedSubjects.length} selected',
+              style: GoogleFonts.inter(
+                fontSize: 11.5,
+                fontWeight: FontWeight.w500,
+                color: AppColors.textMuted,
+              ),
+            ),
+          ],
+        ),
+        if (selectedBoard == 'State Board') ...[
+          const SizedBox(height: 3),
+          Text(
+            'Have an additional State Board subject? Tap "+ Add Subject" to include it.',
+            style: GoogleFonts.inter(
+              fontSize: 11.5,
+              color: AppColors.textMuted,
+            ),
+          ),
+        ],
         const SizedBox(height: 8),
         Wrap(
           spacing: 8,
           runSpacing: 8,
-          children: availableSubjects.map((sub) {
-            final sel = selectedSubjects.contains(sub);
-            return FilterChip(
-              label: Text(sub),
-              selected: sel,
-              selectedColor: AppColors.lavenderSoft,
-              checkmarkColor: AppColors.deepLavender,
-              labelStyle: GoogleFonts.inter(
-                fontSize: 12,
-                fontWeight: sel ? FontWeight.w600 : FontWeight.w500,
-                color: AppColors.textDark,
+          children: [
+            ...availableSubjects.map((sub) {
+              final sel = selectedSubjects.contains(sub);
+              final isCustom = !presetSetLower.contains(sub.toLowerCase());
+              if (isCustom) {
+                return InputChip(
+                  label: Text(sub),
+                  selected: sel,
+                  showCheckmark: true,
+                  selectedColor: AppColors.lavenderTint,
+                  checkmarkColor: AppColors.primaryText,
+                  deleteIcon: Icon(
+                    Icons.close_rounded,
+                    size: 15,
+                    color: AppColors.textMuted,
+                  ),
+                  deleteButtonTooltipMessage: 'Remove subject',
+                  onDeleted: () => _removeCustomSubject(sub),
+                  labelStyle: GoogleFonts.inter(
+                    fontSize: 12,
+                    fontWeight: sel ? FontWeight.w600 : FontWeight.w500,
+                    color: AppColors.textDark,
+                  ),
+                  onSelected: (v) {
+                    setState(() {
+                      customSubjectError = null;
+                      if (v && !selectedSubjects.contains(sub)) {
+                        selectedSubjects.add(sub);
+                      } else if (!v && selectedSubjects.length > 1) {
+                        selectedSubjects.remove(sub);
+                      }
+                    });
+                  },
+                );
+              }
+              return FilterChip(
+                label: Text(sub),
+                selected: sel,
+                selectedColor: AppColors.lavenderTint,
+                checkmarkColor: AppColors.primaryText,
+                labelStyle: GoogleFonts.inter(
+                  fontSize: 12,
+                  fontWeight: sel ? FontWeight.w600 : FontWeight.w500,
+                  color: AppColors.textDark,
+                ),
+                onSelected: (v) {
+                  setState(() {
+                    customSubjectError = null;
+                    if (v && !selectedSubjects.contains(sub)) {
+                      selectedSubjects.add(sub);
+                    } else if (!v && selectedSubjects.length > 1) {
+                      selectedSubjects.remove(sub);
+                    }
+                  });
+                },
+              );
+            }),
+            ActionChip(
+              key: const Key('add_subject_chip'),
+              avatar: Icon(
+                showCustomSubjectInput ? Icons.close_rounded : Icons.add_rounded,
+                size: 16,
+                color: AppColors.primaryText,
               ),
-              onSelected: (v) {
+              label: Text(showCustomSubjectInput ? 'Close' : 'Add Subject'),
+              backgroundColor: AppColors.paperCard,
+              side: BorderSide(
+                color: AppColors.primaryAction.withOpacity(0.55),
+                width: 1.2,
+              ),
+              labelStyle: GoogleFonts.poppins(
+                fontSize: 12,
+                fontWeight: FontWeight.w600,
+                color: AppColors.primaryText,
+              ),
+              onPressed: () {
                 setState(() {
-                  if (v && !selectedSubjects.contains(sub)) {
-                    selectedSubjects.add(sub);
-                  } else if (!v && selectedSubjects.length > 1) {
-                    selectedSubjects.remove(sub);
-                  }
+                  showCustomSubjectInput = !showCustomSubjectInput;
+                  customSubjectError = null;
                 });
+                if (showCustomSubjectInput) {
+                  WidgetsBinding.instance.addPostFrameCallback((_) {
+                    if (mounted) customSubjectFocusNode.requestFocus();
+                  });
+                }
               },
-            );
-          }).toList(),
+            ),
+          ],
         ),
+        if (showCustomSubjectInput) ...[
+          const SizedBox(height: 12),
+          Container(
+            padding: const EdgeInsets.all(12),
+            decoration: BoxDecoration(
+              color: AppColors.lavenderSurface,
+              borderRadius: BorderRadius.circular(14),
+              border: Border.all(color: AppColors.borderHighlight),
+            ),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Row(
+                  children: [
+                    Expanded(
+                      child: TextField(
+                        key: const Key('custom_subject_input'),
+                        controller: customSubjectController,
+                        focusNode: customSubjectFocusNode,
+                        textCapitalization: TextCapitalization.words,
+                        textInputAction: TextInputAction.done,
+                        onSubmitted: (_) => _addCustomSubject(),
+                        onChanged: (_) {
+                          if (customSubjectError != null) {
+                            setState(() => customSubjectError = null);
+                          }
+                        },
+                        style: GoogleFonts.inter(
+                          fontSize: 13.5,
+                          color: AppColors.textDark,
+                        ),
+                        decoration: InputDecoration(
+                          hintText: 'e.g. Sanskrit, Marathi, Drawing, Physical Ed.',
+                          hintStyle: GoogleFonts.inter(
+                            fontSize: 12.5,
+                            color: AppColors.textSubtle,
+                          ),
+                          isDense: true,
+                          filled: true,
+                          fillColor: AppColors.paperCard,
+                          contentPadding: const EdgeInsets.symmetric(
+                            horizontal: 12,
+                            vertical: 11,
+                          ),
+                          border: OutlineInputBorder(
+                            borderRadius: BorderRadius.circular(12),
+                            borderSide: BorderSide(color: AppColors.rule),
+                          ),
+                          enabledBorder: OutlineInputBorder(
+                            borderRadius: BorderRadius.circular(12),
+                            borderSide: BorderSide(color: AppColors.rule),
+                          ),
+                          focusedBorder: OutlineInputBorder(
+                            borderRadius: BorderRadius.circular(12),
+                            borderSide: BorderSide(
+                              color: AppColors.primaryAction,
+                              width: 1.4,
+                            ),
+                          ),
+                        ),
+                      ),
+                    ),
+                    const SizedBox(width: 8),
+                    SizedBox(
+                      height: 42,
+                      child: ElevatedButton(
+                        key: const Key('confirm_add_subject_btn'),
+                        style: ElevatedButton.styleFrom(
+                          backgroundColor: AppColors.primaryAction,
+                          foregroundColor: Colors.white,
+                          elevation: 0,
+                          padding: const EdgeInsets.symmetric(horizontal: 16),
+                          shape: RoundedRectangleBorder(
+                            borderRadius: BorderRadius.circular(12),
+                          ),
+                        ),
+                        onPressed: () => _addCustomSubject(),
+                        child: Text(
+                          'Add',
+                          style: GoogleFonts.poppins(
+                            fontSize: 13,
+                            fontWeight: FontWeight.w600,
+                          ),
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+                if (customSubjectError != null) ...[
+                  const SizedBox(height: 6),
+                  Text(
+                    customSubjectError!,
+                    style: GoogleFonts.inter(
+                      fontSize: 11.5,
+                      color: AppColors.errorText,
+                    ),
+                  ),
+                ],
+                if (extraSuggestions.isNotEmpty) ...[
+                  const SizedBox(height: 10),
+                  Text(
+                    'Quick add additional subjects:',
+                    style: GoogleFonts.inter(
+                      fontSize: 11,
+                      fontWeight: FontWeight.w500,
+                      color: AppColors.textMuted,
+                    ),
+                  ),
+                  const SizedBox(height: 6),
+                  Wrap(
+                    spacing: 6,
+                    runSpacing: 6,
+                    children: extraSuggestions.map((sub) {
+                      return ActionChip(
+                        label: Text('+ $sub'),
+                        backgroundColor: AppColors.paperCard,
+                        side: BorderSide(color: AppColors.rule),
+                        visualDensity: VisualDensity.compact,
+                        labelStyle: GoogleFonts.inter(
+                          fontSize: 11.5,
+                          fontWeight: FontWeight.w500,
+                          color: AppColors.textDark,
+                        ),
+                        onPressed: () => _addCustomSubject(preset: sub),
+                      );
+                    }).toList(),
+                  ),
+                ],
+              ],
+            ),
+          ),
+        ] else if (customSubjectError != null) ...[
+          const SizedBox(height: 6),
+          Text(
+            customSubjectError!,
+            style: GoogleFonts.inter(
+              fontSize: 11.5,
+              color: AppColors.errorText,
+            ),
+          ),
+        ],
 
         if (profileError != null) ...[
           const SizedBox(height: 12),
@@ -875,7 +1752,7 @@ class _StudentDetailsScreenState extends State<StudentDetailsScreen> {
 
         // ── Title ──
         Text(
-          tr(context, 'upload_marksheet_title'),
+          'Upload Your Marksheet',
           textAlign: TextAlign.center,
           style: GoogleFonts.poppins(
             fontSize: 22,
@@ -885,11 +1762,11 @@ class _StudentDetailsScreenState extends State<StudentDetailsScreen> {
         ),
         const SizedBox(height: 8),
 
-        // ── Subtitle ──
+        // ── Subtitle (Strictly English Instructions) ──
         Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 20),
+          padding: const EdgeInsets.symmetric(horizontal: 18),
           child: Text(
-            tr(context, 'upload_marksheet_sub'),
+            'Upload a clear photo or PDF of your own Class ${selectedClass == 10 ? "9th/10th" : "11th/12th"} marksheet. We will verify your student name and extract your subject-wise marks automatically.',
             textAlign: TextAlign.center,
             style: GoogleFonts.inter(
               fontSize: 13.5,
@@ -899,7 +1776,7 @@ class _StudentDetailsScreenState extends State<StudentDetailsScreen> {
             ),
           ),
         ),
-        const SizedBox(height: 32),
+        const SizedBox(height: 24),
 
         // ── Dashed Upload Container ──
         GestureDetector(
@@ -931,7 +1808,7 @@ class _StudentDetailsScreenState extends State<StudentDetailsScreen> {
                         ),
                         const SizedBox(height: 16),
                         Text(
-                          tr(context, 'extracting_marksheet'),
+                          'Verifying name & extracting marks...',
                           style: GoogleFonts.poppins(
                             fontSize: 15,
                             fontWeight: FontWeight.w600,
@@ -961,7 +1838,7 @@ class _StudentDetailsScreenState extends State<StudentDetailsScreen> {
                         const SizedBox(height: 16),
 
                         Text(
-                          tr(context, 'upload_marksheet_btn'),
+                          'Upload Marksheet',
                           style: GoogleFonts.poppins(
                             fontSize: 16,
                             fontWeight: FontWeight.w700,
@@ -970,9 +1847,10 @@ class _StudentDetailsScreenState extends State<StudentDetailsScreen> {
                         ),
                         const SizedBox(height: 4),
                         Text(
-                          '(PDF / JPG / PNG)',
+                          '(PDF / JPG / PNG · Student name & marks must be visible)',
+                          textAlign: TextAlign.center,
                           style: GoogleFonts.inter(
-                            fontSize: 12.5,
+                            fontSize: 12,
                             fontWeight: FontWeight.w500,
                             color: AppColors.textMuted,
                           ),
@@ -1019,7 +1897,7 @@ class _StudentDetailsScreenState extends State<StudentDetailsScreen> {
             Expanded(
               child: _buildSecondaryActionButton(
                 icon: Icons.camera_alt_outlined,
-                label: tr(context, 'take_photo'),
+                label: 'Take Photo',
                 onTap: isUploading ? () {} : () => _pickFile(true, false),
               ),
             ),
@@ -1027,7 +1905,7 @@ class _StudentDetailsScreenState extends State<StudentDetailsScreen> {
             Expanded(
               child: _buildSecondaryActionButton(
                 icon: Icons.folder_open_rounded,
-                label: tr(context, 'choose_file'),
+                label: 'Choose File',
                 onTap: isUploading ? () {} : () => _pickFile(false, true),
               ),
             ),
@@ -1081,7 +1959,7 @@ class _StudentDetailsScreenState extends State<StudentDetailsScreen> {
             const SizedBox(width: 6),
             Flexible(
               child: Text(
-                tr(context, 'data_secure_note'),
+                'Your marksheet is secure and only used to verify your name and build your personalized study plan.',
                 textAlign: TextAlign.center,
                 style: GoogleFonts.inter(
                   fontSize: 12,
@@ -1101,7 +1979,7 @@ class _StudentDetailsScreenState extends State<StudentDetailsScreen> {
             setState(() => currentStep = OnboardingStep.marksheetReview);
           },
           child: Text(
-            tr(context, 'continue_sample'),
+            'Continue with Sample Data →',
             style: GoogleFonts.poppins(
               fontSize: 13,
               fontWeight: FontWeight.w600,
@@ -1413,7 +2291,7 @@ class _StudentDetailsScreenState extends State<StudentDetailsScreen> {
         Wrap(
           spacing: 6,
           runSpacing: 6,
-          children: _quickSubjectSuggestions()
+          children: _allAvailableSubjects()
               .where((s) => !_manualRows.any((r) => r.subjectCtrl.text.trim().toLowerCase() == s.toLowerCase()))
               .take(6)
               .map(
@@ -1776,9 +2654,13 @@ class _StudentDetailsScreenState extends State<StudentDetailsScreen> {
   }
 
   // ══════════════════════════════════════════════════════════════
-  // Screen 7: Your Personalized Study Roadmap
+  // Screen 7: Your Personalized Study Roadmap (10 Randomized Plans)
   // ══════════════════════════════════════════════════════════════
   Widget _buildPersonalizedRoadmapScreen() {
+    _activeRoadmap ??= _pickRandomRoadmap();
+    final roadmapTag = (_activeRoadmap!['tag'] ?? 'Personalized Track').toString();
+    final phases = (_activeRoadmap!['phases'] as List).cast<Map<String, dynamic>>();
+
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
@@ -1824,44 +2706,62 @@ class _StudentDetailsScreenState extends State<StudentDetailsScreen> {
             height: 1.4,
           ),
         ),
-        const SizedBox(height: 22),
+        const SizedBox(height: 12),
+
+        // Strategy badge + Shuffle Plan button
+        Row(
+          children: [
+            Container(
+              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+              decoration: BoxDecoration(
+                color: AppColors.lavenderTint,
+                borderRadius: BorderRadius.circular(20),
+                border: Border.all(color: AppColors.borderHighlight),
+              ),
+              child: Text(
+                'Class $selectedClass · $roadmapTag',
+                style: GoogleFonts.poppins(
+                  fontSize: 11.5,
+                  fontWeight: FontWeight.w600,
+                  color: AppColors.primaryText,
+                ),
+              ),
+            ),
+            const Spacer(),
+            TextButton.icon(
+              onPressed: () {
+                setState(() {
+                  _activeRoadmap = _pickRandomRoadmap();
+                });
+              },
+              icon: Icon(Icons.shuffle_rounded, size: 15, color: AppColors.primaryText),
+              label: Text(
+                'Try Another',
+                style: GoogleFonts.poppins(
+                  fontSize: 11.5,
+                  fontWeight: FontWeight.w600,
+                  color: AppColors.primaryText,
+                ),
+              ),
+              style: TextButton.styleFrom(
+                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+                minimumSize: Size.zero,
+                tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+              ),
+            ),
+          ],
+        ),
+        const SizedBox(height: 16),
 
         // ── Roadmap Timeline (Phases 1, 2, 3) ──
-        _buildRoadmapPhaseItem(
-          phaseNumber: 'Phase 1: Build Basics',
-          duration: '(7 days)',
-          isFirst: true,
-          isLast: false,
-          topics: [
-            'Vector & 3D Geometry',
-            'Chemical Reactions',
-            'Electricity',
-          ],
-        ),
-
-        _buildRoadmapPhaseItem(
-          phaseNumber: 'Phase 2: Practice & Strengthen',
-          duration: '(10 days)',
-          isFirst: false,
-          isLast: false,
-          topics: [
-            'Previous Year Questions',
-            'Mixed Practice Sets',
-            'Concept Revision',
-          ],
-        ),
-
-        _buildRoadmapPhaseItem(
-          phaseNumber: 'Phase 3: Test & Improve',
-          duration: '(5 days)',
-          isFirst: false,
-          isLast: true,
-          topics: [
-            'Full-Length Mock Tests',
-            'Error Analysis',
-            'Final Revision',
-          ],
-        ),
+        for (int i = 0; i < phases.length; i++)
+          _buildRoadmapPhaseItem(
+            phaseNumber: phases[i]['title'].toString(),
+            duration: phases[i]['duration'].toString(),
+            isFirst: i == 0,
+            isLast: i == phases.length - 1,
+            topics: List<String>.from(phases[i]['topics'] as List),
+          ),
 
         const SizedBox(height: 24),
 

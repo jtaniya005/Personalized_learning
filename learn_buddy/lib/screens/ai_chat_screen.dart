@@ -55,6 +55,8 @@ class _AiChatScreenState extends State<AiChatScreen> {
   bool _isConnecting = false;
   bool _isRecording = false;
   bool _isSpeaking = false;
+  int? _playingMessageIndex;
+  int? _loadingAudioIndex;
   bool _handsFreeActive = false;
   bool _usingLiveWs = false;
   String _liveUserBuffer = '';
@@ -116,10 +118,10 @@ class _AiChatScreenState extends State<AiChatScreen> {
   void initState() {
     super.initState();
     _loadUserName();
-    _initVoice();
-    if (!_isPureVoiceMode) {
+    if (_isPureVoiceMode) {
+      _initVoice();
+    } else {
       _injectInitialMessage();
-      _loadChatHistory();
     }
     final prompt = widget.initialPrompt?.trim();
     if (prompt != null && prompt.isNotEmpty) {
@@ -543,20 +545,6 @@ class _AiChatScreenState extends State<AiChatScreen> {
     );
   }
 
-  Future<void> _loadChatHistory() async {
-    final hist = await LearningApiService.getChatHistory(limit: 25);
-    if (!mounted || hist.isEmpty) return;
-    setState(() {
-      for (final item in hist) {
-        final q = (item['query'] ?? '').toString().trim();
-        final r = (item['response'] ?? '').toString().trim();
-        if (q.isNotEmpty) _messages.add(ChatMessage(q, true));
-        if (r.isNotEmpty) _messages.add(ChatMessage(r, false));
-      }
-    });
-    _scrollToBottom();
-  }
-
   Future<void> _snapADoubt() async {
     final source = await showModalBottomSheet<ImageSource>(
       context: context,
@@ -632,12 +620,23 @@ class _AiChatScreenState extends State<AiChatScreen> {
         _studentName = n.split(' ').first;
       }
     }
+    // Silently refresh latest DB profile (marks, previous %, weak subjects) so AI always has fresh context
+    AuthService.getProfile().then((fresh) {
+      if (!mounted || fresh == null) return;
+      final n = (fresh['name'] ?? '').toString().trim();
+      if (n.isNotEmpty) {
+        final first = n.split(' ').first;
+        if (first != _studentName) {
+          setState(() => _studentName = first);
+        }
+      }
+    });
   }
 
   void _injectInitialMessage() {
     _messages.add(
       ChatMessage(
-        "Hi $_studentName, ask me any doubt or pick a quick topic below to get started.",
+        "Hi $_studentName! I'm midnight_skipper — ask me any doubt or pick a quick topic below to get started.",
         false,
       ),
     );
@@ -651,6 +650,10 @@ class _AiChatScreenState extends State<AiChatScreen> {
       final wasSpeaking = _isSpeaking;
       setState(() {
         _isSpeaking = speaking;
+        if (!speaking) {
+          _playingMessageIndex = null;
+          _loadingAudioIndex = null;
+        }
       });
       // Human-like continuous turn-taking: once AI finishes speaking,
       // automatically reopen the mic if Hands-Free Voice mode is ON.
@@ -662,6 +665,56 @@ class _AiChatScreenState extends State<AiChatScreen> {
         });
       }
     });
+  }
+
+  Future<void> _toggleMessageAudio(ChatMessage msg, int index) async {
+    if (_playingMessageIndex == index &&
+        (_isSpeaking || _loadingAudioIndex == index)) {
+      await _voiceService.stopSpeaking();
+      if (mounted) {
+        setState(() {
+          _playingMessageIndex = null;
+          _loadingAudioIndex = null;
+        });
+      }
+      return;
+    }
+
+    if (_isSpeaking) {
+      await _voiceService.stopSpeaking();
+    }
+    if (!mounted) return;
+
+    final hasPreloadedAudio = msg.audioBase64 != null &&
+        msg.audioBase64!.trim().isNotEmpty &&
+        msg.ttsProvider != 'browser';
+
+    setState(() {
+      _playingMessageIndex = index;
+      _loadingAudioIndex = hasPreloadedAudio ? null : index;
+    });
+
+    try {
+      if (hasPreloadedAudio) {
+        await _voiceService.playVoiceResponse(
+          VoiceResponse(
+            question: '',
+            reply: msg.text,
+            audioBase64: msg.audioBase64,
+            ttsProvider: msg.ttsProvider ?? 'edge_tts',
+          ),
+        );
+      } else {
+        await _voiceService.speakText(
+          msg.text,
+          language: languageNotifier.value == 'hi' ? 'hi' : 'hinglish',
+        );
+      }
+    } finally {
+      if (mounted && _loadingAudioIndex == index) {
+        setState(() => _loadingAudioIndex = null);
+      }
+    }
   }
 
   @override
@@ -711,24 +764,21 @@ class _AiChatScreenState extends State<AiChatScreen> {
     }
 
     final isLookup = _looksLikeKnowledgeLookup(trimmed);
-    final hint = isLookup
-        ? (languageNotifier.value == 'hi'
-            ? 'आपके लिए सटीक जानकारी तैयार की जा रही है...'
-            : 'Gathering verified mentor insights...')
-        : '';
 
     setState(() {
       _messages.add(ChatMessage(trimmed, true, isVoice: fromVoice));
       _controller.clear();
       _isTyping = true;
-      _liveStatusHint = hint;
+      _liveStatusHint = '';
     });
     _scrollToBottom();
 
-    // In mobile / non-WS voice mode, speak reassuring filler immediately while fetching
+    // In mobile / non-WS voice mode only, speak ONE short reassuring line in the same male voice (never shown in UI)
     if (isLookup && (fromVoice || _handsFreeActive)) {
       _voiceService.speakText(
-        hint,
+        languageNotifier.value == 'hi'
+            ? 'एक सेकंड रुकिए, मैं आपके लिए बेहतर जानकारी जुटा रहा हूँ।'
+            : 'Ek second ruko, main aapke liye behtar jankari juta raha hoon.',
         language: languageNotifier.value == 'hi' ? 'hi' : 'hinglish',
       );
     }
@@ -755,10 +805,8 @@ class _AiChatScreenState extends State<AiChatScreen> {
       });
       _scrollToBottom();
 
-      // Always speak reply aloud in voice mode (Edge-TTS or local TTS fallback)
-      if (fromVoice ||
-          _handsFreeActive ||
-          (response.audioBase64 != null && response.audioBase64!.isNotEmpty)) {
+      // Speak reply aloud ONLY in voice mode (never auto-play in text chat; user has Play button)
+      if (fromVoice || _handsFreeActive) {
         await _voiceService.stopSpeaking();
         await _voiceService.playVoiceResponse(response);
       }
@@ -825,6 +873,17 @@ class _AiChatScreenState extends State<AiChatScreen> {
         .where((e) => e.isNotEmpty)
         .toList();
     final subjectsCsv = subjectsList.join(',');
+    final prevPctRaw = user?['previous_class_percentage'] ??
+        (user?['marksheet_data'] is Map ? user!['marksheet_data']['percentage'] : null);
+    final prevPct = prevPctRaw is num ? prevPctRaw.toDouble() : null;
+    final weakCsv = ((user?['weak_subjects'] as List?) ?? [])
+        .map((e) => e.toString().trim())
+        .where((e) => e.isNotEmpty)
+        .join(',');
+    final strongCsv = ((user?['strong_subjects'] as List?) ?? [])
+        .map((e) => e.toString().trim())
+        .where((e) => e.isNotEmpty)
+        .join(',');
 
     if (!mounted) return;
     _liveUserBuffer = '';
@@ -849,6 +908,9 @@ class _AiChatScreenState extends State<AiChatScreen> {
       school: school,
       stream: stream,
       subjects: subjectsCsv.isNotEmpty ? subjectsCsv : null,
+      previousClassPercentage: prevPct,
+      weakSubjects: weakCsv.isNotEmpty ? weakCsv : null,
+      strongSubjects: strongCsv.isNotEmpty ? strongCsv : null,
       mode: 'mentor',
       baseUrl: ApiConfig.baseUrl,
       onStateChange: (stateStr) {
@@ -904,9 +966,12 @@ class _AiChatScreenState extends State<AiChatScreen> {
           _scrollToBottom();
         }
       },
-      onStatusHint: (hint) {
+      onStatusHint: (_) {
+        // Keep UI clean without showing filler sentences on screen
         if (!mounted || !_usingLiveWs) return;
-        setState(() => _liveStatusHint = hint.trim());
+        if (_liveStatusHint.isNotEmpty) {
+          setState(() => _liveStatusHint = '');
+        }
       },
       onAudioLevel: (_) {},
       onError: (err) {
@@ -1247,6 +1312,8 @@ class _AiChatScreenState extends State<AiChatScreen> {
                       children: [
                         Text(
                           tr(context, 'ai_buddy'),
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
                           style: GoogleFonts.poppins(
                             fontSize: 16,
                             fontWeight: FontWeight.w700,
@@ -1269,7 +1336,7 @@ class _AiChatScreenState extends State<AiChatScreen> {
                     ),
                   ),
 
-                  // Chat History, New Chat & Voice pill in Chat mode
+                  // Chat History & New Chat in pure Text Chat mode (no voice controls)
                   if (!_isPureVoiceMode) ...[
                     Tooltip(
                       message: 'Chat History',
@@ -1312,68 +1379,6 @@ class _AiChatScreenState extends State<AiChatScreen> {
                               color: AppColors.primaryText,
                               size: 17,
                             ),
-                          ),
-                        ),
-                      ),
-                    ),
-                    const SizedBox(width: 6),
-                    AnimatedScalePress(
-                      child: GestureDetector(
-                        onTap: _toggleVoiceRecording,
-                        child: Container(
-                          padding: const EdgeInsets.symmetric(
-                            horizontal: 11,
-                            vertical: 7,
-                          ),
-                          decoration: BoxDecoration(
-                            color: _isRecording
-                                ? AppColors.errorAction
-                                : (_handsFreeActive
-                                    ? AppColors.primaryAction
-                                    : AppColors.lavenderTint),
-                            borderRadius: BorderRadius.circular(18),
-                            border: Border.all(
-                              color: _isRecording
-                                  ? AppColors.errorAction
-                                  : (_handsFreeActive
-                                      ? AppColors.primaryAction
-                                      : AppColors.borderHighlight),
-                            ),
-                          ),
-                          child: Row(
-                            mainAxisSize: MainAxisSize.min,
-                            children: [
-                              Icon(
-                                _isRecording
-                                    ? Icons.graphic_eq_rounded
-                                    : (_isSpeaking
-                                        ? Icons.volume_up_rounded
-                                        : (_handsFreeActive
-                                            ? Icons.stop_rounded
-                                            : Icons.mic_rounded)),
-                                color: (_isRecording || _handsFreeActive)
-                                    ? Colors.white
-                                    : AppColors.primaryText,
-                                size: 15,
-                              ),
-                              const SizedBox(width: 4),
-                              Text(
-                                _isRecording
-                                    ? tr(context, 'listening')
-                                    : (_isSpeaking && _handsFreeActive
-                                        ? 'Speaking...'
-                                        : (_handsFreeActive
-                                            ? 'Stop'
-                                            : tr(context, 'voice'))),
-                                style: GoogleFonts.poppins(
-                                  fontSize: 11.5,
-                                  fontWeight: FontWeight.w600,
-                                  color: (_isRecording || _handsFreeActive)
-                                      ? Colors.white
-                                      : AppColors.primaryText,
-                                ),
-                              ),
-                            ],
                           ),
                         ),
                       ),
@@ -1533,9 +1538,7 @@ class _AiChatScreenState extends State<AiChatScreen> {
                             children: [
                               Flexible(
                                 child: Text(
-                                  _liveStatusHint.isNotEmpty
-                                      ? _liveStatusHint
-                                      : tr(context, 'buddy_thinking'),
+                                  tr(context, 'buddy_thinking'),
                                   style: GoogleFonts.inter(
                                     fontSize: 12.5,
                                     color: AppColors.textMuted,
@@ -1561,78 +1564,7 @@ class _AiChatScreenState extends State<AiChatScreen> {
               ),
             ),
 
-            // ── Compact Active Voice Banner (only visible when recording/speaking) ──
-            AnimatedSwitcher(
-              duration: const Duration(milliseconds: 220),
-              child: (_isRecording || _isSpeaking)
-                  ? Container(
-                      key: const ValueKey('voice_banner'),
-                      margin: const EdgeInsets.fromLTRB(16, 0, 16, 8),
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 14,
-                        vertical: 10,
-                      ),
-                      decoration: BoxDecoration(
-                        color: _isRecording
-                            ? AppColors.errorBg
-                            : AppColors.lavenderTint,
-                        borderRadius: BorderRadius.circular(18),
-                        border: Border.all(
-                          color: _isRecording
-                              ? AppColors.errorText.withOpacity(0.45)
-                              : AppColors.borderHighlight,
-                        ),
-                      ),
-                      child: Row(
-                        children: [
-                          _buildMiniWaveform(isActive: true),
-                          const SizedBox(width: 12),
-                          Expanded(
-                            child: Text(
-                              _isRecording
-                                  ? '${tr(context, 'listening')}...'
-                                  : tr(context, 'ai_buddy'),
-                              style: GoogleFonts.poppins(
-                                fontSize: 12.5,
-                                fontWeight: FontWeight.w600,
-                                color: AppColors.textDark,
-                              ),
-                            ),
-                          ),
-                          GestureDetector(
-                            onTap: () {
-                              if (_isRecording) {
-                                _toggleVoiceRecording();
-                              } else {
-                                _voiceService.stopSpeaking();
-                              }
-                            },
-                            child: Container(
-                              padding: const EdgeInsets.symmetric(
-                                horizontal: 10,
-                                vertical: 5,
-                              ),
-                              decoration: BoxDecoration(
-                                color: AppColors.errorAction,
-                                borderRadius: BorderRadius.circular(12),
-                              ),
-                              child: Text(
-                                tr(context, 'stop'),
-                                style: GoogleFonts.poppins(
-                                  fontSize: 11,
-                                  fontWeight: FontWeight.w600,
-                                  color: Colors.white,
-                                ),
-                              ),
-                            ),
-                          ),
-                        ],
-                      ),
-                    )
-                  : const SizedBox.shrink(),
-            ),
-
-            // ── Sleek Bottom Input Dock ──
+            // ── Sleek Bottom Input Dock (Pure Text Chat — no voice/mic controls) ──
             Container(
               padding: const EdgeInsets.fromLTRB(14, 10, 14, 12),
               decoration: BoxDecoration(
@@ -1663,65 +1595,37 @@ class _AiChatScreenState extends State<AiChatScreen> {
                   ),
                   const SizedBox(width: 8),
 
-                  // Message Input Field with Inline Mic
+                  // Pure Text Message Input Field
                   Expanded(
                     child: Container(
-                      padding: const EdgeInsets.only(left: 14, right: 6),
+                      padding: const EdgeInsets.symmetric(horizontal: 14),
                       decoration: BoxDecoration(
                         color: AppColors.inputBg,
                         borderRadius: BorderRadius.circular(24),
                         border: Border.all(color: AppColors.borderWarm),
                       ),
-                      child: Row(
-                        children: [
-                          Expanded(
-                            child: TextField(
-                              controller: _controller,
-                              textInputAction: TextInputAction.send,
-                              onSubmitted: _sendMessage,
-                              style: GoogleFonts.inter(
-                                fontSize: 14,
-                                color: AppColors.textDark,
-                              ),
-                              decoration: InputDecoration(
-                                filled: false,
-                                hintText: tr(context, 'chat_input_hint'),
-                                hintStyle: GoogleFonts.inter(
-                                  fontSize: 13.5,
-                                  color: AppColors.textSubtle,
-                                ),
-                                border: InputBorder.none,
-                                enabledBorder: InputBorder.none,
-                                focusedBorder: InputBorder.none,
-                                contentPadding: const EdgeInsets.symmetric(
-                                  vertical: 11,
-                                ),
-                              ),
-                            ),
+                      child: TextField(
+                        controller: _controller,
+                        textInputAction: TextInputAction.send,
+                        onSubmitted: _sendMessage,
+                        style: GoogleFonts.inter(
+                          fontSize: 14,
+                          color: AppColors.textDark,
+                        ),
+                        decoration: InputDecoration(
+                          filled: false,
+                          hintText: tr(context, 'chat_input_hint'),
+                          hintStyle: GoogleFonts.inter(
+                            fontSize: 13.5,
+                            color: AppColors.textSubtle,
                           ),
-                          GestureDetector(
-                            onTap: _toggleVoiceRecording,
-                            child: Container(
-                              width: 34,
-                              height: 34,
-                              decoration: BoxDecoration(
-                                color: _isRecording
-                                    ? AppColors.errorAction
-                                    : AppColors.lavenderTint,
-                                shape: BoxShape.circle,
-                              ),
-                              child: Icon(
-                                _isRecording
-                                    ? Icons.stop_rounded
-                                    : Icons.mic_rounded,
-                                color: _isRecording
-                                    ? Colors.white
-                                    : AppColors.primaryText,
-                                size: 18,
-                              ),
-                            ),
+                          border: InputBorder.none,
+                          enabledBorder: InputBorder.none,
+                          focusedBorder: InputBorder.none,
+                          contentPadding: const EdgeInsets.symmetric(
+                            vertical: 11,
                           ),
-                        ],
+                        ),
                       ),
                     ),
                   ),
@@ -1768,29 +1672,26 @@ class _AiChatScreenState extends State<AiChatScreen> {
   Widget _buildVoiceAvatarView() {
     AvatarVoiceState state;
     String caption;
-    if (_liveStatusHint.isNotEmpty) {
+    if (_isConnecting) {
       state = AvatarVoiceState.thinking;
-      caption = _liveStatusHint;
-    } else if (_isConnecting) {
-      state = AvatarVoiceState.thinking;
-      caption = 'Connecting to your mentor...';
+      caption = 'Connecting...';
     } else if (_isRecording) {
       state = AvatarVoiceState.listening;
       caption = 'Listening · Speak naturally';
     } else if (_isTyping) {
       state = AvatarVoiceState.thinking;
-      caption = 'Preparing your response...';
+      caption = 'Thinking...';
     } else if (_isSpeaking) {
       state = AvatarVoiceState.speaking;
-      caption = 'Mentor is speaking · Tap avatar to interrupt';
+      caption = 'midnight_skipper is speaking · Tap avatar to interrupt';
     } else {
       state = AvatarVoiceState.idle;
-      caption = 'Tap microphone to connect with your mentor';
+      caption = 'Tap microphone to connect with midnight_skipper';
     }
 
     return TalkingAvatarStage(
       voiceState: state,
-      avatarName: 'AI Mentor',
+      avatarName: 'midnight_skipper',
       subtitle: 'Class ${widget.studentClass} • Live Mentor Session',
       statusText: caption,
       onAvatarOrMicTap: () {
@@ -1849,9 +1750,13 @@ class _AiChatScreenState extends State<AiChatScreen> {
                   height: 72,
                   decoration: BoxDecoration(
                     shape: BoxShape.circle,
-                    color: _isRecording
-                        ? const Color(0xFF22D3A6)
-                        : (_isSpeaking ? const Color(0xFFF59E0B) : const Color(0xFF7B6EF6)),
+                    color: _isConnecting
+                        ? const Color(0xFF7B6EF6)
+                        : (_isRecording
+                            ? const Color(0xFF22D3A6)
+                            : (_isSpeaking
+                                ? const Color(0xFFF59E0B)
+                                : const Color(0xFF7B6EF6))),
                     boxShadow: [
                       BoxShadow(
                         color: const Color(0xFF7B6EF6).withOpacity(0.45),
@@ -1860,13 +1765,26 @@ class _AiChatScreenState extends State<AiChatScreen> {
                       ),
                     ],
                   ),
-                  child: Icon(
-                    _isRecording
-                        ? Icons.graphic_eq_rounded
-                        : (_isSpeaking ? Icons.pan_tool_alt_rounded : Icons.mic_rounded),
-                    color: Colors.white,
-                    size: 32,
-                  ),
+                  child: _isConnecting
+                      ? const Center(
+                          child: SizedBox(
+                            width: 28,
+                            height: 28,
+                            child: CircularProgressIndicator(
+                              strokeWidth: 2.8,
+                              color: Colors.white,
+                            ),
+                          ),
+                        )
+                      : Icon(
+                          _isRecording
+                              ? Icons.graphic_eq_rounded
+                              : (_isSpeaking
+                                  ? Icons.pan_tool_alt_rounded
+                                  : Icons.mic_rounded),
+                          color: Colors.white,
+                          size: 32,
+                        ),
                 ),
               ),
               if (_handsFreeActive || _isRecording || _isSpeaking) ...[

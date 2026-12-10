@@ -1,5 +1,7 @@
+import 'dart:async';
 import 'dart:math' as math;
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:google_fonts/google_fonts.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 
@@ -25,37 +27,135 @@ class _AuthChoiceScreenState extends State<AuthChoiceScreen> {
   final _emailController = TextEditingController();
   final _passwordController = TextEditingController();
   final _confirmPasswordController = TextEditingController();
+  final _otpController = TextEditingController();
   bool _obscurePassword = true;
   bool _obscureConfirmPassword = true;
   bool _isLoading = false;
+  bool _otpStep = false;
+  int _resendCooldown = 0;
+  Timer? _cooldownTimer;
   String? _errorMessage;
+
+  static final RegExp _emailRegex = RegExp(r'^[^\s@]+@[^\s@]+\.[^\s@]{2,}$');
 
   @override
   void dispose() {
+    _cooldownTimer?.cancel();
     _nameController.dispose();
     _emailController.dispose();
     _passwordController.dispose();
     _confirmPasswordController.dispose();
+    _otpController.dispose();
     super.dispose();
   }
 
-  Future<void> _submit() async {
+  void _startCooldown([int seconds = 60]) {
+    _cooldownTimer?.cancel();
+    setState(() => _resendCooldown = seconds);
+    _cooldownTimer = Timer.periodic(const Duration(seconds: 1), (timer) {
+      if (!mounted) {
+        timer.cancel();
+        return;
+      }
+      if (_resendCooldown <= 1) {
+        timer.cancel();
+        setState(() => _resendCooldown = 0);
+      } else {
+        setState(() => _resendCooldown -= 1);
+      }
+    });
+  }
+
+  Future<void> _sendSignUpOtp({bool isResend = false}) async {
     final name = _nameController.text.trim();
-    final email = _emailController.text.trim();
+    final email = _emailController.text.trim().toLowerCase();
     final password = _passwordController.text.trim();
     final confirmPassword = _confirmPasswordController.text.trim();
 
-    if (_selectedTab == 1 && name.isEmpty) {
-      setState(() => _errorMessage = 'Please enter your full name.');
+    if (!isResend) {
+      if (name.isEmpty) {
+        setState(() => _errorMessage = 'Please enter your full name.');
+        return;
+      }
+      if (email.isEmpty || !_emailRegex.hasMatch(email)) {
+        setState(() => _errorMessage = 'Please enter a valid email address.');
+        return;
+      }
+      if (password.length < 6) {
+        setState(() => _errorMessage = 'Password must be at least 6 characters.');
+        return;
+      }
+      if (password != confirmPassword) {
+        setState(() => _errorMessage = 'Passwords do not match.');
+        return;
+      }
+    }
+
+    setState(() {
+      _isLoading = true;
+      _errorMessage = null;
+    });
+
+    try {
+      final res = await AuthService.sendEmailOtp(
+        email: email,
+        purpose: 'register',
+      );
+      if (!mounted) return;
+
+      if (res['success'] == true) {
+        setState(() {
+          _otpStep = true;
+          _otpController.clear();
+        });
+        _startCooldown((res['cooldown_seconds'] as num?)?.toInt() ?? 60);
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            backgroundColor: AppColors.deepLavender,
+            content: Text(
+              (res['message'] ?? '6-digit OTP sent to $email').toString(),
+              style: const TextStyle(color: Colors.white),
+            ),
+          ),
+        );
+      } else {
+        setState(() {
+          _errorMessage = (res['message'] ??
+                  'Could not send OTP. Please check your email and ensure backend server is running.')
+              .toString();
+        });
+      }
+    } catch (e) {
+      if (mounted) {
+        setState(() => _errorMessage = e.toString());
+      }
+    } finally {
+      if (mounted) {
+        setState(() => _isLoading = false);
+      }
+    }
+  }
+
+  Future<void> _submit() async {
+    if (_selectedTab == 1 && !_otpStep) {
+      await _sendSignUpOtp();
       return;
     }
-    if (email.isEmpty || password.isEmpty) {
+
+    final name = _nameController.text.trim();
+    final email = _emailController.text.trim().toLowerCase();
+    final password = _passwordController.text.trim();
+
+    if (_selectedTab == 0 && (email.isEmpty || password.isEmpty)) {
       setState(() => _errorMessage = 'Please enter both email and password.');
       return;
     }
-    if (_selectedTab == 1 && password != confirmPassword) {
-      setState(() => _errorMessage = 'Passwords do not match.');
-      return;
+    if (_selectedTab == 1) {
+      final otp = _otpController.text.trim();
+      if (otp.length != 6) {
+        setState(() => _errorMessage = 'Please enter the 6-digit OTP sent to your email.');
+        return;
+      }
     }
 
     setState(() {
@@ -99,11 +199,12 @@ class _AuthChoiceScreenState extends State<AuthChoiceScreen> {
           }
         }
       } else {
-        // 1. Primary Sign Up: Create student directly in FastAPI Backend DB (JWT)
-        final backendRes = await AuthService.register(
+        // 2. Verify 6-digit SMTP Email OTP & Create Verified Student Account in DB
+        final backendRes = await AuthService.registerWithOtp(
           name: name,
           email: email,
           password: password,
+          otp: _otpController.text.trim(),
           studentClass: 10,
         );
 
@@ -120,31 +221,14 @@ class _AuthChoiceScreenState extends State<AuthChoiceScreen> {
             }
           } catch (_) {}
         } else {
-          final backendMsg = (backendRes['message'] ?? '').toString();
-          final isNetworkErr = backendMsg.toLowerCase().contains('network');
-          if (!isNetworkErr) {
-            if (mounted) {
-              setState(() => _errorMessage = backendMsg.isNotEmpty
-                  ? backendMsg
-                  : 'Could not create account.');
-            }
-            return;
+          if (mounted) {
+            setState(() {
+              _errorMessage = (backendRes['message'] ??
+                      'Invalid or expired OTP. Please try again.')
+                  .toString();
+            });
           }
-          // Offline/backend-down fallback: Firebase Auth
-          try {
-            final cred = await FirebaseAuth.instance.createUserWithEmailAndPassword(
-              email: email,
-              password: password,
-            );
-            if (name.isNotEmpty) {
-              await cred.user?.updateDisplayName(name);
-            }
-          } on FirebaseAuthException catch (e) {
-            if (mounted) {
-              setState(() => _errorMessage = e.message ?? 'Could not create account.');
-            }
-            return;
-          }
+          return;
         }
       }
 
@@ -334,6 +418,7 @@ class _AuthChoiceScreenState extends State<AuthChoiceScreen> {
                 onTabSelected: (idx) {
                   setState(() {
                     _selectedTab = idx;
+                    _otpStep = false;
                     _errorMessage = null;
                   });
                 },
@@ -342,6 +427,7 @@ class _AuthChoiceScreenState extends State<AuthChoiceScreen> {
 
               if (_errorMessage != null) ...[
                 Container(
+                  width: double.infinity,
                   padding: const EdgeInsets.all(10),
                   decoration: BoxDecoration(
                     color: AppColors.errorBg,
@@ -355,91 +441,223 @@ class _AuthChoiceScreenState extends State<AuthChoiceScreen> {
                 const SizedBox(height: 12),
               ],
 
-              // ── Full Name Input Field (Sign Up only) ──
-              if (_selectedTab == 1) ...[
-                _buildInputField(
-                  controller: _nameController,
-                  hintText: tr(context, 'full_name_hint'),
-                  prefixIcon: Icons.person_outline_rounded,
-                  keyboardType: TextInputType.name,
-                ),
-                const SizedBox(height: 14),
-              ],
-
-              // ── Email Input Field ──
-              _buildInputField(
-                controller: _emailController,
-                hintText: tr(context, 'email_hint'),
-                prefixIcon: Icons.mail_outline_rounded,
-                keyboardType: TextInputType.emailAddress,
-              ),
-              const SizedBox(height: 14),
-
-              // ── Password Input Field ──
-              _buildInputField(
-                controller: _passwordController,
-                hintText: tr(context, 'password_hint'),
-                prefixIcon: Icons.lock_outline_rounded,
-                obscureText: _obscurePassword,
-                suffixIcon: IconButton(
-                  icon: Icon(
-                    _obscurePassword ? Icons.visibility_outlined : Icons.visibility_off_outlined,
-                    color: AppColors.textMuted,
-                    size: 20,
+              if (_selectedTab == 1 && _otpStep) ...[
+                // ── Sign Up Step 2: 6-Digit Email OTP Verification ──
+                Container(
+                  width: double.infinity,
+                  padding: const EdgeInsets.all(14),
+                  decoration: BoxDecoration(
+                    color: AppColors.lavenderTint,
+                    borderRadius: BorderRadius.circular(16),
+                    border: Border.all(color: AppColors.borderHighlight),
                   ),
-                  onPressed: () => setState(() => _obscurePassword = !_obscurePassword),
-                ),
-              ),
-
-              // ── Confirm Password (Sign Up) OR Forgot Password (Login) ──
-              if (_selectedTab == 1) ...[
-                const SizedBox(height: 14),
-                _buildInputField(
-                  controller: _confirmPasswordController,
-                  hintText: tr(context, 'confirm_password_hint'),
-                  prefixIcon: Icons.lock_outline_rounded,
-                  obscureText: _obscureConfirmPassword,
-                  suffixIcon: IconButton(
-                    icon: Icon(
-                      _obscureConfirmPassword
-                          ? Icons.visibility_outlined
-                          : Icons.visibility_off_outlined,
-                      color: AppColors.textMuted,
-                      size: 20,
-                    ),
-                    onPressed: () => setState(
-                      () => _obscureConfirmPassword = !_obscureConfirmPassword,
-                    ),
+                  child: Row(
+                    children: [
+                      Icon(
+                        Icons.mark_email_read_outlined,
+                        color: AppColors.primaryText,
+                        size: 22,
+                      ),
+                      const SizedBox(width: 10),
+                      Expanded(
+                        child: Text(
+                          '6-digit OTP sent to ${_emailController.text.trim().toLowerCase()}. Check your Inbox or Spam folder.',
+                          style: GoogleFonts.inter(
+                            fontSize: 12.5,
+                            color: AppColors.textDark,
+                            height: 1.35,
+                          ),
+                        ),
+                      ),
+                    ],
                   ),
                 ),
-                const SizedBox(height: 18),
-              ] else ...[
-                Align(
-                  alignment: Alignment.centerRight,
-                  child: TextButton(
-                    onPressed: _isLoading ? null : _forgotPassword,
-                    child: Text(
-                      tr(context, 'forgot_password'),
-                      style: GoogleFonts.inter(
-                        fontSize: 12.5,
-                        fontWeight: FontWeight.w500,
-                        color: AppColors.textMuted,
+                const SizedBox(height: 16),
+
+                Container(
+                  decoration: BoxDecoration(
+                    color: AppColors.paperCard,
+                    borderRadius: BorderRadius.circular(16),
+                    border: Border.all(color: AppColors.borderHighlight, width: 1.4),
+                    boxShadow: AppColors.cardShadow,
+                  ),
+                  child: TextField(
+                    key: const Key('auth_otp_input'),
+                    controller: _otpController,
+                    keyboardType: TextInputType.number,
+                    textAlign: TextAlign.center,
+                    maxLength: 6,
+                    autofocus: true,
+                    inputFormatters: [FilteringTextInputFormatter.digitsOnly],
+                    textInputAction: TextInputAction.done,
+                    onChanged: (_) {
+                      if (_errorMessage != null) setState(() => _errorMessage = null);
+                    },
+                    onSubmitted: (_) => _submit(),
+                    style: GoogleFonts.poppins(
+                      fontSize: 26,
+                      fontWeight: FontWeight.w700,
+                      letterSpacing: 12,
+                      color: AppColors.textDark,
+                    ),
+                    decoration: InputDecoration(
+                      filled: false,
+                      counterText: '',
+                      hintText: '• • • • • •',
+                      hintStyle: GoogleFonts.poppins(
+                        fontSize: 22,
+                        letterSpacing: 8,
+                        color: AppColors.textSubtle,
+                      ),
+                      border: InputBorder.none,
+                      enabledBorder: InputBorder.none,
+                      focusedBorder: InputBorder.none,
+                      contentPadding: const EdgeInsets.symmetric(
+                        horizontal: 16,
+                        vertical: 16,
                       ),
                     ),
                   ),
                 ),
                 const SizedBox(height: 8),
+
+                Row(
+                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                  children: [
+                    TextButton(
+                      onPressed: _isLoading
+                          ? null
+                          : () {
+                              setState(() {
+                                _otpStep = false;
+                                _errorMessage = null;
+                              });
+                            },
+                      child: Text(
+                        'Change Email',
+                        style: GoogleFonts.poppins(
+                          fontSize: 12.5,
+                          fontWeight: FontWeight.w600,
+                          color: AppColors.textMuted,
+                        ),
+                      ),
+                    ),
+                    TextButton(
+                      onPressed: (_isLoading || _resendCooldown > 0)
+                          ? null
+                          : () => _sendSignUpOtp(isResend: true),
+                      child: Text(
+                        _resendCooldown > 0
+                            ? 'Resend OTP in ${_resendCooldown}s'
+                            : 'Resend OTP',
+                        style: GoogleFonts.poppins(
+                          fontSize: 12.5,
+                          fontWeight: FontWeight.w600,
+                          color: _resendCooldown > 0
+                              ? AppColors.textSubtle
+                              : AppColors.primaryAction,
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 12),
+              ] else ...[
+                // ── Full Name Input Field (Sign Up only) ──
+                if (_selectedTab == 1) ...[
+                  _buildInputField(
+                    key: const Key('auth_name_input'),
+                    controller: _nameController,
+                    hintText: tr(context, 'full_name_hint'),
+                    prefixIcon: Icons.person_outline_rounded,
+                    keyboardType: TextInputType.name,
+                  ),
+                  const SizedBox(height: 14),
+                ],
+
+                // ── Email Input Field ──
+                _buildInputField(
+                  key: const Key('auth_email_input'),
+                  controller: _emailController,
+                  hintText: tr(context, 'email_hint'),
+                  prefixIcon: Icons.mail_outline_rounded,
+                  keyboardType: TextInputType.emailAddress,
+                ),
+                const SizedBox(height: 14),
+
+                // ── Password Input Field ──
+                _buildInputField(
+                  key: const Key('auth_password_input'),
+                  controller: _passwordController,
+                  hintText: tr(context, 'password_hint'),
+                  prefixIcon: Icons.lock_outline_rounded,
+                  obscureText: _obscurePassword,
+                  suffixIcon: IconButton(
+                    icon: Icon(
+                      _obscurePassword ? Icons.visibility_outlined : Icons.visibility_off_outlined,
+                      color: AppColors.textMuted,
+                      size: 20,
+                    ),
+                    onPressed: () => setState(() => _obscurePassword = !_obscurePassword),
+                  ),
+                ),
+
+                // ── Confirm Password (Sign Up) OR Forgot Password (Login) ──
+                if (_selectedTab == 1) ...[
+                  const SizedBox(height: 14),
+                  _buildInputField(
+                    key: const Key('auth_confirm_password_input'),
+                    controller: _confirmPasswordController,
+                    hintText: tr(context, 'confirm_password_hint'),
+                    prefixIcon: Icons.lock_outline_rounded,
+                    obscureText: _obscureConfirmPassword,
+                    suffixIcon: IconButton(
+                      icon: Icon(
+                        _obscureConfirmPassword
+                            ? Icons.visibility_outlined
+                            : Icons.visibility_off_outlined,
+                        color: AppColors.textMuted,
+                        size: 20,
+                      ),
+                      onPressed: () => setState(
+                        () => _obscureConfirmPassword = !_obscureConfirmPassword,
+                      ),
+                    ),
+                  ),
+                  const SizedBox(height: 18),
+                ] else ...[
+                  Align(
+                    alignment: Alignment.centerRight,
+                    child: TextButton(
+                      onPressed: _isLoading ? null : _forgotPassword,
+                      child: Text(
+                        tr(context, 'forgot_password'),
+                        style: GoogleFonts.inter(
+                          fontSize: 12.5,
+                          fontWeight: FontWeight.w500,
+                          color: AppColors.textMuted,
+                        ),
+                      ),
+                    ),
+                  ),
+                  const SizedBox(height: 8),
+                ],
               ],
 
-              // ── Action Button: Login → / Sign Up → ──
+              // ── Action Button: Login → / Send Verification OTP → / Verify OTP & Sign Up → ──
               _isLoading
                   ? Center(
                       child: CircularProgressIndicator(color: AppColors.primaryAction),
                     )
                   : LavenderButton(
+                      key: Key(_selectedTab == 0
+                          ? 'auth_login_btn'
+                          : (_otpStep ? 'auth_verify_otp_btn' : 'auth_send_otp_btn')),
                       label: _selectedTab == 0
                           ? tr(context, 'auth_login')
-                          : tr(context, 'auth_signup'),
+                          : (_otpStep
+                              ? 'Verify OTP & Sign Up'
+                              : 'Send Verification OTP'),
                       onTap: _submit,
                     ),
 
@@ -523,6 +741,7 @@ class _AuthChoiceScreenState extends State<AuthChoiceScreen> {
   }
 
   Widget _buildInputField({
+    Key? key,
     required TextEditingController controller,
     required String hintText,
     required IconData prefixIcon,
@@ -536,9 +755,13 @@ class _AuthChoiceScreenState extends State<AuthChoiceScreen> {
         boxShadow: AppColors.cardShadow,
       ),
       child: TextField(
+        key: key,
         controller: controller,
         obscureText: obscureText,
         keyboardType: keyboardType,
+        onChanged: (_) {
+          if (_errorMessage != null) setState(() => _errorMessage = null);
+        },
         style: GoogleFonts.inter(
           fontSize: 14.5,
           color: AppColors.textDark,

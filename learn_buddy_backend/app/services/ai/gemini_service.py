@@ -35,13 +35,14 @@ GCP_PROJECT_ID = settings.GCP_PROJECT_ID
 GCP_LOCATION = settings.GCP_LOCATION
 GEMINI_MODEL = settings.GEMINI_MODEL
 
-# Edge-TTS voice mapping
+# Unified Edge-TTS voice across the entire portal (consistent male mentor voice for HI / Hinglish / EN)
+UNIFIED_TTS_VOICE = "hi-IN-MadhurNeural"
 VOICE_MAP = {
-    "hi": "hi-IN-SwaraNeural",
-    "hi-male": "hi-IN-MadhurNeural",
-    "en": "en-US-JennyNeural",
-    "en-male": "en-US-GuyNeural",
-    "hinglish": "hi-IN-SwaraNeural",
+    "hi": UNIFIED_TTS_VOICE,
+    "hi-male": UNIFIED_TTS_VOICE,
+    "en": UNIFIED_TTS_VOICE,
+    "en-male": UNIFIED_TTS_VOICE,
+    "hinglish": UNIFIED_TTS_VOICE,
 }
 
 TONE_INSTRUCTIONS = {
@@ -219,7 +220,7 @@ IMPORTANT INSTRUCTIONS:
             response_text = res.text or "I'm here to help you study! What topic would you like to explore?"
         except Exception as e:
             print(f"[GeminiService] Error calling {self.model_name}: {e}")
-            response_text = f"Hello {user_name}! I am your AI Mentor Buddy. Let's study together! (Model fallback: {e})"
+            response_text = f"Hello {user_name}! I am midnight_skipper, your AI Mentor created by Taniya Joshi. Let's study together! (Model fallback: {e})"
 
         audio_base64 = None
         try:
@@ -254,7 +255,7 @@ IMPORTANT INSTRUCTIONS:
         lang_instruction = prompt_manager._get_language_instruction(language)
 
         system_prompt = (
-            f"You are Learn Buddy, an expert Class {student_class} ({stream or 'General'}) board exam tutor.\n"
+            f"You are midnight_skipper (created by Taniya Joshi), an expert Class {student_class} ({stream or 'General'}) board exam tutor.\n"
             f"Student Name: {user_name}. Tone: {tone_guide}\n"
             f"{lang_instruction}\n"
             "Inspect the uploaded question image carefully. Transcribe the problem briefly, then provide:\n"
@@ -825,7 +826,7 @@ Return ONLY a valid JSON object with exact keys:
             return b""
         if edge_tts is None:
             raise RuntimeError("edge-tts is not installed in this Python environment.")
-        voice = VOICE_MAP.get(language, "hi-IN-SwaraNeural")
+        voice = VOICE_MAP.get((language or "hi").strip().lower(), UNIFIED_TTS_VOICE)
         communicate = edge_tts.Communicate(clean_text, voice)
         stream = io.BytesIO()
         async for chunk in communicate.stream():
@@ -852,7 +853,7 @@ Return ONLY a valid JSON object with exact keys:
             )
 
         config = types.GenerateContentConfig(
-            system_instruction="You are Buddy, a friendly AI Study & Career Mentor for Class 10 & 12 students in India. Respond in conversational Hindi / Hinglish with clear, helpful points.",
+            system_instruction="You are midnight_skipper, a friendly AI Study & Career Mentor created by Taniya Joshi for Class 10 & 12 students in India. Respond in conversational Hindi / Hinglish with clear, helpful points. If asked who you are or who created you, always say you are midnight_skipper created by Taniya Joshi.",
             temperature=0.7,
             max_output_tokens=800,
         )

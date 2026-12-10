@@ -1,4 +1,4 @@
-from pydantic import BaseModel, EmailStr
+from pydantic import BaseModel, EmailStr, Field
 from typing import List, Optional, Dict, Any
 from datetime import datetime
 
@@ -12,6 +12,25 @@ class UserRegister(BaseModel):
     board: Optional[str] = None
     stream: Optional[str] = None
     subjects: Optional[List[str]] = []
+    previous_class_percentage: Optional[float] = Field(default=None, ge=0.0, le=100.0)
+
+
+class SendOTPRequest(BaseModel):
+    email: EmailStr
+    purpose: str = "register"
+
+
+class RegisterWithOTPRequest(BaseModel):
+    name: str
+    email: EmailStr
+    password: str
+    otp: str
+    student_class: int = 10
+    school: Optional[str] = None
+    board: Optional[str] = None
+    stream: Optional[str] = None
+    subjects: Optional[List[str]] = []
+    previous_class_percentage: Optional[float] = Field(default=None, ge=0.0, le=100.0)
 
 
 class UserLogin(BaseModel):
@@ -32,6 +51,7 @@ class UserDetailsUpdate(BaseModel):
     board: Optional[str] = None
     stream: Optional[str] = None
     subjects: Optional[List[str]] = None
+    previous_class_percentage: Optional[float] = Field(default=None, ge=0.0, le=100.0)
     avatar_index: Optional[int] = None
     profile_photo: Optional[str] = None
     daily_goal_minutes: Optional[int] = None
@@ -62,6 +82,7 @@ class UserOut(BaseModel):
     board: Optional[str] = None
     stream: Optional[str] = None
     subjects: List[str] = []
+    previous_class_percentage: Optional[float] = None
     avatar_index: int = 0
     profile_photo: Optional[str] = None
     daily_goal_minutes: int = 30
@@ -106,6 +127,7 @@ class UserProfileUpdate(BaseModel):
     board: Optional[str] = None
     stream: Optional[str] = None
     subjects: Optional[List[str]] = None
+    previous_class_percentage: Optional[float] = Field(default=None, ge=0.0, le=100.0)
     weak_subjects: Optional[List[str]] = None
     daily_goal_minutes: Optional[int] = None
     exam_target_date: Optional[str] = None

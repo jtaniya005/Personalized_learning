@@ -1,4 +1,5 @@
 import os
+import threading
 from concurrent.futures import ThreadPoolExecutor
 from typing import Any, Dict, List
 
@@ -38,6 +39,7 @@ class RAGService:
         self.index = None
         self.model = None
         self._executor = ThreadPoolExecutor(max_workers=5)
+        self._model_lock = threading.Lock()
 
         if self.api_key:
             try:
@@ -54,18 +56,26 @@ class RAGService:
         self._initialized = True
 
     def _ensure_model(self):
-        if self.model is not None or self._model_attempted:
+        if self.model is not None:
             return self.model
-        self._model_attempted = True
-        try:
-            from sentence_transformers import SentenceTransformer
+        with self._model_lock:
+            if self.model is not None or self._model_attempted:
+                return self.model
+            try:
+                from sentence_transformers import SentenceTransformer
 
-            print("[RAGService] Loading SentenceTransformer embedding model (all-mpnet-base-v2)...")
-            self.model = SentenceTransformer("all-mpnet-base-v2")
-            print("[RAGService] Embedding model loaded and ready.")
-        except Exception as e:
-            print(f"[warn] RAGService SentenceTransformer loading skipped/failed: {e}")
-        return self.model
+                print("[RAGService] Loading SentenceTransformer embedding model (all-mpnet-base-v2)...")
+                try:
+                    # Fast local-cache load first (avoids 45s+ HF Hub network stalls)
+                    self.model = SentenceTransformer("all-mpnet-base-v2", local_files_only=True)
+                except Exception:
+                    self.model = SentenceTransformer("all-mpnet-base-v2")
+                print("[RAGService] Embedding model loaded and ready.")
+            except Exception as e:
+                print(f"[warn] RAGService SentenceTransformer loading skipped/failed: {e}")
+            finally:
+                self._model_attempted = True
+            return self.model
 
     def warmup(self) -> bool:
         """Pre-loads the embedding model so the first live voice/chat query is fast."""
@@ -213,9 +223,9 @@ class RAGService:
         """Searches `syllabus`, `faqs`, and `conversations` in Pinecone for NCERT/study grounding."""
         grouped = self.query_multiple_namespaces(
             query=query,
-            namespaces=["syllabus", "faqs"],
+            namespaces=["syllabus", "faqs", "conversations"],
             top_k_per_ns=2,
-            min_score=0.35,
+            min_score=0.26,
         )
         if not grouped:
             return ""
@@ -243,6 +253,16 @@ class RAGService:
                     blocks.append(f"• Q: {q}\n  A: {a[:320]}")
             if blocks:
                 sections.append("HELPFUL FAQ REFERENCE:\n" + "\n".join(blocks))
+
+        if grouped.get("conversations"):
+            blocks = []
+            for m in grouped["conversations"][:2]:
+                meta = m["metadata"]
+                txt = str(meta.get("text", "") or meta.get("response", ""))[:320]
+                if txt:
+                    blocks.append(f"• {txt}")
+            if blocks:
+                sections.append("MENTOR Q&A REFERENCE:\n" + "\n".join(blocks))
 
         return "\n\n".join(sections)
 

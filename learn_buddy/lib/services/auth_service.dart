@@ -6,6 +6,7 @@ import 'package:google_sign_in/google_sign_in.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import '../config/api_config.dart';
+import '../state/app_settings.dart';
 
 class AuthService {
   static String? _cachedToken;
@@ -61,9 +62,11 @@ class AuthService {
   static Future<void> logout() async {
     _cachedToken = null;
     _cachedUser = null;
+    examTargetDateNotifier.value = '';
     final prefs = await SharedPreferences.getInstance();
     await prefs.remove('auth_jwt_token');
     await prefs.remove('auth_user_json');
+    await prefs.remove('pref_exam_target_date');
     try {
       await _buildGoogleSignIn().signOut();
     } catch (_) {}
@@ -140,7 +143,82 @@ class AuthService {
     return false;
   }
 
-  /// Register student in backend DB with unique ID
+  /// Send 6-digit email verification OTP via backend SMTP
+  static Future<Map<String, dynamic>> sendEmailOtp({
+    required String email,
+    String purpose = 'register',
+  }) async {
+    final ports = [_activePort, _activePort == '8000' ? '8001' : '8000'];
+    String lastError = 'Could not send OTP right now. Please try again.';
+
+    for (final port in ports) {
+      _activePort = port;
+      final url = Uri.parse('$baseUrl/auth/send-otp');
+      try {
+        final response = await http
+            .post(
+              url,
+              headers: {'Content-Type': 'application/json'},
+              body: jsonEncode({
+                'email': email.trim().toLowerCase(),
+                'purpose': purpose,
+              }),
+            )
+            .timeout(const Duration(seconds: 22));
+
+        final data = jsonDecode(response.body) as Map<String, dynamic>;
+        if (response.statusCode >= 200 && response.statusCode < 300) {
+          return {
+            'success': true,
+            'message': (data['message'] ?? 'OTP sent to your email.').toString(),
+            'cooldown_seconds': (data['cooldown_seconds'] as num?)?.toInt() ?? 60,
+          };
+        }
+        return {
+          'success': false,
+          'message': (data['detail'] ?? 'Failed to send OTP').toString(),
+        };
+      } catch (e) {
+        lastError = 'Network error: $e';
+      }
+    }
+    return {'success': false, 'message': lastError};
+  }
+
+  /// Verify 6-digit email OTP and register student in backend DB
+  static Future<Map<String, dynamic>> registerWithOtp({
+    required String name,
+    required String email,
+    required String password,
+    required String otp,
+    required int studentClass,
+    String? school,
+    String? board,
+    String? stream,
+    List<String>? subjects,
+    double? previousClassPercentage,
+  }) async {
+    return _postAuth(
+      path: '/auth/register-with-otp',
+      expectedStatus: 201,
+      fallbackError: 'OTP verification failed',
+      body: {
+        'name': name,
+        'email': email.trim().toLowerCase(),
+        'password': password,
+        'otp': otp.trim(),
+        'student_class': studentClass,
+        'school': school,
+        'board': board,
+        'stream': stream,
+        'subjects': subjects ?? [],
+        if (previousClassPercentage != null)
+          'previous_class_percentage': previousClassPercentage,
+      },
+    );
+  }
+
+  /// Register student in backend DB with unique ID (legacy direct endpoint)
   static Future<Map<String, dynamic>> register({
     required String name,
     required String email,
@@ -150,6 +228,7 @@ class AuthService {
     String? board,
     String? stream,
     List<String>? subjects,
+    double? previousClassPercentage,
   }) async {
     return _postAuth(
       path: '/auth/register',
@@ -164,6 +243,8 @@ class AuthService {
         'board': board,
         'stream': stream,
         'subjects': subjects ?? [],
+        if (previousClassPercentage != null)
+          'previous_class_percentage': previousClassPercentage,
       },
     );
   }
@@ -321,9 +402,11 @@ class AuthService {
     String? board,
     String? stream,
     List<String>? subjects,
+    double? previousClassPercentage,
     int? avatarIndex,
     String? profilePhoto,
     int? dailyGoalMinutes,
+    String? examTargetDate,
   }) async {
     final url = Uri.parse('$baseUrl/auth/details');
     try {
@@ -341,9 +424,12 @@ class AuthService {
           if (board != null) 'board': board,
           if (stream != null) 'stream': stream,
           if (subjects != null) 'subjects': subjects,
+          if (previousClassPercentage != null)
+            'previous_class_percentage': previousClassPercentage,
           if (avatarIndex != null) 'avatar_index': avatarIndex,
           if (profilePhoto != null) 'profile_photo': profilePhoto,
           if (dailyGoalMinutes != null) 'daily_goal_minutes': dailyGoalMinutes,
+          if (examTargetDate != null) 'exam_target_date': examTargetDate,
         }),
       ).timeout(const Duration(seconds: 10));
 
@@ -364,9 +450,13 @@ class AuthService {
       if (board != null) local['board'] = board;
       if (stream != null) local['stream'] = stream;
       if (subjects != null) local['subjects'] = subjects;
+      if (previousClassPercentage != null) {
+        local['previous_class_percentage'] = previousClassPercentage;
+      }
       if (avatarIndex != null) local['avatar_index'] = avatarIndex;
       if (profilePhoto != null) local['profile_photo'] = profilePhoto;
       if (dailyGoalMinutes != null) local['daily_goal_minutes'] = dailyGoalMinutes;
+      if (examTargetDate != null) local['exam_target_date'] = examTargetDate;
       if (local.isNotEmpty) {
         _cachedUser = local;
         final prefs = await SharedPreferences.getInstance();
@@ -475,6 +565,7 @@ class AuthService {
       }
       final pct = tot > 0 ? double.parse(((got / tot) * 100).toStringAsFixed(1)) : 0.0;
       final local = Map<String, dynamic>.from(_cachedUser ?? {});
+      local['previous_class_percentage'] = pct;
       local['marksheet_data'] = {
         'percentage': pct,
         'marks': details,

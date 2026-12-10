@@ -158,8 +158,17 @@
 
         const voices = window.speechSynthesis.getVoices();
         let targetLang = (lang === 'hi' || lang === 'hinglish') ? 'hi-IN' : 'en-US';
+        const isMaleVoice = function(v) {
+          return /male|madhur|ravi|hemant|prabhat|david|guy|mark|daniel/i.test(v.name || '');
+        };
 
         const matchedVoice = voices.find(function(v) {
+          return isMaleVoice(v) && v.lang && (v.lang.startsWith(targetLang) || v.lang.replace('_', '-').startsWith(targetLang));
+        }) || voices.find(function(v) {
+          return isMaleVoice(v) && v.lang && v.lang.startsWith('hi');
+        }) || voices.find(function(v) {
+          return isMaleVoice(v) && v.lang && v.lang.startsWith('en');
+        }) || voices.find(function(v) {
           return v.lang && (v.lang.startsWith(targetLang) || v.lang.replace('_', '-').startsWith(targetLang));
         }) || voices.find(function(v) {
           return v.lang && v.lang.startsWith('hi');
@@ -195,12 +204,13 @@
       }
     };
 
-    // Live WebSocket Voice-to-Voice Session Manager (Direct Port of Voice_AI LiveAudioManager)
+    // Live WebSocket Voice-to-Voice Session Manager (Bulletproof Keepalive + Auto-Reconnect + Watchdog)
     window.liveVoiceSession = {
       ws: null,
       inputAudioCtx: null,
       outputAudioCtx: null,
       microphoneStream: null,
+      mediaSourceNode: null,
       processorNode: null,
       analyser: null,
       animationFrameId: null,
@@ -209,13 +219,41 @@
       audioChunkQueue: [],
       isPlayingQueue: false,
       isAiSpeaking: false,
+      turnCompleteReceived: false,
+      userStopped: false,
+      reconnectAttempts: 0,
+      maxReconnectAttempts: 3,
+      reconnectTimerId: null,
+      pingIntervalId: null,
+      speakingWatchdogId: null,
+      lastAudioReceivedAt: 0,
+      wsConnectedAt: 0,
+      lastOptions: null,
       callbacks: {},
+
+      _clearTimers: function() {
+        if (this.pingIntervalId !== null) {
+          clearInterval(this.pingIntervalId);
+          this.pingIntervalId = null;
+        }
+        if (this.speakingWatchdogId !== null) {
+          clearInterval(this.speakingWatchdogId);
+          this.speakingWatchdogId = null;
+        }
+        if (this.reconnectTimerId !== null) {
+          clearTimeout(this.reconnectTimerId);
+          this.reconnectTimerId = null;
+        }
+      },
 
       start: async function(options) {
         window.liveVoiceSession.stop();
         window.voiceAiAudio.stop();
 
         options = options || {};
+        window.liveVoiceSession.lastOptions = options;
+        window.liveVoiceSession.userStopped = false;
+        window.liveVoiceSession.reconnectAttempts = 0;
         window.liveVoiceSession.callbacks = {
           onStateChange: options.onStateChange || function() {},
           onTranscript: options.onTranscript || function() {},
@@ -255,184 +293,29 @@
           }
 
           const source = window.liveVoiceSession.inputAudioCtx.createMediaStreamSource(stream);
+          window.liveVoiceSession.mediaSourceNode = source;
           const analyser = window.liveVoiceSession.inputAudioCtx.createAnalyser();
           analyser.fftSize = 64;
           source.connect(analyser);
           window.liveVoiceSession.analyser = analyser;
 
-          const params = new URLSearchParams();
-          params.set('language', options.language || 'hi');
-          params.set('voice', options.voice || 'Puck');
-          params.set('name', options.name || 'Student');
-          params.set('mode', options.mode || 'mentor');
-          if (options.userId) params.set('user_id', options.userId);
-          if (options.token) params.set('token', options.token);
-          if (options.studentClass) params.set('student_class', String(options.studentClass));
-          if (options.board) params.set('board', options.board);
-          if (options.school) params.set('school', options.school);
-          if (options.stream) params.set('stream', options.stream);
-          if (options.subjects) params.set('subjects', options.subjects);
-          if (options.subject) params.set('subject', options.subject);
-          if (options.topic) params.set('topic', options.topic);
-
-          let wsBase;
-          if (options.baseUrl) {
-            wsBase = options.baseUrl.replace(/\/+$/, '').replace(/^http:/i, 'ws:').replace(/^https:/i, 'wss:');
-          } else {
-            const protocol = window.location.protocol === 'https:' ? 'wss:' : 'ws:';
-            const host = window.location.hostname || 'localhost';
-            wsBase = protocol + '//' + host + ':8000';
-          }
-          const wsUrl = wsBase + '/ws/live?' + params.toString();
-
-          console.log('[LiveVoice] Connecting to WebSocket:', wsUrl);
-          const ws = new WebSocket(wsUrl);
-          window.liveVoiceSession.ws = ws;
-
-          ws.onopen = function() {
-            console.log('[LiveVoice] WebSocket connected!');
-            window.liveVoiceSession.isAiSpeaking = true;
-            window.liveVoiceSession.turnCompleteReceived = false;
-            notifyState('speaking');
-
-            const processor = window.liveVoiceSession.inputAudioCtx.createScriptProcessor(512, 1, 1);
-            window.liveVoiceSession.processorNode = processor;
-
-            let userHasSpoken = false;
-            let silenceTimer = null;
-            const SPEECH_RMS_THRESHOLD = 0.015;
-
-            processor.onaudioprocess = function(e) {
-              // Never capture or stream mic while AI is actively speaking (prevents speaker echo from interrupting AI)
-              if (window.liveVoiceSession.isAiSpeaking) {
-                userHasSpoken = false;
-                if (silenceTimer) { clearTimeout(silenceTimer); silenceTimer = null; }
-                return;
-              }
-
-              if (ws.readyState === WebSocket.OPEN) {
-                const inputData = e.inputBuffer.getChannelData(0);
-                
-                // Voice Activity Detection (RMS energy calculation)
-                let sumSquares = 0;
-                for (let i = 0; i < inputData.length; i++) {
-                  sumSquares += inputData[i] * inputData[i];
-                }
-                const rms = Math.sqrt(sumSquares / inputData.length);
-
-                if (rms >= SPEECH_RMS_THRESHOLD) {
-                  userHasSpoken = true;
-                  if (silenceTimer) {
-                    clearTimeout(silenceTimer);
-                    silenceTimer = null;
-                  }
-                } else if (userHasSpoken) {
-                  // User was speaking, now paused/silent -> start instant turn trigger timer (500ms)
-                  if (!silenceTimer) {
-                    silenceTimer = setTimeout(function() {
-                      if (userHasSpoken && !window.liveVoiceSession.isAiSpeaking) {
-                        userHasSpoken = false;
-                        silenceTimer = null;
-                        console.log('[LiveVoice] User finished speaking (silence detected). Triggering instant response!');
-                        if (ws.readyState === WebSocket.OPEN) {
-                          ws.send(JSON.stringify({ type: 'user_turn_end' }));
-                        }
-                      }
-                    }, 500);
-                  }
-                }
-
-                // Send 16-bit PCM chunk to WebSocket
-                const pcm16 = new Int16Array(inputData.length);
-                for (let i = 0; i < inputData.length; i++) {
-                  const s = Math.max(-1, Math.min(1, inputData[i]));
-                  pcm16[i] = s < 0 ? s * 0x8000 : s * 0x7FFF;
-                }
-                const uint8 = new Uint8Array(pcm16.buffer);
-                let binary = '';
-                for (let i = 0; i < uint8.byteLength; i++) {
-                  binary += String.fromCharCode(uint8[i]);
-                }
-                const b64 = window.btoa(binary);
-                ws.send(JSON.stringify({ type: 'audio_chunk', data: b64 }));
-              }
-            };
-
-            source.connect(processor);
-            const muteNode = window.liveVoiceSession.inputAudioCtx.createGain();
-            muteNode.gain.value = 0;
-            processor.connect(muteNode);
-            muteNode.connect(window.liveVoiceSession.inputAudioCtx.destination);
-
-            const dataArray = new Uint8Array(analyser.frequencyBinCount);
-            const updateLevel = function() {
-              if (window.liveVoiceSession.analyser) {
-                window.liveVoiceSession.analyser.getByteFrequencyData(dataArray);
-                let sum = 0;
-                for (let i = 0; i < dataArray.length; i++) sum += dataArray[i];
-                const avg = sum / dataArray.length;
-                const normalized = Math.min(1, avg / 128);
-                try {
-                  window.liveVoiceSession.callbacks.onAudioLevel(normalized);
-                } catch (_) {}
-              }
-              window.liveVoiceSession.animationFrameId = requestAnimationFrame(updateLevel);
-            };
-            updateLevel();
-          };
-
-          ws.onmessage = function(event) {
-            try {
-              const msg = JSON.parse(event.data);
-              if (msg.type === 'audio_out' && msg.data) {
-                // Stop any reassuring filler clip cleanly before streaming live answer
-                window.voiceAiAudio.stop();
-                try { window.liveVoiceSession.callbacks.onStatusHint(''); } catch (_) {}
-                window.liveVoiceSession.isAiSpeaking = true;
-                window.liveVoiceSession.turnCompleteReceived = false;
-                notifyState('speaking');
-                window.liveVoiceSession.playPcmChunk(msg.data, 24000);
-              } else if (msg.type === 'fetching_info') {
-                const hintText = msg.text || 'Gathering verified mentor insights...';
-                try { window.liveVoiceSession.callbacks.onStatusHint(hintText); } catch (_) {}
-                window.liveVoiceSession.isAiSpeaking = true;
-                notifyState('connecting');
-                if (msg.audio_base64) {
-                  window.voiceAiAudio.playBase64Mp3(msg.audio_base64, function() {});
-                }
-              } else if (msg.type === 'user_transcript' && msg.text) {
-                try { window.liveVoiceSession.callbacks.onUserTranscript(msg.text); } catch (_) {}
-              } else if (msg.type === 'transcript' && msg.text) {
-                try { window.liveVoiceSession.callbacks.onTranscript(msg.text); } catch (_) {}
-              } else if (msg.type === 'turn_complete') {
-                console.log('[LiveVoice] Turn complete received from Gemini');
-                window.liveVoiceSession.turnCompleteReceived = true;
-                try { window.liveVoiceSession.callbacks.onTurnComplete(); } catch (_) {}
-                // Check if all scheduled audio has also finished playing
-                window.liveVoiceSession.checkTurnFinished();
-              } else if (msg.type === 'interrupted') {
-                window.liveVoiceSession.interruptPlayback();
-              } else if (msg.type === 'error') {
-                try { window.liveVoiceSession.callbacks.onError(msg.message || 'Voice session error'); } catch (_) {}
-              } else if (msg.type === 'details_updated' && msg.details) {
-                try { window.liveVoiceSession.callbacks.onDetailsUpdated(JSON.stringify(msg.details)); } catch (_) {}
-              }
-            } catch (err) {
-              console.warn('[LiveVoice] Message parse error:', err);
+          const dataArray = new Uint8Array(analyser.frequencyBinCount);
+          const updateLevel = function() {
+            if (window.liveVoiceSession.analyser) {
+              window.liveVoiceSession.analyser.getByteFrequencyData(dataArray);
+              let sum = 0;
+              for (let i = 0; i < dataArray.length; i++) sum += dataArray[i];
+              const avg = sum / dataArray.length;
+              const normalized = Math.min(1, avg / 128);
+              try {
+                window.liveVoiceSession.callbacks.onAudioLevel(normalized);
+              } catch (_) {}
             }
+            window.liveVoiceSession.animationFrameId = requestAnimationFrame(updateLevel);
           };
+          updateLevel();
 
-          ws.onerror = function(err) {
-            console.error('[LiveVoice] WebSocket error:', err);
-            try { window.liveVoiceSession.callbacks.onError('WebSocket connection error'); } catch (_) {}
-            notifyState('error');
-          };
-
-          ws.onclose = function() {
-            console.log('[LiveVoice] WebSocket closed');
-            notifyState('idle');
-          };
-
+          window.liveVoiceSession._openWebSocket(options);
           return true;
         } catch (err) {
           console.error('[LiveVoice] start error:', err);
@@ -442,10 +325,243 @@
         }
       },
 
+      _openWebSocket: function(options) {
+        const self = this;
+        const notifyState = function(state) {
+          try { self.callbacks.onStateChange(state); } catch (e) {}
+        };
+
+        self._clearTimers();
+        if (self.processorNode) {
+          try { self.processorNode.disconnect(); } catch (_) {}
+          self.processorNode = null;
+        }
+        if (self.ws) {
+          try { self.ws.onclose = null; self.ws.onerror = null; self.ws.close(); } catch (_) {}
+          self.ws = null;
+        }
+
+        const params = new URLSearchParams();
+        params.set('language', options.language || 'hi');
+        params.set('voice', options.voice || 'Puck');
+        params.set('name', options.name || 'Student');
+        params.set('mode', options.mode || 'mentor');
+        if (options.userId) params.set('user_id', options.userId);
+        if (options.token) params.set('token', options.token);
+        if (options.studentClass) params.set('student_class', String(options.studentClass));
+        if (options.board) params.set('board', options.board);
+        if (options.school) params.set('school', options.school);
+        if (options.stream) params.set('stream', options.stream);
+        if (options.subjects) params.set('subjects', options.subjects);
+        if (options.previousClassPercentage !== undefined && options.previousClassPercentage !== null) {
+          params.set('previous_class_percentage', String(options.previousClassPercentage));
+        }
+        if (options.weakSubjects) params.set('weak_subjects', options.weakSubjects);
+        if (options.strongSubjects) params.set('strong_subjects', options.strongSubjects);
+        if (options.subject) params.set('subject', options.subject);
+        if (options.topic) params.set('topic', options.topic);
+
+        let wsBase;
+        if (options.baseUrl) {
+          wsBase = options.baseUrl.replace(/\/+$/, '').replace(/^http:/i, 'ws:').replace(/^https:/i, 'wss:');
+        } else {
+          const protocol = window.location.protocol === 'https:' ? 'wss:' : 'ws:';
+          const host = window.location.hostname || 'localhost';
+          wsBase = protocol + '//' + host + ':8000';
+        }
+        const wsUrl = wsBase + '/ws/live?' + params.toString();
+
+        console.log('[LiveVoice] Connecting to WebSocket:', wsUrl);
+        const ws = new WebSocket(wsUrl);
+        self.ws = ws;
+
+        ws.onopen = function() {
+          if (self.userStopped || self.ws !== ws) return;
+          console.log('[LiveVoice] WebSocket connected! Waiting for first AI audio chunk...');
+          self.reconnectAttempts = 0;
+          self.isAiSpeaking = true;
+          self.turnCompleteReceived = false;
+          self.wsConnectedAt = Date.now();
+          self.lastAudioReceivedAt = Date.now();
+          notifyState('connecting');
+
+          // 15-second keepalive ping prevents proxies/browsers from idle-dropping the socket
+          self.pingIntervalId = setInterval(function() {
+            if (ws.readyState === WebSocket.OPEN) {
+              try { ws.send(JSON.stringify({ type: 'ping' })); } catch (_) {}
+            }
+          }, 15000);
+
+          // Safety watchdog: if AI speaking flag ever gets stuck with empty queue > 9s, reopen mic cleanly
+          self.speakingWatchdogId = setInterval(function() {
+            if (self.userStopped || self.ws !== ws) return;
+            if (self.inputAudioCtx && self.inputAudioCtx.state === 'suspended') {
+              try { self.inputAudioCtx.resume(); } catch (_) {}
+            }
+            if (self.outputAudioCtx && self.outputAudioCtx.state === 'suspended') {
+              try { self.outputAudioCtx.resume(); } catch (_) {}
+            }
+            const idleMs = Date.now() - self.lastAudioReceivedAt;
+            if (
+              self.isAiSpeaking &&
+              self.scheduledSources.length === 0 &&
+              self.audioChunkQueue.length === 0 &&
+              idleMs > 9000
+            ) {
+              console.warn('[LiveVoice] Speaking watchdog released stuck mic after', idleMs, 'ms');
+              self.isPlayingQueue = false;
+              self.isAiSpeaking = false;
+              self.turnCompleteReceived = true;
+              notifyState('listening');
+            }
+          }, 2000);
+
+          const processor = self.inputAudioCtx.createScriptProcessor(512, 1, 1);
+          self.processorNode = processor;
+
+          let userHasSpoken = false;
+          let silenceTimer = null;
+          const SPEECH_RMS_THRESHOLD = 0.015;
+
+          processor.onaudioprocess = function(e) {
+            // Never capture or stream mic while AI is actively speaking (prevents speaker echo from interrupting AI)
+            if (self.isAiSpeaking) {
+              userHasSpoken = false;
+              if (silenceTimer) { clearTimeout(silenceTimer); silenceTimer = null; }
+              return;
+            }
+
+            if (ws.readyState === WebSocket.OPEN) {
+              const inputData = e.inputBuffer.getChannelData(0);
+
+              // Voice Activity Detection (RMS energy calculation)
+              let sumSquares = 0;
+              for (let i = 0; i < inputData.length; i++) {
+                sumSquares += inputData[i] * inputData[i];
+              }
+              const rms = Math.sqrt(sumSquares / inputData.length);
+
+              if (rms >= SPEECH_RMS_THRESHOLD) {
+                userHasSpoken = true;
+                if (silenceTimer) {
+                  clearTimeout(silenceTimer);
+                  silenceTimer = null;
+                }
+              } else if (userHasSpoken) {
+                // User was speaking, now paused/silent -> start fast turn trigger timer (350ms)
+                if (!silenceTimer) {
+                  silenceTimer = setTimeout(function() {
+                    if (userHasSpoken && !self.isAiSpeaking) {
+                      userHasSpoken = false;
+                      silenceTimer = null;
+                      console.log('[LiveVoice] User finished speaking (silence detected). Triggering instant response!');
+                      if (ws.readyState === WebSocket.OPEN) {
+                        ws.send(JSON.stringify({ type: 'user_turn_end' }));
+                      }
+                    }
+                  }, 350);
+                }
+              }
+
+              // Send 16-bit PCM chunk to WebSocket
+              const pcm16 = new Int16Array(inputData.length);
+              for (let i = 0; i < inputData.length; i++) {
+                const s = Math.max(-1, Math.min(1, inputData[i]));
+                pcm16[i] = s < 0 ? s * 0x8000 : s * 0x7FFF;
+              }
+              const uint8 = new Uint8Array(pcm16.buffer);
+              let binary = '';
+              for (let i = 0; i < uint8.byteLength; i++) {
+                binary += String.fromCharCode(uint8[i]);
+              }
+              const b64 = window.btoa(binary);
+              ws.send(JSON.stringify({ type: 'audio_chunk', data: b64 }));
+            }
+          };
+
+          if (self.mediaSourceNode) {
+            self.mediaSourceNode.connect(processor);
+          }
+          const muteNode = self.inputAudioCtx.createGain();
+          muteNode.gain.value = 0;
+          processor.connect(muteNode);
+          muteNode.connect(self.inputAudioCtx.destination);
+        };
+
+        ws.onmessage = function(event) {
+          if (self.ws !== ws) return;
+          try {
+            const msg = JSON.parse(event.data);
+            if (msg.type === 'pong' || msg.type === 'session_connected') {
+              return;
+            }
+            if (msg.type === 'audio_out' && msg.data) {
+              window.voiceAiAudio.stop();
+              try { self.callbacks.onStatusHint(''); } catch (_) {}
+              self.isAiSpeaking = true;
+              self.turnCompleteReceived = false;
+              self.lastAudioReceivedAt = Date.now();
+              notifyState('speaking');
+              self.playPcmChunk(msg.data, 24000);
+            } else if (msg.type === 'fetching_info') {
+              // Keep UI free of filler text; refresh watchdog timestamp while backend fetches data
+              try { self.callbacks.onStatusHint(''); } catch (_) {}
+              self.isAiSpeaking = true;
+              self.lastAudioReceivedAt = Date.now();
+            } else if (msg.type === 'user_transcript' && msg.text) {
+              try { self.callbacks.onUserTranscript(msg.text); } catch (_) {}
+            } else if (msg.type === 'transcript' && msg.text) {
+              try { self.callbacks.onTranscript(msg.text); } catch (_) {}
+            } else if (msg.type === 'turn_complete') {
+              console.log('[LiveVoice] Turn complete received from Gemini');
+              self.turnCompleteReceived = true;
+              try { self.callbacks.onTurnComplete(); } catch (_) {}
+              self.checkTurnFinished();
+            } else if (msg.type === 'interrupted') {
+              self.interruptPlayback();
+            } else if (msg.type === 'error') {
+              console.warn('[LiveVoice] Server error frame:', msg.message);
+            } else if (msg.type === 'details_updated' && msg.details) {
+              try { self.callbacks.onDetailsUpdated(JSON.stringify(msg.details)); } catch (_) {}
+            }
+          } catch (err) {
+            console.warn('[LiveVoice] Message parse error:', err);
+          }
+        };
+
+        ws.onerror = function(err) {
+          if (self.userStopped || self.ws !== ws) return;
+          console.error('[LiveVoice] WebSocket error:', err);
+        };
+
+        ws.onclose = function() {
+          if (self.ws !== ws) return;
+          self._clearTimers();
+          console.log('[LiveVoice] WebSocket closed (userStopped=' + self.userStopped + ', attempts=' + self.reconnectAttempts + ')');
+          if (!self.userStopped && self.microphoneStream && self.reconnectAttempts < self.maxReconnectAttempts) {
+            self.reconnectAttempts += 1;
+            self.interruptPlayback();
+            notifyState('connecting');
+            const delayMs = 900 * self.reconnectAttempts;
+            console.log('[LiveVoice] Auto-reconnecting in ' + delayMs + 'ms (attempt ' + self.reconnectAttempts + ')...');
+            self.reconnectTimerId = setTimeout(function() {
+              if (!self.userStopped && self.lastOptions) {
+                self._openWebSocket(self.lastOptions);
+              }
+            }, delayMs);
+            return;
+          }
+          if (!self.userStopped && self.reconnectAttempts >= self.maxReconnectAttempts) {
+            try { self.callbacks.onError('Live voice connection closed after retries'); } catch (_) {}
+          }
+          notifyState('idle');
+        };
+      },
+
       checkTurnFinished: function() {
         const self = this;
         if (self.turnCompleteReceived && self.scheduledSources.length === 0 && self.audioChunkQueue.length === 0) {
-          // Extra 200ms acoustic dampening buffer so residual speaker room reverberation is never picked up by mic
+          // Compact 120ms acoustic dampening buffer so mic reopens quickly without picking up speaker echo
           setTimeout(function() {
             if (self.turnCompleteReceived && self.scheduledSources.length === 0 && self.audioChunkQueue.length === 0) {
               self.isPlayingQueue = false;
@@ -454,7 +570,7 @@
                 self.callbacks.onStateChange('listening');
               } catch (_) {}
             }
-          }, 200);
+          }, 120);
         }
       },
 
@@ -555,6 +671,8 @@
       },
 
       stop: function() {
+        this.userStopped = true;
+        this._clearTimers();
         if (this.animationFrameId !== null) {
           cancelAnimationFrame(this.animationFrameId);
           this.animationFrameId = null;
@@ -562,13 +680,18 @@
         this.interruptPlayback();
 
         if (this.ws) {
-          try { this.ws.close(); } catch (_) {}
+          try { this.ws.onclose = null; this.ws.onerror = null; this.ws.close(); } catch (_) {}
           this.ws = null;
         }
         if (this.processorNode) {
           try { this.processorNode.disconnect(); } catch (_) {}
           this.processorNode = null;
         }
+        if (this.mediaSourceNode) {
+          try { this.mediaSourceNode.disconnect(); } catch (_) {}
+          this.mediaSourceNode = null;
+        }
+        this.analyser = null;
         if (this.microphoneStream) {
           try {
             this.microphoneStream.getTracks().forEach(function(t) { t.stop(); });

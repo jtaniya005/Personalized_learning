@@ -1,6 +1,8 @@
 import 'dart:math';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:google_fonts/google_fonts.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 import '../../state/app_settings.dart';
 import '../../theme/app_theme.dart';
 import '../../widgets/game_results_overlay.dart';
@@ -17,10 +19,18 @@ class MathSprintGame extends StatefulWidget {
 }
 
 class _MathSprintGameState extends State<MathSprintGame> with SingleTickerProviderStateMixin {
+  static const _kBestMathKey = 'bb_best_math';
+
   late final AnimationController _timerController;
   final Random _random = Random();
 
   int _score = 0;
+  int _bestScore = 0;
+  int _streak = 0;
+  int _bestStreak = 0;
+  int _attempted = 0;
+  int _correctCount = 0;
+  String _difficulty = 'medium'; // easy | medium | hard
   int _roundId = 0;
   bool _isGameOver = false;
 
@@ -33,18 +43,38 @@ class _MathSprintGameState extends State<MathSprintGame> with SingleTickerProvid
   @override
   void initState() {
     super.initState();
+    _loadBestScore();
     _generateQuestion();
-    
+
     _timerController = AnimationController(
       vsync: this,
       duration: const Duration(seconds: 30),
     )..forward().whenComplete(() {
         if (mounted) {
+          _saveBestIfHigher();
           setState(() {
             _isGameOver = true;
           });
         }
       });
+  }
+
+  Future<void> _loadBestScore() async {
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      if (mounted) {
+        setState(() => _bestScore = prefs.getInt(_kBestMathKey) ?? 0);
+      }
+    } catch (_) {}
+  }
+
+  Future<void> _saveBestIfHigher() async {
+    if (_score <= _bestScore) return;
+    _bestScore = _score;
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      await prefs.setInt(_kBestMathKey, _bestScore);
+    } catch (_) {}
   }
 
   @override
@@ -54,34 +84,37 @@ class _MathSprintGameState extends State<MathSprintGame> with SingleTickerProvid
   }
 
   void _generateQuestion() {
-    // Generate a random arithmetic question
-    final op = _random.nextInt(3); // 0: +, 1: -, 2: *
+    final opCount = _difficulty == 'easy' ? 2 : 3;
+    final op = _random.nextInt(opCount); // 0: +, 1: -, 2: *
     int a, b;
     String symbol;
     if (op == 0) {
-      a = _random.nextInt(40) + 10;
-      b = _random.nextInt(40) + 10;
+      final maxVal = _difficulty == 'hard' ? 85 : (_difficulty == 'medium' ? 45 : 20);
+      a = _random.nextInt(maxVal) + 8;
+      b = _random.nextInt(maxVal) + 7;
       symbol = '+';
       _correctAnswer = a + b;
     } else if (op == 1) {
-      a = _random.nextInt(50) + 20;
-      b = _random.nextInt(20) + 1;
+      final maxA = _difficulty == 'hard' ? 95 : (_difficulty == 'medium' ? 55 : 25);
+      a = _random.nextInt(maxA) + 20;
+      b = _random.nextInt(min(a - 1, _difficulty == 'hard' ? 45 : 19)) + 1;
       symbol = '-';
       _correctAnswer = a - b;
     } else {
-      a = _random.nextInt(12) + 2;
+      final maxF = _difficulty == 'hard' ? 16 : 11;
+      a = _random.nextInt(maxF) + 3;
       b = _random.nextInt(10) + 2;
       symbol = '×';
       _correctAnswer = a * b;
     }
-    
+
     _question = '$a $symbol $b';
     _options = [_correctAnswer];
 
     // Generate 3 unique wrong answers
     while (_options.length < 4) {
-      final variance = _random.nextInt(10) - 5;
-      final wrongAnswer = _correctAnswer + (variance == 0 ? 1 : variance);
+      final variance = _random.nextInt(12) - 6;
+      final wrongAnswer = _correctAnswer + (variance == 0 ? 2 : variance);
       if (!_options.contains(wrongAnswer) && wrongAnswer > 0) {
         _options.add(wrongAnswer);
       }
@@ -97,15 +130,21 @@ class _MathSprintGameState extends State<MathSprintGame> with SingleTickerProvid
     setState(() {
       _selectedAnswer = selected;
       _wasCorrect = selected == _correctAnswer;
+      _attempted++;
       if (_wasCorrect!) {
-        _score++;
+        _correctCount++;
+        _streak++;
+        if (_streak > _bestStreak) _bestStreak = _streak;
+        final multiplier = _streak >= 5 ? 3 : (_streak >= 3 ? 2 : 1);
+        _score += multiplier;
         HapticFeedback.lightImpact();
       } else {
+        _streak = 0;
         HapticFeedback.vibrate();
       }
     });
 
-    await Future.delayed(const Duration(milliseconds: 600));
+    await Future.delayed(const Duration(milliseconds: 480));
 
     if (mounted && !_isGameOver && _roundId == currentRound) {
       setState(() {
@@ -116,10 +155,15 @@ class _MathSprintGameState extends State<MathSprintGame> with SingleTickerProvid
     }
   }
 
-  void _restartGame() {
+  void _restartGame({String? newDifficulty}) {
     setState(() {
+      if (newDifficulty != null) _difficulty = newDifficulty;
       _roundId++;
       _score = 0;
+      _streak = 0;
+      _bestStreak = 0;
+      _attempted = 0;
+      _correctCount = 0;
       _isGameOver = false;
       _selectedAnswer = null;
       _wasCorrect = null;
@@ -129,6 +173,7 @@ class _MathSprintGameState extends State<MathSprintGame> with SingleTickerProvid
     _timerController.reset();
     _timerController.forward().whenComplete(() {
       if (mounted && _roundId == currentRound) {
+        _saveBestIfHigher();
         setState(() {
           _isGameOver = true;
         });
@@ -137,9 +182,11 @@ class _MathSprintGameState extends State<MathSprintGame> with SingleTickerProvid
   }
 
   String _getResultMessage() {
-    if (_score > 20) return "Incredible speed! You're a human calculator!";
-    if (_score > 10) return "Great job! Keep the brain gears turning.";
-    return "Nice warmup! A quick break makes you study better.";
+    final acc = _attempted > 0 ? ((_correctCount / _attempted) * 100).round() : 100;
+    final stats = 'Accuracy: $acc% · Best Streak: $_bestStreak · Best Score: $_bestScore';
+    if (_score >= 25) return 'Human Calculator! $stats';
+    if (_score >= 12) return 'Sharp reflexes! $stats';
+    return 'Great brain warmup! $stats';
   }
 
   @override
@@ -200,7 +247,59 @@ class _MathSprintGameState extends State<MathSprintGame> with SingleTickerProvid
                     _AnimatedTimer(controller: _timerController),
                   ],
                 ),
-                const SizedBox(height: 32),
+                const SizedBox(height: 12),
+
+                // Difficulty selector + Streak Combo pill
+                Row(
+                  children: [
+                    for (final level in ['easy', 'medium', 'hard']) ...[
+                      Padding(
+                        padding: const EdgeInsets.only(right: 6),
+                        child: ChoiceChip(
+                          label: Text(
+                            level[0].toUpperCase() + level.substring(1),
+                            style: GoogleFonts.poppins(
+                              fontSize: 11,
+                              fontWeight: FontWeight.w600,
+                              color: _difficulty == level ? Colors.white : AppColors.textDark,
+                            ),
+                          ),
+                          selected: _difficulty == level,
+                          selectedColor: AppColors.primaryAction,
+                          backgroundColor: AppColors.paperCard,
+                          side: BorderSide(color: AppColors.cardBorder),
+                          visualDensity: VisualDensity.compact,
+                          onSelected: (_) {
+                            if (_difficulty != level) {
+                              _restartGame(newDifficulty: level);
+                            }
+                          },
+                        ),
+                      ),
+                    ],
+                    const Spacer(),
+                    Container(
+                      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+                      decoration: BoxDecoration(
+                        color: _streak >= 3
+                            ? AppColors.creamPeach.withOpacity(0.75)
+                            : AppColors.lavenderTint,
+                        borderRadius: BorderRadius.circular(12),
+                      ),
+                      child: Text(
+                        _streak >= 5
+                            ? 'x3 Streak ($_streak)'
+                            : (_streak >= 3 ? 'x2 Streak ($_streak)' : 'Streak: $_streak'),
+                        style: GoogleFonts.poppins(
+                          fontSize: 11.5,
+                          fontWeight: FontWeight.w700,
+                          color: _streak >= 3 ? AppColors.marigoldDeep : AppColors.primaryText,
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 24),
                 
                 // Question
                 Center(

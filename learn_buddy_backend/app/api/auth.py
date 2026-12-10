@@ -1,4 +1,6 @@
+import secrets
 import uuid
+from datetime import datetime, timedelta
 from typing import Any, Dict
 
 import httpx
@@ -11,9 +13,13 @@ from app.core.config import settings
 from app.core.security import hash_password, verify_password, create_access_token
 from app.db.database import get_db
 from app.dependencies.auth_deps import _verify_firebase_token, get_current_user
-from app.models.user import User
+from app.models.user import EmailOTP, User
+from app.services.ai.categorization_service import get_category_for_percentage
+from app.services.email_service import send_otp_email
 from app.schemas.user import (
     GoogleAuthRequest,
+    RegisterWithOTPRequest,
+    SendOTPRequest,
     TokenResponse,
     UserDetailsUpdate,
     UserLogin,
@@ -170,11 +176,197 @@ def register(payload: UserRegister, db: Session = Depends(get_db)):
         board=payload.board,
         stream=payload.stream,
         subjects=payload.subjects or [],
+        previous_class_percentage=payload.previous_class_percentage,
+        performance_category=(
+            get_category_for_percentage(payload.previous_class_percentage)["id"]
+            if payload.previous_class_percentage is not None
+            else None
+        ),
         weak_subjects=[],
         strong_subjects=[],
         marksheet_data={},
         study_plan={},
         career_recommendations=[]
+    )
+
+    db.add(new_user)
+    db.commit()
+    db.refresh(new_user)
+
+    return _build_token_response(new_user, is_new_user=True)
+
+
+@router.post("/send-otp")
+async def send_email_otp(payload: SendOTPRequest, db: Session = Depends(get_db)):
+    """
+    Generate a 6-digit random OTP in Python and send it via SMTP to verify the student's email.
+    Enforces a 60-second resend cooldown and a 5-OTPs/24h daily limit per email.
+    """
+    email = payload.email.lower().strip()
+
+    if payload.purpose == "register":
+        existing = db.query(User).filter(User.email == email).first()
+        if existing:
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail="A student with this email address already exists. Please login instead.",
+            )
+
+    now = datetime.utcnow()
+
+    # 1. Minimum 60-second gap between OTP requests for the same email
+    recent_otp = (
+        db.query(EmailOTP)
+        .filter(EmailOTP.email == email)
+        .order_by(EmailOTP.created_at.desc())
+        .first()
+    )
+    if recent_otp and recent_otp.created_at:
+        created_naive = recent_otp.created_at.replace(tzinfo=None)
+        elapsed_seconds = (now - created_naive).total_seconds()
+        if elapsed_seconds < 60:
+            remaining_seconds = max(1, int(60 - elapsed_seconds))
+            raise HTTPException(
+                status_code=status.HTTP_429_TOO_MANY_REQUESTS,
+                detail=f"Please wait {remaining_seconds} seconds before requesting another OTP.",
+            )
+
+    # 2. Maximum 5 OTPs per email in 24 hours
+    twenty_four_hours_ago = now - timedelta(hours=24)
+    daily_count = (
+        db.query(EmailOTP)
+        .filter(
+            EmailOTP.email == email,
+            EmailOTP.created_at >= twenty_four_hours_ago,
+        )
+        .count()
+    )
+    if daily_count >= 5:
+        raise HTTPException(
+            status_code=status.HTTP_429_TOO_MANY_REQUESTS,
+            detail="Daily OTP limit reached. You can request up to 5 OTPs in 24 hours.",
+        )
+
+    # Invalidate previous active OTPs for this email
+    db.query(EmailOTP).filter(
+        EmailOTP.email == email,
+        EmailOTP.is_used == False,  # noqa: E712
+    ).update({"is_used": True})
+
+    # Generate cryptographically random 6-digit OTP (100000 - 999999)
+    otp_code = f"{secrets.randbelow(900000) + 100000}"
+    expires_at = now + timedelta(minutes=10)
+
+    otp_record = EmailOTP(
+        id=f"otp_{uuid.uuid4().hex[:12]}",
+        email=email,
+        otp_code=otp_code,
+        expires_at=expires_at,
+        is_used=False,
+        attempts=0,
+        created_at=now,
+    )
+    db.add(otp_record)
+    db.commit()
+
+    sent, err_msg = await send_otp_email(email, otp_code)
+    if not sent:
+        # Remove failed OTP record so it does not consume cooldown/daily limit
+        db.delete(otp_record)
+        db.commit()
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail=err_msg or "Failed to send OTP email. Please verify your email address.",
+        )
+
+    return {
+        "message": f"A 6-digit verification OTP has been sent to {email}.",
+        "expires_in_seconds": 600,
+        "cooldown_seconds": 60,
+    }
+
+
+@router.post("/register-with-otp", response_model=TokenResponse, status_code=status.HTTP_201_CREATED)
+def register_with_otp(payload: RegisterWithOTPRequest, db: Session = Depends(get_db)):
+    """Verify the 6-digit email OTP and create a verified student account."""
+    email = payload.email.lower().strip()
+    otp_code = payload.otp.strip()
+
+    if len(otp_code) != 6 or not otp_code.isdigit():
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Please enter a valid 6-digit OTP.",
+        )
+
+    existing = db.query(User).filter(User.email == email).first()
+    if existing:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="A student with this email address already exists. Please login instead.",
+        )
+
+    now = datetime.utcnow()
+    otp_record = (
+        db.query(EmailOTP)
+        .filter(
+            EmailOTP.email == email,
+            EmailOTP.is_used == False,  # noqa: E712
+            EmailOTP.expires_at > now,
+        )
+        .order_by(EmailOTP.created_at.desc())
+        .first()
+    )
+
+    if not otp_record:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="No active OTP found or OTP has expired. Please request a new OTP.",
+        )
+
+    if otp_record.attempts >= 5:
+        otp_record.is_used = True
+        db.commit()
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Too many incorrect OTP attempts. Please request a new OTP.",
+        )
+
+    if otp_record.otp_code != otp_code:
+        otp_record.attempts += 1
+        db.commit()
+        remaining = 5 - otp_record.attempts
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail=f"Incorrect OTP. {remaining} attempt(s) remaining.",
+        )
+
+    otp_record.is_used = True
+
+    user_id = f"usr_{uuid.uuid4().hex[:12]}"
+    pwd_hash = hash_password(payload.password)
+
+    new_user = User(
+        id=user_id,
+        name=payload.name.strip() or "Student",
+        email=email,
+        password_hash=pwd_hash,
+        auth_provider="email",
+        student_class=payload.student_class,
+        school=payload.school,
+        board=payload.board,
+        stream=payload.stream,
+        subjects=payload.subjects or [],
+        previous_class_percentage=payload.previous_class_percentage,
+        performance_category=(
+            get_category_for_percentage(payload.previous_class_percentage)["id"]
+            if payload.previous_class_percentage is not None
+            else None
+        ),
+        weak_subjects=[],
+        strong_subjects=[],
+        marksheet_data={},
+        study_plan={},
+        career_recommendations=[],
     )
 
     db.add(new_user)
@@ -317,10 +509,19 @@ def update_student_details(
     current_user: User = Depends(get_current_user),
     db: Session = Depends(get_db)
 ):
-    """Update student onboarding details: name, class, school, board, stream, subjects."""
-    for field, value in payload.dict(exclude_unset=True).items():
+    """Update student onboarding details: name, class, school, board, stream, subjects, previous_class_percentage."""
+    updates = payload.dict(exclude_unset=True)
+    for field, value in updates.items():
         if value is not None:
             setattr(current_user, field, value)
+
+    if (
+        updates.get("previous_class_percentage") is not None
+        and not current_user.performance_category
+    ):
+        current_user.performance_category = get_category_for_percentage(
+            float(updates["previous_class_percentage"])
+        )["id"]
 
     db.commit()
     db.refresh(current_user)
