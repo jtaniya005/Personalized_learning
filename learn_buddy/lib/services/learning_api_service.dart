@@ -290,6 +290,7 @@ class LearningApiService {
     required String subject,
     required String chapter,
     required List<Map<String, dynamic>> answers,
+    int? totalQuestions,
   }) async {
     try {
       final res = await http
@@ -300,6 +301,7 @@ class LearningApiService {
               'subject': subject,
               'chapter': chapter,
               'answers': answers,
+              if (totalQuestions != null) 'total_questions': totalQuestions,
             }),
           )
           .timeout(const Duration(seconds: 15));

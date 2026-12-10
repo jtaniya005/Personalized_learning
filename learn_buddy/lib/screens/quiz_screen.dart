@@ -217,6 +217,7 @@ class _QuizScreenState extends State<QuizScreen> {
       subject: _subject,
       chapter: _chapter,
       answers: _submittedAnswers,
+      totalQuestions: _questions.length,
     );
 
     final localCorrect = _submittedAnswers

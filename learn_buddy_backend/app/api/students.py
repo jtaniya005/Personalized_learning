@@ -108,22 +108,25 @@ async def extract_marksheet(
             detail=f"Invalid marksheet: Detected Class {detected_class}. Only Class 9th, 10th, 11th, or 12th marksheets are supported. Please upload the correct marksheet."
         )
 
-    # 3. Strict Student Name Verification against user's profile name
+    # 3. Student Name Verification against user's profile name
     detected_name = (result.get("detected_name") or "").strip()
     profile_name = (current_user.name or "").strip()
+    warnings = []
     if profile_name and profile_name.lower() != "student":
         if not detected_name:
-            raise HTTPException(
-                status_code=status.HTTP_400_BAD_REQUEST,
-                detail="Student name could not be verified on this marksheet. Please upload a clearer photo or PDF showing your full name and subject-wise marks."
+            if result.get("extractor") == "gemini_vision":
+                raise HTTPException(
+                    status_code=status.HTTP_400_BAD_REQUEST,
+                    detail="Student name could not be verified on this marksheet. Please upload a clearer photo or PDF showing your full name and subject-wise marks."
+                )
+            warnings.append(
+                "Could not auto-detect your printed name with offline OCR; please review the extracted marks carefully."
             )
-        if not verify_student_name_match(detected_name, profile_name):
+        elif not verify_student_name_match(detected_name, profile_name):
             raise HTTPException(
                 status_code=status.HTTP_400_BAD_REQUEST,
                 detail=f"Name mismatch: This marksheet belongs to '{detected_name}', which does not match your profile name '{profile_name}'. Please upload your own valid marksheet."
             )
-
-    warnings = []
 
     # Class compatibility soft warning
     if detected_class is not None:

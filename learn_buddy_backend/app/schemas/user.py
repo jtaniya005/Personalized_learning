@@ -6,7 +6,7 @@ from datetime import datetime
 class UserRegister(BaseModel):
     name: str
     email: EmailStr
-    password: str
+    password: str = Field(..., min_length=6)
     student_class: int = 10
     school: Optional[str] = None
     board: Optional[str] = None
@@ -23,7 +23,7 @@ class SendOTPRequest(BaseModel):
 class RegisterWithOTPRequest(BaseModel):
     name: str
     email: EmailStr
-    password: str
+    password: str = Field(..., min_length=6)
     otp: str
     student_class: int = 10
     school: Optional[str] = None

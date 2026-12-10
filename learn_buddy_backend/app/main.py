@@ -316,7 +316,7 @@ def _load_user_for_ws(user_id: Optional[str], token: Optional[str]) -> Optional[
         lookup_id = resolved_uid or user_id
         if lookup_id:
             user = db.query(User).filter(User.id == lookup_id).first()
-            if user:
+            if user and user.is_active:
                 db.expunge(user)
                 return user
         return None

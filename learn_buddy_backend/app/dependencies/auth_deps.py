@@ -138,12 +138,15 @@ def get_current_user_optional(
     auth_header = request.headers.get("Authorization")
     if not auth_header or not auth_header.startswith("Bearer "):
         return None
-    token = auth_header.split(" ")[1]
+    token = auth_header.split(" ", 1)[1].strip()
+    if not token:
+        return None
 
     # Try custom JWT
     jwt_payload = decode_access_token(token)
     if jwt_payload and "sub" in jwt_payload:
-        return db.query(User).filter(User.id == jwt_payload["sub"]).first()
+        user = db.query(User).filter(User.id == jwt_payload["sub"]).first()
+        return user if user and user.is_active else None
 
     # Try Firebase ID token
     try:

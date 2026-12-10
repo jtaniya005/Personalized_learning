@@ -291,7 +291,6 @@ async def _call_specialist_llm(
     temperature: float = 0.65,
     max_tokens: int = 950,
 ) -> str:
-    client = get_gemini_client()
     sys_prompt = _build_specialist_system_prompt(state, intent)
     contents = _build_conversation_contents(state)
     is_voice = state.get("channel") == "voice"
@@ -307,6 +306,7 @@ async def _call_specialist_llm(
     }
 
     try:
+        client = get_gemini_client()
         res = await asyncio.wait_for(
             asyncio.to_thread(
                 client.models.generate_content,

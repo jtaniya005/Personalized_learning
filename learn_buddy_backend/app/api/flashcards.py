@@ -152,11 +152,14 @@ def save_flashcard_progress(
     if not deck:
         raise HTTPException(status_code=404, detail="Flashcard deck not found")
 
-    deck.mastered_count = max(0, payload.mastered_count)
+    prev_mastered = deck.mastered_count or 0
+    new_mastered = max(0, payload.mastered_count)
+    deck.mastered_count = new_mastered
     deck.revise_count = max(0, payload.revise_count)
     deck.updated_at = datetime.utcnow()
 
-    xp_bonus = min(40, deck.mastered_count * 3)
+    newly_mastered = max(0, new_mastered - prev_mastered)
+    xp_bonus = min(40, newly_mastered * 3)
     current_user.xp_points = (current_user.xp_points or 0) + xp_bonus
     db.commit()
     db.refresh(deck)

@@ -373,7 +373,10 @@ class _StudyMaterialScreenState extends State<StudyMaterialScreen> {
     AppThemeScope.of(context);
     AppLocale.of(context);
 
-    final dailyRoutine = ((_studyPlan['daily_routine'] as List?) ?? []).whereType<Map>().toList();
+    final dailyRoutine =
+        (((_studyPlan['daily_schedule'] ?? _studyPlan['daily_routine']) as List?) ?? [])
+            .whereType<Map>()
+            .toList();
 
     return Scaffold(
       backgroundColor: AppColors.paper,

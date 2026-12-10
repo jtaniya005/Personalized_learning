@@ -55,10 +55,15 @@ class RAGService:
         self._model_attempted = False
         self._initialized = True
 
-    def _ensure_model(self):
+    def _ensure_model(self, wait: bool = True):
         if self.model is not None:
             return self.model
-        with self._model_lock:
+        if not wait and self._model_lock.locked():
+            return None
+        acquired = self._model_lock.acquire(blocking=wait)
+        if not acquired:
+            return self.model
+        try:
             if self.model is not None or self._model_attempted:
                 return self.model
             try:
@@ -76,6 +81,8 @@ class RAGService:
             finally:
                 self._model_attempted = True
             return self.model
+        finally:
+            self._model_lock.release()
 
     def warmup(self) -> bool:
         """Pre-loads the embedding model so the first live voice/chat query is fast."""
@@ -87,7 +94,7 @@ class RAGService:
         """Embeds query and searches a single Pinecone namespace."""
         if not self.index or not (query or "").strip():
             return []
-        model = self._ensure_model()
+        model = self._ensure_model(wait=False)
         if not model:
             return []
         try:
@@ -124,7 +131,7 @@ class RAGService:
         """
         if not self.index or not (query or "").strip():
             return {}
-        model = self._ensure_model()
+        model = self._ensure_model(wait=False)
         if not model:
             return {}
 

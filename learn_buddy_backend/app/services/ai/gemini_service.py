@@ -133,7 +133,6 @@ class GeminiStudyMentorService:
         Generates personalized AI mentor response using Gemini 2.5 Flash,
         grounded in Pinecone vector career data, buddy_tone, and past ChromaDB memory.
         """
-        client = get_gemini_client()
         cat_info = CATEGORIES.get(performance_category, CATEGORIES["average"])
         tone_guide = TONE_INSTRUCTIONS.get(buddy_tone or "friendly", TONE_INSTRUCTIONS["friendly"])
         q_lower = query.lower()
@@ -212,6 +211,7 @@ IMPORTANT INSTRUCTIONS:
 
         response_text = ""
         try:
+            client = get_gemini_client()
             res = client.models.generate_content(
                 model=self.model_name,
                 contents=contents,
@@ -250,7 +250,6 @@ IMPORTANT INSTRUCTIONS:
         language: str = "en",
     ) -> Dict[str, Any]:
         """Multimodal Snap-a-Doubt solver using Gemini 2.5 Flash vision."""
-        client = get_gemini_client()
         tone_guide = TONE_INSTRUCTIONS.get(buddy_tone or "friendly", TONE_INSTRUCTIONS["friendly"])
         lang_instruction = prompt_manager._get_language_instruction(language)
 
@@ -280,6 +279,7 @@ IMPORTANT INSTRUCTIONS:
         )
 
         try:
+            client = get_gemini_client()
             res = client.models.generate_content(
                 model=self.model_name,
                 contents=contents,
@@ -310,8 +310,8 @@ IMPORTANT INSTRUCTIONS:
 
     async def transcribe_audio_query(self, audio_bytes: bytes, mime_type: str = "audio/wav") -> str:
         """Uses Gemini multimodal audio understanding to transcribe uploaded student voice audio."""
-        client = get_gemini_client()
         try:
+            client = get_gemini_client()
             contents = [
                 types.Content(
                     role="user",
@@ -344,7 +344,6 @@ IMPORTANT INSTRUCTIONS:
         difficulty: str = "medium",
     ) -> List[Dict[str, Any]]:
         """Generates structured JSON MCQs aligned with CBSE/ICSE Class 10 & 12 board patterns."""
-        client = get_gemini_client()
         prompt = f"""Generate {num_questions} multiple-choice questions (MCQs) for an Indian Class {student_class} board student.
 Subject: {subject}
 Chapter/Topic: {chapter}
@@ -359,6 +358,7 @@ Return ONLY a valid JSON array (no markdown outside JSON) where each element has
 - "difficulty": "easy" | "medium" | "hard"
 """
         try:
+            client = get_gemini_client()
             res = await asyncio.wait_for(
                 asyncio.to_thread(
                     client.models.generate_content,
@@ -430,7 +430,6 @@ Return ONLY a valid JSON array (no markdown outside JSON) where each element has
         count: int = 10,
     ) -> List[Dict[str, Any]]:
         """Generates strictly chapter- & subject-matched flip flashcards for Class 10/12 revision."""
-        client = get_gemini_client()
         prompt = f"""Generate {count} high-yield NCERT/Board exam revision flashcards for an Indian Class {student_class} student.
 Subject: {subject}
 Chapter / Topic: {chapter}
@@ -450,6 +449,7 @@ Return ONLY a valid JSON array of objects, each with:
 - "difficulty": "easy" | "medium" | "hard"
 """
         try:
+            client = get_gemini_client()
             res = await asyncio.wait_for(
                 asyncio.to_thread(
                     client.models.generate_content,
@@ -618,7 +618,6 @@ Return ONLY a valid JSON array of objects, each with:
         student_class: int = 10,
     ) -> Dict[str, Any]:
         """Generates a crisp, strictly chapter-matched 1-page exam revision cheat sheet JSON."""
-        client = get_gemini_client()
         prompt = f"""Create an accurate, exam-ready 1-page NCERT/Board Revision Cheat Sheet for an Indian Class {student_class} student.
 Subject: {subject}
 Chapter / Topic: {chapter}
@@ -637,6 +636,7 @@ Return ONLY a valid JSON object with exact keys:
 - "quick_mnemonics": array of strings (2-3 memory tricks strictly for "{chapter}")
 """
         try:
+            client = get_gemini_client()
             res = await asyncio.wait_for(
                 asyncio.to_thread(
                     client.models.generate_content,
@@ -696,7 +696,6 @@ Return ONLY a valid JSON object with exact keys:
         student_class: int = 10,
     ) -> Dict[str, Any]:
         """Evaluates a 'Teach Buddy' oral viva transcript using the Feynman technique rubric."""
-        client = get_gemini_client()
         prompt = f"""Evaluate this Class {student_class} student's Oral Viva ('Teach Buddy' Feynman Technique) transcript.
 Subject: {subject}
 Topic: {topic}
@@ -711,6 +710,7 @@ Return ONLY a valid JSON object with exact keys:
 - "revision_tip": string (1 crisp actionable tip to score full marks in boards)
 """
         try:
+            client = get_gemini_client()
             res = await asyncio.wait_for(
                 asyncio.to_thread(
                     client.models.generate_content,
@@ -770,8 +770,6 @@ Return ONLY a valid JSON object with exact keys:
         language: str = "hi",
     ) -> AsyncGenerator[str, None]:
         """Streams text chunks from Gemini 2.5 Flash."""
-        client = get_gemini_client()
-
         contents = []
         for m in messages:
             role = "user" if m.get("role") == "user" else "model"
@@ -789,6 +787,7 @@ Return ONLY a valid JSON object with exact keys:
         )
 
         try:
+            client = get_gemini_client()
             response = client.models.generate_content_stream(
                 model=self.model_name,
                 contents=contents,
