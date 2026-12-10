@@ -38,7 +38,11 @@ class VoicePreferencesService {
   }
 
   String getBaseUrl() {
-    return _prefs.getString(_keyBaseUrl) ?? getDefaultBaseUrl();
+    final saved = _prefs.getString(_keyBaseUrl)?.trim() ?? '';
+    if (saved.isEmpty || ApiConfig.isLocalUrl(saved)) {
+      return getDefaultBaseUrl();
+    }
+    return saved;
   }
 
   Future<void> setBaseUrl(String url) async {

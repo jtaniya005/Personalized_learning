@@ -4,16 +4,20 @@ services:
       context: .
       dockerfile: Dockerfile
     container_name: learn_buddy_backend
-    restart: always
+    restart: unless-stopped
     ports:
-      - "2500:2500"
+      - "${PORT:-2500}:2500"
     env_file:
       - .env
     environment:
       - TESSERACT_CMD=/usr/bin/tesseract
       - PORT=2500
+      - GCP_SERVICE_ACCOUNT_PATH=/app/gcp-service-account.json
     volumes:
       - chroma_data:/app/chroma_data
+      - hf_cache:/app/.cache/huggingface
+      - ./project-534aac59-9682-41a2-b0d-0ccc0840f05c.json:/app/gcp-service-account.json:ro
 
 volumes:
   chroma_data:
+  hf_cache:

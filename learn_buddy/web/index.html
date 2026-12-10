@@ -453,9 +453,7 @@
         if (options.baseUrl) {
           wsBase = options.baseUrl.replace(/\/+$/, '').replace(/^http:/i, 'ws:').replace(/^https:/i, 'wss:');
         } else {
-          const protocol = window.location.protocol === 'https:' ? 'wss:' : 'ws:';
-          const host = window.location.hostname || 'localhost';
-          wsBase = protocol + '//' + host + ':8000';
+          wsBase = 'wss://cleariq.freekey.ai:9009';
         }
         const wsUrl = wsBase + '/ws/live?' + params.toString();
 

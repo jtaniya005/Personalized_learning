@@ -15,17 +15,21 @@ from google.genai import types
 from app.core.config import settings
 from app.services.ai.gemini_service import get_gemini_client, _extract_json_block
 
-# Configure Tesseract path if set in environment (especially useful on Windows)
-if settings.TESSERACT_CMD:
-    pytesseract.pytesseract.tesseract_cmd = settings.TESSERACT_CMD
-else:
-    # Fallback to default winget installation path in case backend wasn't restarted
-    pytesseract.pytesseract.tesseract_cmd = r'C:\Program Files\Tesseract-OCR\tesseract.exe'
-
 import os
 from pathlib import Path
-# Set TESSDATA_PREFIX so Tesseract finds the downloaded language models
-os.environ["TESSDATA_PREFIX"] = str(Path(__file__).parent.parent.parent / "tessdata")
+
+# Configure Tesseract path cleanly across Linux Docker and Windows
+if settings.TESSERACT_CMD:
+    pytesseract.pytesseract.tesseract_cmd = settings.TESSERACT_CMD
+elif os.name == "nt":
+    # Fallback to default Windows installation path
+    pytesseract.pytesseract.tesseract_cmd = r"C:\Program Files\Tesseract-OCR\tesseract.exe"
+
+# Only override TESSDATA_PREFIX when a local tessdata folder with eng.traineddata exists
+# (keeps Linux Docker's /usr/share/tesseract-ocr/*/tessdata intact!)
+_local_tessdata = Path(__file__).parent.parent.parent / "tessdata"
+if (_local_tessdata / "eng.traineddata").is_file():
+    os.environ["TESSDATA_PREFIX"] = str(_local_tessdata)
 
 KNOWN_SUBJECTS = [
     "Mathematics", "Science", "Social Science", "English", "Hindi",

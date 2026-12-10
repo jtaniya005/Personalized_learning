@@ -75,18 +75,21 @@ class VoiceAssistantService {
 
   Future<void> init() async {
     final prefs = await SharedPreferences.getInstance();
-    final savedUrl = prefs.getString(_keyBaseUrl);
-    if (savedUrl != null && savedUrl.trim().startsWith('http')) {
+    final savedUrl = prefs.getString(_keyBaseUrl)?.trim() ?? '';
+    if (savedUrl.isNotEmpty &&
+        savedUrl.startsWith('http') &&
+        !ApiConfig.isLocalUrl(savedUrl)) {
       _baseUrl = ApiConfig.cleanUrl(savedUrl);
     } else {
       _baseUrl = ApiConfig.baseUrl;
+      await prefs.setString(_keyBaseUrl, _baseUrl);
     }
     _sessionId = prefs.getString(_keySessionId) ?? const Uuid().v4();
     await prefs.setString(_keySessionId, _sessionId);
 
-    // Auto-detect local live port only if using a local host
+    // Auto-detect local live port only if explicitly configured to a local host
     if (!_baseUrl.startsWith('https://')) {
-      for (final port in [8000, 8001]) {
+      for (final port in [2500, 8000, 8001]) {
         try {
           final host = ApiConfig.getLocalBaseUrl(port: port);
           final res = await _client.get(Uri.parse('$host/api/health')).timeout(const Duration(milliseconds: 700));
@@ -273,11 +276,16 @@ class VoiceAssistantService {
       'channel': channel,
     };
 
-    // Try primary base URL, then fallback port if needed
-    final candidateUrls = [
-      _baseUrl,
-      _baseUrl.contains('8001') ? _baseUrl.replaceAll('8001', '8000') : _baseUrl.replaceAll('8000', '8001'),
-    ];
+    // Use active base URL (only probe alternate local ports when running locally)
+    final primaryBase = _baseUrl.isNotEmpty ? _baseUrl : ApiConfig.baseUrl;
+    final candidateUrls = primaryBase.startsWith('https://')
+        ? [primaryBase]
+        : [
+            primaryBase,
+            primaryBase.contains('8001')
+                ? primaryBase.replaceAll('8001', '8000')
+                : primaryBase.replaceAll('8000', '8001'),
+          ];
 
     for (final base in candidateUrls) {
       try {
@@ -305,7 +313,7 @@ class VoiceAssistantService {
       }
     }
 
-    throw Exception('Failed to connect to backend on port 8000 or 8001.');
+    throw Exception('Failed to connect to backend at $primaryBase.');
   }
 
   /// Clears session history via POST /api/reset
@@ -335,12 +343,15 @@ class VoiceAssistantService {
       initWebAudioContext();
     }
 
-    final candidateUrls = [
-      if (_baseUrl.isNotEmpty) _baseUrl,
-      'http://localhost:8000',
-      'http://localhost:8001',
-      if (!kIsWeb && Platform.isAndroid) 'http://10.0.2.2:8000',
-    ];
+    final primaryBase = _baseUrl.isNotEmpty ? _baseUrl : ApiConfig.baseUrl;
+    final candidateUrls = primaryBase.startsWith('https://')
+        ? [primaryBase]
+        : [
+            primaryBase,
+            'http://localhost:8000',
+            'http://localhost:8001',
+            if (!kIsWeb && Platform.isAndroid) 'http://10.0.2.2:8000',
+          ];
 
     for (final base in candidateUrls) {
       try {

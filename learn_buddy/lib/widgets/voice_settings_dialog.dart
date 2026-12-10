@@ -113,7 +113,7 @@ class _VoiceSettingsDialogState extends State<VoiceSettingsDialog> {
                 style: TextStyle(color: VoiceAppColors.textPrimary, fontSize: 14),
                 decoration: InputDecoration(
                   prefixIcon: Icon(Icons.link_rounded, color: VoiceAppColors.primaryAction),
-                  hintText: 'http://10.0.2.2:8000',
+                  hintText: 'https://cleariq.freekey.ai:9009',
                   suffixIcon: IconButton(
                     icon: _testingConnection
                         ? const SizedBox(

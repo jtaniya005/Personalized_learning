@@ -21,12 +21,32 @@ def _resolve_backend_path(raw_path: str, default_rel: str) -> str:
 def _discover_gcp_service_account() -> tuple[str, str]:
     """
     Auto-discovers the Google Cloud / Vertex AI service account JSON file.
-    Checks:
+    Supports both Docker/Cloud env vars and local JSON files:
+      0. GCP_SERVICE_ACCOUNT_JSON (raw JSON or base64-encoded JSON env var — ideal for Docker/Cloud)
       1. GCP_SERVICE_ACCOUNT_PATH env var (relative to backend dir or workspace root)
       2. Default project-*.json in backend dir or workspace root
       3. Any service_account JSON (excluding Firebase Admin JSON) in backend dir or root
     Returns (resolved_path, project_id_from_json_or_env).
     """
+    import base64
+    import tempfile
+
+    env_sa_json = os.getenv("GCP_SERVICE_ACCOUNT_JSON", "").strip()
+    if env_sa_json:
+        try:
+            raw_text = env_sa_json
+            if not raw_text.startswith("{"):
+                raw_text = base64.b64decode(raw_text).decode("utf-8")
+            parsed = json.loads(raw_text)
+            if isinstance(parsed, dict) and parsed.get("type") == "service_account" and parsed.get("project_id"):
+                target_path = os.path.join(tempfile.gettempdir(), "learn_buddy_gcp_sa.json")
+                with open(target_path, "w", encoding="utf-8") as f:
+                    json.dump(parsed, f)
+                proj = os.getenv("GCP_PROJECT_ID", "").strip() or str(parsed["project_id"])
+                return target_path, proj
+        except Exception as exc:
+            print(f"[Config] Warning: Could not parse GCP_SERVICE_ACCOUNT_JSON env var: {exc}")
+
     env_sa = os.getenv("GCP_SERVICE_ACCOUNT_PATH", "").strip()
     candidates: list[str] = []
 

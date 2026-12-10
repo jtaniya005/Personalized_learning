@@ -3,8 +3,15 @@ import 'package:flutter/foundation.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 class ApiConfig {
-  static const int dockerPort = 8000;
-  static String _baseUrl = '';
+  static const int dockerPort = 2500;
+
+  /// Canonical production backend endpoint (overrideable via `--dart-define=API_BASE_URL=...`).
+  static const String defaultBaseUrl = String.fromEnvironment(
+    'API_BASE_URL',
+    defaultValue: 'https://cleariq.freekey.ai:9009',
+  );
+
+  static String _baseUrl = defaultBaseUrl;
 
   /// Google OAuth 2.0 Web Client ID used as `serverClientId` on mobile
   /// so Google issues an ID token for FastAPI.
@@ -22,9 +29,22 @@ class ApiConfig {
         '580620131552-f5c620d1bmu992mvsnovj135l9vdhts3.apps.googleusercontent.com',
   );
 
+  static bool isLocalUrl(String url) {
+    final lower = url.trim().toLowerCase();
+    return lower.startsWith('http://localhost') ||
+        lower.startsWith('http://127.0.0.1') ||
+        lower.startsWith('http://10.0.2.2');
+  }
+
   static Future<void> init() async {
     final prefs = await SharedPreferences.getInstance();
-    _baseUrl = prefs.getString('api_base_url') ?? getLocalBaseUrl();
+    final saved = prefs.getString('api_base_url')?.trim() ?? '';
+    if (saved.isEmpty || isLocalUrl(saved)) {
+      _baseUrl = cleanUrl(defaultBaseUrl);
+      await prefs.setString('api_base_url', _baseUrl);
+    } else {
+      _baseUrl = cleanUrl(saved);
+    }
   }
 
   static String cleanUrl(String url) {
@@ -41,7 +61,8 @@ class ApiConfig {
     return 'http://127.0.0.1:$port';
   }
 
-  static String get baseUrl => _baseUrl.isNotEmpty ? _baseUrl : getLocalBaseUrl();
+  static String get baseUrl =>
+      _baseUrl.isNotEmpty ? _baseUrl : cleanUrl(defaultBaseUrl);
 
   static String get apiV1Url {
     final base = cleanUrl(baseUrl);
