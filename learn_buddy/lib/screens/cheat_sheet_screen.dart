@@ -6,11 +6,8 @@ import '../state/app_settings.dart';
 import '../theme/app_theme.dart';
 import '../models/curriculum_catalog.dart';
 import '../models/flashcard_model.dart';
-<<<<<<< HEAD
 import '../models/static_curriculum.dart';
 import '../models/static_study_bank.dart';
-=======
->>>>>>> 02dc99d1289fcafa3ef9bf095ddc0d6a56528c56
 import '../services/auth_service.dart';
 import '../services/learning_api_service.dart';
 import '../services/pdf_export_service.dart';
@@ -45,7 +42,6 @@ class _CheatSheetScreenState extends State<CheatSheetScreen> {
   CheatSheetModel? _sheet;
   List<CheatSheetModel> _savedSheets = [];
 
-<<<<<<< HEAD
   static const List<String> _allCoreClass12Subjects = [
     'Physics',
     'Chemistry',
@@ -57,13 +53,10 @@ class _CheatSheetScreenState extends State<CheatSheetScreen> {
     'Economics',
   ];
 
-=======
->>>>>>> 02dc99d1289fcafa3ef9bf095ddc0d6a56528c56
   int get _studentClass =>
       (AuthService.currentUser?['student_class'] as num?)?.toInt() ?? 10;
 
   List<String> _chaptersFor(String subject) {
-<<<<<<< HEAD
     final effectiveClass = _showAllClass12Subjects ? 12 : _studentClass;
     final canon = StaticCurriculum.canonicalSubject(subject);
     if (effectiveClass == 12 && StaticCurriculum.class12Chapters.containsKey(canon)) {
@@ -73,14 +66,6 @@ class _CheatSheetScreenState extends State<CheatSheetScreen> {
       return _chaptersBySubject[subject]!;
     }
     return StaticCurriculum.getChapters(effectiveClass, subject);
-=======
-    return CurriculumCatalog.ensureMinimumChapters(
-      _studentClass,
-      subject,
-      _chaptersBySubject[subject] ?? const [],
-      minCount: 10,
-    );
->>>>>>> 02dc99d1289fcafa3ef9bf095ddc0d6a56528c56
   }
 
   @override
@@ -358,78 +343,16 @@ class _CheatSheetScreenState extends State<CheatSheetScreen> {
           }).toList(),
         ),
         const SizedBox(height: 16),
-<<<<<<< HEAD
-        Row(
-          mainAxisAlignment: MainAxisAlignment.spaceBetween,
-          children: [
-            Text('Chapter Name', style: GoogleFonts.poppins(fontWeight: FontWeight.w600, color: AppColors.textDark)),
-            Container(
-              padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
-              decoration: BoxDecoration(
-                color: AppColors.lavenderTint,
-                borderRadius: BorderRadius.circular(10),
-                border: Border.all(color: AppColors.cardBorder),
-              ),
-              child: Text(
-                '${_chaptersFor(_subject).length} Chapters',
-                style: GoogleFonts.poppins(
-                  fontSize: 11,
-                  fontWeight: FontWeight.w600,
-                  color: AppColors.primaryText,
-                ),
-              ),
-            ),
-          ],
-        ),
-        const SizedBox(height: 8),
-        TextField(
-          controller: _chapterController,
-          style: GoogleFonts.inter(fontSize: 14, color: AppColors.textDark),
-          decoration: InputDecoration(
-            hintText: 'e.g., Electric Charges and Fields, Solutions, Framing the Constitution...',
-            filled: true,
-            fillColor: AppColors.paperCard,
-            border: OutlineInputBorder(borderRadius: BorderRadius.circular(14)),
-          ),
-        ),
-        if (_chaptersFor(_subject).isNotEmpty) ...[
-          const SizedBox(height: 10),
-          Wrap(
-            spacing: 6,
-            runSpacing: 6,
-            children: _chaptersFor(_subject).map((c) {
-              final isPicked = _chapterController.text.trim().toLowerCase() == c.toLowerCase();
-              return ActionChip(
-                label: Text(
-                  c,
-                  style: GoogleFonts.inter(
-                    fontSize: 12,
-                    fontWeight: isPicked ? FontWeight.w700 : FontWeight.w500,
-                    color: isPicked ? AppColors.primaryText : AppColors.textDark,
-                  ),
-                ),
-                backgroundColor: isPicked ? AppColors.lavenderTint : AppColors.paperCard,
-                side: BorderSide(color: isPicked ? AppColors.borderHighlight : AppColors.cardBorder),
-                onPressed: () => setState(() {
-                  _chapterController.text = c;
-                  _errorMsg = null;
-                }),
-              );
-            }).toList(),
-          ),
-        ],
-=======
         ChapterPickerSection(
           title: 'Chapter Name',
           controller: _chapterController,
-          hintText: 'e.g., Electrostatics, Trigonometry, Coordination Compounds...',
+          hintText: 'e.g., Electric Charges and Fields, Solutions, Framing the Constitution...',
           chapters: _chaptersFor(_subject),
           onChapterSelected: (c) => setState(() {
             _chapterController.text = c;
             _errorMsg = null;
           }),
         ),
->>>>>>> 02dc99d1289fcafa3ef9bf095ddc0d6a56528c56
         if (_errorMsg != null) ...[
           const SizedBox(height: 14),
           Container(

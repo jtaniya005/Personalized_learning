@@ -84,18 +84,6 @@ class _QuizScreenState extends State<QuizScreen> {
   Timer? _timer;
   int _secondsRemaining = 300; // 5 minutes
 
-  int get _studentClass =>
-      (AuthService.currentUser?['student_class'] as num?)?.toInt() ?? 10;
-
-  List<String> _chaptersFor(String subject) {
-    return CurriculumCatalog.ensureMinimumChapters(
-      _studentClass,
-      subject,
-      _chaptersBySubject[subject] ?? const [],
-      minCount: 10,
-    );
-  }
-
   @override
   void initState() {
     super.initState();
@@ -491,72 +479,10 @@ class _QuizScreenState extends State<QuizScreen> {
           }).toList(),
         ),
         const SizedBox(height: 18),
-<<<<<<< HEAD
-        Row(
-          mainAxisAlignment: MainAxisAlignment.spaceBetween,
-          children: [
-            Text('Chapter / Topic', style: GoogleFonts.poppins(fontWeight: FontWeight.w600, color: AppColors.textDark)),
-            Container(
-              padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
-              decoration: BoxDecoration(
-                color: AppColors.lavenderTint,
-                borderRadius: BorderRadius.circular(10),
-                border: Border.all(color: AppColors.cardBorder),
-              ),
-              child: Text(
-                '${_chaptersFor(_subject).length} Chapters',
-                style: GoogleFonts.poppins(
-                  fontSize: 11,
-                  fontWeight: FontWeight.w600,
-                  color: AppColors.primaryText,
-                ),
-              ),
-            ),
-          ],
-        ),
-        const SizedBox(height: 8),
-        TextField(
-          controller: _chapterController,
-          style: GoogleFonts.inter(fontSize: 14, color: AppColors.textDark),
-          decoration: InputDecoration(
-            hintText: 'e.g., Electric Charges and Fields, Solutions, Framing the Constitution...',
-            filled: true,
-            fillColor: AppColors.paperCard,
-            border: OutlineInputBorder(borderRadius: BorderRadius.circular(14)),
-          ),
-        ),
-        if (_chaptersFor(_subject).isNotEmpty) ...[
-          const SizedBox(height: 10),
-          Wrap(
-            spacing: 6,
-            runSpacing: 6,
-            children: _chaptersFor(_subject).map((c) {
-              final isPicked = _chapterController.text.trim().toLowerCase() == c.toLowerCase();
-              return ActionChip(
-                label: Text(
-                  c,
-                  style: GoogleFonts.inter(
-                    fontSize: 12,
-                    fontWeight: isPicked ? FontWeight.w700 : FontWeight.w500,
-                    color: isPicked ? AppColors.primaryText : AppColors.textDark,
-                  ),
-                ),
-                backgroundColor: isPicked ? AppColors.lavenderTint : AppColors.paperCard,
-                side: BorderSide(color: isPicked ? AppColors.borderHighlight : AppColors.cardBorder),
-                onPressed: () => setState(() {
-                  _chapter = c;
-                  _chapterController.text = c;
-                  _errorMsg = null;
-                }),
-              );
-            }).toList(),
-          ),
-        ],
-=======
         ChapterPickerSection(
           title: 'Chapter / Topic',
           controller: _chapterController,
-          hintText: 'e.g., Ohm\'s Law, Electrostatics, Calculus...',
+          hintText: 'e.g., Electric Charges and Fields, Solutions, Framing the Constitution...',
           chapters: _chaptersFor(_subject),
           onChapterSelected: (c) => setState(() {
             _chapter = c;
@@ -564,7 +490,6 @@ class _QuizScreenState extends State<QuizScreen> {
             _errorMsg = null;
           }),
         ),
->>>>>>> 02dc99d1289fcafa3ef9bf095ddc0d6a56528c56
         if (_errorMsg != null) ...[
           const SizedBox(height: 14),
           Container(
