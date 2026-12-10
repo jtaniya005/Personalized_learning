@@ -2774,24 +2774,31 @@ class _StudentDetailsScreenState extends State<StudentDetailsScreen> {
 
         // Strategy badge + Shuffle Plan button
         Row(
+          mainAxisAlignment: MainAxisAlignment.spaceBetween,
           children: [
-            Container(
-              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
-              decoration: BoxDecoration(
-                color: AppColors.lavenderTint,
-                borderRadius: BorderRadius.circular(20),
-                border: Border.all(color: AppColors.borderHighlight),
-              ),
-              child: Text(
-                'Class $selectedClass · $roadmapTag',
-                style: GoogleFonts.poppins(
-                  fontSize: 11.5,
-                  fontWeight: FontWeight.w600,
-                  color: AppColors.primaryText,
+            Flexible(
+              child: Container(
+                padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+                decoration: BoxDecoration(
+                  color: AppColors.lavenderTint,
+                  borderRadius: BorderRadius.circular(20),
+                  border: Border.all(color: AppColors.borderHighlight),
+                ),
+                child: Text(
+                  roadmapTag.toLowerCase().contains('class $selectedClass')
+                      ? roadmapTag
+                      : 'Class $selectedClass · $roadmapTag',
+                  maxLines: 2,
+                  overflow: TextOverflow.ellipsis,
+                  style: GoogleFonts.poppins(
+                    fontSize: 11.5,
+                    fontWeight: FontWeight.w600,
+                    color: AppColors.primaryText,
+                  ),
                 ),
               ),
             ),
-            const Spacer(),
+            const SizedBox(width: 8),
             TextButton.icon(
               onPressed: () {
                 setState(() {

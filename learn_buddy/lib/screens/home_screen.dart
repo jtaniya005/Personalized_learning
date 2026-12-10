@@ -19,7 +19,6 @@ import '../services/learning_api_service.dart';
 import 'ai_chat_screen.dart';
 import 'progress_screen.dart';
 import 'settings_screen.dart';
-import 'student_details_screen.dart';
 import 'games/brain_break_menu.dart';
 import 'pomodoro_screen.dart';
 import 'quiz_screen.dart';
@@ -1594,7 +1593,7 @@ class _HomeDashboardBodyState extends State<_HomeDashboardBody> {
 
           const SizedBox(height: 14),
 
-          // ── 2B. Live Board Exam Countdown & Daily XP Strip ──
+          // ── 2B. Live Board Exam Countdown Card ──
           FadeSlideIn(
             index: 2,
             child: ValueListenableBuilder<String>(
@@ -1602,126 +1601,85 @@ class _HomeDashboardBodyState extends State<_HomeDashboardBody> {
               builder: (context, _, __) {
                 final daysLeft = _daysUntilBoardExam();
                 final parsedDate = _parsedExamDate();
-                return Row(
-                  children: [
-                    Expanded(
-                      child: AnimatedScalePress(
-                        child: GestureDetector(
-                          key: const Key('set_exam_date_card'),
-                          onTap: _pickBoardExamDate,
-                          child: Container(
-                            padding: const EdgeInsets.all(14),
-                            decoration: BoxDecoration(
-                              color: AppColors.paperCard,
-                              borderRadius: BorderRadius.circular(18),
-                              border: Border.all(
-                                color: daysLeft == null
-                                    ? AppColors.primaryAction.withOpacity(0.45)
-                                    : AppColors.cardBorder,
-                              ),
-                              boxShadow: AppColors.cardShadow,
-                            ),
-                            child: Row(
+                return AnimatedScalePress(
+                  child: GestureDetector(
+                    key: const Key('set_exam_date_card'),
+                    onTap: _pickBoardExamDate,
+                    child: Container(
+                      width: double.infinity,
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 16,
+                        vertical: 14,
+                      ),
+                      decoration: BoxDecoration(
+                        color: AppColors.paperCard,
+                        borderRadius: BorderRadius.circular(18),
+                        border: Border.all(
+                          color: daysLeft == null
+                              ? AppColors.primaryAction.withOpacity(0.45)
+                              : AppColors.cardBorder,
+                        ),
+                        boxShadow: AppColors.cardShadow,
+                      ),
+                      child: Row(
+                        children: [
+                          ThreeDIconBadge(
+                            icon: Icons.event_available_rounded,
+                            baseColor: AppColors.primaryAction,
+                            size: 40,
+                            iconSize: 20,
+                          ),
+                          const SizedBox(width: 12),
+                          Expanded(
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
                               children: [
-                                ThreeDIconBadge(
-                                  icon: Icons.event_available_rounded,
-                                  baseColor: AppColors.primaryAction,
-                                  size: 38,
-                                  iconSize: 19,
+                                Text(
+                                  daysLeft != null
+                                      ? '$daysLeft Days Left'
+                                      : 'Set Board Exam Date',
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: GoogleFonts.poppins(
+                                    fontWeight: FontWeight.w700,
+                                    fontSize: 14.5,
+                                    color: daysLeft != null
+                                        ? AppColors.textDark
+                                        : AppColors.primaryText,
+                                  ),
                                 ),
-                                const SizedBox(width: 10),
-                                Expanded(
-                                  child: Column(
-                                    crossAxisAlignment: CrossAxisAlignment.start,
-                                    children: [
-                                      Row(
-                                        children: [
-                                          Expanded(
-                                            child: Text(
-                                              daysLeft != null
-                                                  ? '$daysLeft Days'
-                                                  : 'Set Exam Date',
-                                              maxLines: 1,
-                                              overflow: TextOverflow.ellipsis,
-                                              style: GoogleFonts.poppins(
-                                                fontWeight: FontWeight.w800,
-                                                fontSize: daysLeft != null ? 15 : 13.5,
-                                                color: daysLeft != null
-                                                    ? AppColors.textDark
-                                                    : AppColors.primaryText,
-                                              ),
-                                            ),
-                                          ),
-                                          Icon(
-                                            Icons.edit_calendar_rounded,
-                                            size: 14,
-                                            color: AppColors.textMuted,
-                                          ),
-                                        ],
-                                      ),
-                                      Text(
-                                        parsedDate != null
-                                            ? 'Expected · ${_formatShortDate(parsedDate)}'
-                                            : 'Expected Exam Date · Tap',
-                                        maxLines: 1,
-                                        overflow: TextOverflow.ellipsis,
-                                        style: GoogleFonts.inter(
-                                          fontSize: 10.5,
-                                          color: AppColors.textMuted,
-                                        ),
-                                      ),
-                                    ],
+                                const SizedBox(height: 2),
+                                Text(
+                                  parsedDate != null
+                                      ? 'Target Exam Date · ${_formatShortDate(parsedDate)}'
+                                      : 'Tap to pick your expected exam date',
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: GoogleFonts.inter(
+                                    fontSize: 11.5,
+                                    color: AppColors.textMuted,
                                   ),
                                 ),
                               ],
                             ),
                           ),
-                        ),
-                      ),
-                    ),
-                    const SizedBox(width: 10),
-                    Expanded(
-                      child: Container(
-                        padding: const EdgeInsets.all(14),
-                        decoration: BoxDecoration(
-                          color: AppColors.paperCard,
-                          borderRadius: BorderRadius.circular(18),
-                          border: Border.all(color: AppColors.cardBorder),
-                          boxShadow: AppColors.cardShadow,
-                        ),
-                        child: Row(
-                          children: [
-                            ThreeDIconBadge.bolt(size: 38),
-                            const SizedBox(width: 10),
-                            Expanded(
-                              child: Column(
-                                crossAxisAlignment: CrossAxisAlignment.start,
-                                children: [
-                                  Text(
-                                    '${_summary.xpPoints} XP',
-                                    style: GoogleFonts.poppins(
-                                      fontWeight: FontWeight.w800,
-                                      fontSize: 15,
-                                      color: AppColors.textDark,
-                                    ),
-                                  ),
-                                  Text(
-                                    '${_summary.todayMinutes}/${_summary.dailyGoalMinutes}m Today',
-                                    maxLines: 1,
-                                    overflow: TextOverflow.ellipsis,
-                                    style: GoogleFonts.inter(
-                                      fontSize: 11,
-                                      color: AppColors.textMuted,
-                                    ),
-                                  ),
-                                ],
-                              ),
+                          const SizedBox(width: 8),
+                          Container(
+                            padding: const EdgeInsets.all(8),
+                            decoration: BoxDecoration(
+                              color: AppColors.lavenderTint,
+                              borderRadius: BorderRadius.circular(10),
                             ),
-                          ],
-                        ),
+                            child: Icon(
+                              Icons.edit_calendar_rounded,
+                              size: 17,
+                              color: AppColors.primaryText,
+                            ),
+                          ),
+                        ],
                       ),
                     ),
-                  ],
+                  ),
                 );
               },
             ),
@@ -2134,51 +2092,16 @@ class _HomeDashboardBodyState extends State<_HomeDashboardBody> {
                   ),
                 ),
                 const SizedBox(height: 12),
-                IntrinsicHeight(
-                  child: Row(
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
-                    children: [
-                      Expanded(
-                        child: _buildQuickToolCard(
-                          icon: Icons.document_scanner_rounded,
-                          iconColor: AppColors.subjectPhysics,
-                          iconBg: AppColors.subjectPhysicsBg,
-                          title: tr(context, 'marksheet_scan'),
-                          subtitle: tr(context, 'score_breakdown'),
-                          onTap: () async {
-                            await Navigator.of(context).push(
-                              FadeSlidePageRoute(
-                                page: StudentDetailsScreen(
-                                  startAtMarksheet: true,
-                                  initialUser: AuthService.currentUser ??
-                                      {
-                                        'name': widget.studentName,
-                                        'student_class': widget.studentClass,
-                                        'avatar_index': widget.avatarIndex,
-                                      },
-                                ),
-                              ),
-                            );
-                            _loadLiveStats();
-                          },
-                        ),
-                      ),
-                      const SizedBox(width: 12),
-                      Expanded(
-                        child: _buildQuickToolCard(
-                          icon: Icons.sports_esports_rounded,
-                          iconColor: AppColors.subjectMath,
-                          iconBg: AppColors.subjectMathBg,
-                          title: tr(context, 'brain_break'),
-                          subtitle: tr(context, 'focus_games'),
-                          onTap: () async {
-                            await Navigator.of(context).push(BrainBreakMenu.route());
-                            _loadLiveStats();
-                          },
-                        ),
-                      ),
-                    ],
-                  ),
+                _buildQuickToolCard(
+                  icon: Icons.sports_esports_rounded,
+                  iconColor: AppColors.subjectMath,
+                  iconBg: AppColors.subjectMathBg,
+                  title: tr(context, 'brain_break'),
+                  subtitle: tr(context, 'focus_games'),
+                  onTap: () async {
+                    await Navigator.of(context).push(BrainBreakMenu.route());
+                    _loadLiveStats();
+                  },
                 ),
               ],
             ),
@@ -2236,55 +2159,62 @@ class _HomeDashboardBodyState extends State<_HomeDashboardBody> {
       child: GestureDetector(
         onTap: onTap,
         child: Container(
-          padding: const EdgeInsets.all(15),
+          width: double.infinity,
+          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
           decoration: BoxDecoration(
             color: AppColors.paperCard,
-            borderRadius: BorderRadius.circular(20),
+            borderRadius: BorderRadius.circular(18),
             border: Border.all(color: AppColors.cardBorder),
             boxShadow: AppColors.cardShadow,
           ),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
+          child: Row(
             children: [
-              Row(
-                mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                children: [
-                  ThreeDIconBadge(
-                    icon: icon,
-                    baseColor: iconColor,
-                    size: 42,
-                    iconSize: 21,
-                  ),
-                  Container(
-                    width: 28,
-                    height: 28,
-                    decoration: BoxDecoration(
-                      color: AppColors.lavenderSurface,
-                      shape: BoxShape.circle,
-                    ),
-                    child: Icon(
-                      Icons.arrow_forward_rounded,
-                      size: 14,
-                      color: AppColors.primaryText,
-                    ),
-                  ),
-                ],
+              ThreeDIconBadge(
+                icon: icon,
+                baseColor: iconColor,
+                size: 42,
+                iconSize: 21,
               ),
-              const SizedBox(height: 12),
-              Text(
-                title,
-                style: GoogleFonts.poppins(
-                  fontSize: 13.5,
-                  fontWeight: FontWeight.w700,
-                  color: AppColors.textDark,
+              const SizedBox(width: 14),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      title,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: GoogleFonts.poppins(
+                        fontSize: 14.5,
+                        fontWeight: FontWeight.w700,
+                        color: AppColors.textDark,
+                      ),
+                    ),
+                    const SizedBox(height: 2),
+                    Text(
+                      subtitle,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: GoogleFonts.inter(
+                        fontSize: 12,
+                        color: AppColors.textMuted,
+                      ),
+                    ),
+                  ],
                 ),
               ),
-              const SizedBox(height: 2),
-              Text(
-                subtitle,
-                style: GoogleFonts.inter(
-                  fontSize: 11.5,
-                  color: AppColors.textMuted,
+              const SizedBox(width: 10),
+              Container(
+                width: 34,
+                height: 34,
+                decoration: BoxDecoration(
+                  color: AppColors.lavenderSurface,
+                  shape: BoxShape.circle,
+                ),
+                child: Icon(
+                  Icons.arrow_forward_rounded,
+                  size: 16,
+                  color: AppColors.primaryText,
                 ),
               ),
             ],
