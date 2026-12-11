@@ -87,6 +87,43 @@ def _discover_gcp_service_account() -> tuple[str, str]:
 
 _SA_PATH, _SA_PROJECT_ID = _discover_gcp_service_account()
 
+_DEFAULT_GOOGLE_CLIENT_ID = (
+    "636718829223-uk3qjut3h15vlblimfh6tq6r5m64glqq.apps.googleusercontent.com"
+)
+_DEFAULT_GOOGLE_WEB_CLIENT_ID = (
+    "580620131552-f5c620d1bmu992mvsnovj135l9vdhts3.apps.googleusercontent.com"
+)
+_DEFAULT_GOOGLE_ANDROID_CLIENT_ID = (
+    "636718829223-phrv9pkjdpjo7arr0oppvg7h1m5jh9n4.apps.googleusercontent.com"
+)
+_DEFAULT_GOOGLE_IOS_CLIENT_ID = (
+    "636718829223-os031t1uf9mbb9e8ie8qjmtg0nf5telt.apps.googleusercontent.com"
+)
+
+
+def _load_google_client_ids() -> list[str]:
+    """Load allowed Google OAuth 2.0 client IDs from env, defaulting to the app's OAuth IDs."""
+    raw_values = [
+        os.getenv("GOOGLE_CLIENT_ID", ""),
+        os.getenv("GOOGLE_CLIENT_IDS", ""),
+    ]
+    configured = list(
+        dict.fromkeys(
+            cid.strip()
+            for raw in raw_values
+            for cid in raw.split(",")
+            if cid.strip()
+        )
+    )
+    if configured:
+        return configured
+    return [
+        _DEFAULT_GOOGLE_CLIENT_ID,
+        _DEFAULT_GOOGLE_WEB_CLIENT_ID,
+        _DEFAULT_GOOGLE_ANDROID_CLIENT_ID,
+        _DEFAULT_GOOGLE_IOS_CLIENT_ID,
+    ]
+
 
 class Settings:
     BACKEND_DIR: str = BACKEND_DIR
@@ -124,16 +161,10 @@ class Settings:
     )
 
     # Google OAuth 2.0 (Direct Google Sign-In ID token audience verification)
-    GOOGLE_CLIENT_ID: str = os.getenv("GOOGLE_CLIENT_ID", "").strip()
-    GOOGLE_CLIENT_IDS: list[str] = list(
-        dict.fromkeys(
-            cid.strip()
-            for cid in (
-                f"{os.getenv('GOOGLE_CLIENT_ID', '')},{os.getenv('GOOGLE_CLIENT_IDS', '')}"
-            ).split(",")
-            if cid.strip()
-        )
+    GOOGLE_CLIENT_ID: str = (
+        os.getenv("GOOGLE_CLIENT_ID", "").strip() or _DEFAULT_GOOGLE_CLIENT_ID
     )
+    GOOGLE_CLIENT_IDS: list[str] = _load_google_client_ids()
 
     # Google Vertex AI / Gemini Configuration (auto-discovered from SA JSON)
     GEMINI_API_KEY: str = os.getenv("GEMINI_API_KEY", "")

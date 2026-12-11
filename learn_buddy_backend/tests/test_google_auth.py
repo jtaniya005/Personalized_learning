@@ -17,7 +17,7 @@ if BACKEND_DIR not in sys.path:
 os.environ["USE_LOCAL_DB"] = "true"
 
 from app.api.auth import google_login, login, register, router as auth_router  # noqa: E402
-from app.core.config import settings  # noqa: E402
+from app.core.config import _load_google_client_ids, settings  # noqa: E402
 from app.core.security import decode_access_token  # noqa: E402
 from app.db.database import Base  # noqa: E402
 from app.dependencies.auth_deps import get_current_user  # noqa: E402
@@ -249,6 +249,44 @@ class GoogleAuthTests(unittest.TestCase):
         self.assertEqual(data.user.email, "ananya@example.com")
         self.assertEqual(data.user.name, "Ananya Roy")
         mock_fb_verify.assert_called_once_with("valid-firebase-id-token")
+
+    def test_load_google_client_ids_falls_back_to_defaults_when_unset(self):
+        with patch.dict(os.environ, {"GOOGLE_CLIENT_ID": "", "GOOGLE_CLIENT_IDS": ""}, clear=False):
+            cids = _load_google_client_ids()
+        self.assertIn(
+            "636718829223-uk3qjut3h15vlblimfh6tq6r5m64glqq.apps.googleusercontent.com",
+            cids,
+        )
+        self.assertIn(
+            "580620131552-f5c620d1bmu992mvsnovj135l9vdhts3.apps.googleusercontent.com",
+            cids,
+        )
+        self.assertIn(
+            "636718829223-phrv9pkjdpjo7arr0oppvg7h1m5jh9n4.apps.googleusercontent.com",
+            cids,
+        )
+        self.assertIn(
+            "636718829223-os031t1uf9mbb9e8ie8qjmtg0nf5telt.apps.googleusercontent.com",
+            cids,
+        )
+
+    def test_load_google_client_ids_uses_env_overrides(self):
+        with patch.dict(
+            os.environ,
+            {
+                "GOOGLE_CLIENT_ID": "custom-1.apps.googleusercontent.com",
+                "GOOGLE_CLIENT_IDS": "custom-1.apps.googleusercontent.com, custom-2.apps.googleusercontent.com",
+            },
+            clear=False,
+        ):
+            cids = _load_google_client_ids()
+        self.assertEqual(
+            cids,
+            [
+                "custom-1.apps.googleusercontent.com",
+                "custom-2.apps.googleusercontent.com",
+            ],
+        )
 
 
 if __name__ == "__main__":
