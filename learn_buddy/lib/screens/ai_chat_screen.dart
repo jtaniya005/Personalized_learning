@@ -723,7 +723,7 @@ class _AiChatScreenState extends State<AiChatScreen> {
     _silenceTimer?.cancel();
     _amplitudeSub?.cancel();
     _speakingSub?.cancel();
-    if (_usingLiveWs && kIsWeb) {
+    if (_usingLiveWs) {
       stopLiveVoiceSession();
     }
     _speech.stop();
@@ -748,7 +748,7 @@ class _AiChatScreenState extends State<AiChatScreen> {
     final trimmed = text.trim();
     if (trimmed.isEmpty || _isTyping) return;
 
-    if (_usingLiveWs && kIsWeb && _handsFreeActive) {
+    if (_usingLiveWs && _handsFreeActive) {
       setState(() {
         _messages.add(ChatMessage(trimmed, true, isVoice: fromVoice));
         _controller.clear();
@@ -829,7 +829,7 @@ class _AiChatScreenState extends State<AiChatScreen> {
   Future<void> _stopHandsFreeMode() async {
     _silenceTimer?.cancel();
     _amplitudeSub?.cancel();
-    if (_usingLiveWs && kIsWeb) {
+    if (_usingLiveWs) {
       stopLiveVoiceSession();
       _usingLiveWs = false;
     }
@@ -994,7 +994,7 @@ class _AiChatScreenState extends State<AiChatScreen> {
   Future<void> _startHandsFreeListening() async {
     if (!mounted || _isRecording || _isTyping) return;
     if (_isSpeaking) {
-      if (_usingLiveWs && kIsWeb) {
+      if (_usingLiveWs) {
         interruptLiveVoiceSession();
         setState(() {
           _isSpeaking = false;
@@ -1006,15 +1006,11 @@ class _AiChatScreenState extends State<AiChatScreen> {
       }
     }
 
-    // Primary on Web: True real-time Gemini Live Native Audio WebSocket (/ws/live)
-    if (kIsWeb) {
-      if (!_usingLiveWs) {
-        await _startWebLiveVoiceSession();
-      }
+    // Primary on ALL platforms (Web + Android + iOS): True real-time Gemini Live Native Audio (/ws/live, Puck voice)
+    if (!_usingLiveWs) {
+      await _startWebLiveVoiceSession();
       return;
     }
-
-    await _startSttOrRecordHandsFree();
   }
 
   Future<void> _startSttOrRecordHandsFree() async {
@@ -1221,7 +1217,7 @@ class _AiChatScreenState extends State<AiChatScreen> {
   void _toggleVoiceRecording() async {
     if (_isSpeaking && _handsFreeActive) {
       // Barge-in: interrupt Buddy while speaking and listen immediately
-      if (_usingLiveWs && kIsWeb) {
+      if (_usingLiveWs) {
         interruptLiveVoiceSession();
         setState(() {
           _isSpeaking = false;
@@ -1702,7 +1698,7 @@ class _AiChatScreenState extends State<AiChatScreen> {
       subtitle: 'Class ${widget.studentClass} • Live Mentor Session',
       statusText: caption,
       onAvatarOrMicTap: () {
-        if (_usingLiveWs && kIsWeb) {
+        if (_usingLiveWs) {
           if (_isSpeaking) {
             interruptLiveVoiceSession();
             setState(() {
@@ -1728,7 +1724,7 @@ class _AiChatScreenState extends State<AiChatScreen> {
               // Main Mic / Interrupt / Resume button (NO call-end icon, NO Show Text popup)
               GestureDetector(
                 onTap: () {
-                  if (_usingLiveWs && kIsWeb) {
+                  if (_usingLiveWs) {
                     if (_isSpeaking) {
                       interruptLiveVoiceSession();
                       setState(() {
