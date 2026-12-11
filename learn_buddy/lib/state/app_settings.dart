@@ -268,13 +268,13 @@ final Map<String, Map<String, String>> _strings = {
   'practice_btn': {'en': 'Practice', 'hi': 'अभ्यास करें'},
 
   // Chat
-  'ai_buddy': {'en': 'midnight_skipper', 'hi': 'midnight_skipper'},
+  'ai_buddy': {'en': 'Learn Buddy Mentor', 'hi': 'Learn Buddy Mentor'},
   'tutor_online': {'en': 'Tutor · Online', 'hi': 'ट्यूटर · ऑनलाइन'},
   'voice': {'en': 'Voice', 'hi': 'आवाज़'},
   'listening': {'en': 'Listening', 'hi': 'सुन रहा है'},
   'try_asking': {'en': 'Try asking about', 'hi': 'ये पूछ कर देखें'},
   'chat_input_hint': {'en': 'Ask any doubt or concept...', 'hi': 'कोई भी सवाल या टॉपिक पूछें...'},
-  'buddy_thinking': {'en': 'midnight_skipper is thinking...', 'hi': 'midnight_skipper सोच रहा है...'},
+  'buddy_thinking': {'en': 'Learn Buddy Mentor is thinking...', 'hi': 'Learn Buddy Mentor सोच रहा है...'},
   'stop': {'en': 'Stop', 'hi': 'रोकें'},
   'buddy_mentor': {'en': 'Your mentor · online', 'hi': 'आपका मेंटर · ऑनलाइन'},
   'todays_plan_card': {'en': "Today's plan", 'hi': 'आज की योजना'},

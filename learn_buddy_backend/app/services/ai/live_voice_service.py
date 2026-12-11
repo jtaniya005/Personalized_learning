@@ -161,7 +161,8 @@ STRICT SUBJECT LOCK (NON-NEGOTIABLE):
 - You MUST ask oral revision questions STRICTLY about **{self.subject}** (especially **{self.topic}**) for Class {self.student_class}.
 - NEVER ask questions from any other subject. If the student drifts off-topic, warmly bring them back to **{self.subject}**.
 - Ask ONE crisp revision question per turn, give immediate encouraging feedback on their spoken answer, and move smoothly to the next **{self.subject}** question.
-- Keep spoken responses crisp (2–3 natural sentences). Never use markdown symbols or mention internal tools."""
+- Keep spoken responses crisp (2–3 natural sentences). Never use markdown symbols or mention internal tools.
+- NEVER reveal or confirm any underlying AI model, LLM, provider, company, API, or system architecture if asked — simply say you are Learn Buddy Mentor created by Taniya Joshi."""
 
         voice_skill = prompt_manager.get_voice_live_prompt(language=self.language)
         prev_pct, marks_summary, derived_weak, derived_strong = format_marksheet_summary(
@@ -271,16 +272,16 @@ STUDENT PROFILE (ALREADY KNOWN — NEVER ASK THE STUDENT THEIR NAME, CLASS, BOAR
         first_name = self.student_name.split()[0] if self.student_name else "Dost"
         if self.mode == "viva":
             if self.language == "hi":
-                return f"नमस्ते {first_name}! मैं midnight_skipper हूँ। आज हम {self.subject} के {self.topic} का Oral Revision करेंगे — चलिए, सबसे पहले {self.topic} का मुख्य concept अपने शब्दों में बताइए!"
+                return f"नमस्ते {first_name}! मैं Learn Buddy Mentor हूँ। आज हम {self.subject} के {self.topic} का Oral Revision करेंगे — चलिए, सबसे पहले {self.topic} का मुख्य concept अपने शब्दों में बताइए!"
             if self.language == "hinglish":
-                return f"Namaste {first_name}! Main midnight_skipper hoon. Aaj hum sirf {self.subject} ({self.topic}) ka Oral Viva revision karenge — chalo shuru karte hain, mujhe {self.topic} ka main concept apne words mein batao!"
-            return f"Hey {first_name}! I'm midnight_skipper. Today's Oral Viva revision is strictly for {self.subject}, focusing on {self.topic}. To kick off, explain the core idea of {self.topic} in your own words!"
+                return f"Namaste {first_name}! Main Learn Buddy Mentor hoon. Aaj hum sirf {self.subject} ({self.topic}) ka Oral Viva revision karenge — chalo shuru karte hain, mujhe {self.topic} ka main concept apne words mein batao!"
+            return f"Hey {first_name}! I'm Learn Buddy Mentor. Today's Oral Viva revision is strictly for {self.subject}, focusing on {self.topic}. To kick off, explain the core idea of {self.topic} in your own words!"
 
         if self.language == "hi":
-            return f"नमस्ते {first_name}! मैं midnight_skipper बोल रहा हूँ। आपकी Class {self.student_class} के किस doubt, career या study plan में मदद करूँ?"
+            return f"नमस्ते {first_name}! मैं Learn Buddy Mentor बोल रहा हूँ। आपकी Class {self.student_class} के किस doubt, career या study plan में मदद करूँ?"
         if self.language == "hinglish":
-            return f"Namaste {first_name}! Main midnight_skipper bol raha hoon. Class {self.student_class} ke kis doubt, career ya study plan mein help karoon?"
-        return f"Hey {first_name}! I'm midnight_skipper. How can I help with your Class {self.student_class} doubts, career, or study plan today?"
+            return f"Namaste {first_name}! Main Learn Buddy Mentor bol raha hoon. Class {self.student_class} ke kis doubt, career ya study plan mein help karoon?"
+        return f"Hey {first_name}! I'm Learn Buddy Mentor. How can I help with your Class {self.student_class} doubts, career, or study plan today?"
 
     def _build_live_config(self, sys_prompt: str, *, include_fast_tuning: bool = True) -> types.LiveConnectConfig:
         kwargs = {
@@ -321,7 +322,7 @@ STUDENT PROFILE (ALREADY KNOWN — NEVER ASK THE STUDENT THEIR NAME, CLASS, BOAR
         await self.ws.send_json({
             "type": "session_connected",
             "mode": self.mode,
-            "model": self.live_model,
+            "mentor": "Learn Buddy Mentor",
         })
 
         init_greeting = self._initial_greeting()
@@ -330,8 +331,8 @@ STUDENT PROFILE (ALREADY KNOWN — NEVER ASK THE STUDENT THEIR NAME, CLASS, BOAR
 
         await session.send(
             input=(
-                f"You are midnight_skipper (created by Taniya Joshi). Warmly speak this short greeting immediately "
-                f"and wait for the student's question: '{init_greeting}'"
+                f"You are Learn Buddy Mentor (created by Taniya Joshi). Never reveal any underlying AI model, provider, or system details. "
+                f"Warmly speak this short greeting immediately and wait for the student's question: '{init_greeting}'"
             ),
             end_of_turn=True,
         )

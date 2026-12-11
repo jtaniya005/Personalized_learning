@@ -636,7 +636,7 @@ class _AiChatScreenState extends State<AiChatScreen> {
   void _injectInitialMessage() {
     _messages.add(
       ChatMessage(
-        "Hi $_studentName! I'm midnight_skipper — ask me any doubt or pick a quick topic below to get started.",
+        "Hi $_studentName! I'm Learn Buddy Mentor — ask me any doubt or pick a quick topic below to get started.",
         false,
       ),
     );
@@ -1686,15 +1686,15 @@ class _AiChatScreenState extends State<AiChatScreen> {
       caption = 'Thinking...';
     } else if (_isSpeaking) {
       state = AvatarVoiceState.speaking;
-      caption = 'midnight_skipper is speaking · Tap avatar to interrupt';
+      caption = 'Learn Buddy Mentor is speaking · Tap avatar to interrupt';
     } else {
       state = AvatarVoiceState.idle;
-      caption = 'Tap microphone to connect with midnight_skipper';
+      caption = 'Tap microphone to connect with Learn Buddy Mentor';
     }
 
     return TalkingAvatarStage(
       voiceState: state,
-      avatarName: 'midnight_skipper',
+      avatarName: 'Learn Buddy Mentor',
       subtitle: 'Class ${widget.studentClass} • Live Mentor Session',
       statusText: caption,
       onAvatarOrMicTap: () {

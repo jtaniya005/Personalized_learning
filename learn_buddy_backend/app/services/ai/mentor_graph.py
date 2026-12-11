@@ -321,7 +321,7 @@ async def _call_specialist_llm(
         print(f"[LangGraph][{intent}_node] Gemini error: {e}")
         user_name = state.get("user_name") or "Student"
         return (
-            f"Hi {user_name}! Main midnight_skipper hoon (created by Taniya Joshi). Abhi network thoda slow lag raha hai — "
+            f"Hi {user_name}! Main Learn Buddy Mentor hoon (created by Taniya Joshi). Abhi network thoda slow lag raha hai — "
             "ek baar phir se apna doubt ya career question puchho, main turant help karta hoon!"
         )
 

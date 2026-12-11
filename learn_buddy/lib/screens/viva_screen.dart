@@ -312,7 +312,7 @@ class _VivaScreenState extends State<VivaScreen> {
 
   void _startFallbackViva(String topic) {
     final greeting =
-        'Namaste! Main midnight_skipper hoon. Today we will revise "$_subject" ($topic). Explain the core concept in your own words — whenever you pause, I will ask my next $_subject revision question!';
+        'Namaste! Main Learn Buddy Mentor hoon. Today we will revise "$_subject" ($topic). Explain the core concept in your own words — whenever you pause, I will ask my next $_subject revision question!';
     setState(() {
       _vivaStarted = true;
       _usingLiveWs = false;
@@ -681,7 +681,7 @@ class _VivaScreenState extends State<VivaScreen> {
         foregroundColor: isAvatarCallMode ? Colors.white : null,
         elevation: 0,
         title: Text(
-          'Oral Viva · midnight_skipper',
+          'Oral Viva · Learn Buddy Mentor',
           style: GoogleFonts.poppins(
             fontWeight: FontWeight.w700,
             color: isAvatarCallMode ? Colors.white : AppColors.textDark,
@@ -738,7 +738,7 @@ class _VivaScreenState extends State<VivaScreen> {
               ),
               const SizedBox(height: 10),
               Text(
-                'Pick one of your enrolled subjects below. midnight_skipper will conduct a real-time live voice revision strictly on that subject and score your answers out of 10.',
+                'Pick one of your enrolled subjects below. Learn Buddy Mentor will conduct a real-time live voice revision strictly on that subject and score your answers out of 10.',
                 style: GoogleFonts.inter(fontSize: 13, color: Colors.white.withOpacity(0.92), height: 1.4),
               ),
             ],
@@ -860,11 +860,11 @@ class _VivaScreenState extends State<VivaScreen> {
       statusColor = const Color(0xFF22D3A6);
     } else if (_isThinking) {
       avatarState = AvatarVoiceState.thinking;
-      statusLabel = 'midnight_skipper is preparing next question...';
+      statusLabel = 'Learn Buddy Mentor is preparing next question...';
       statusColor = const Color(0xFFF59E0B);
     } else if (_isSpeaking) {
       avatarState = AvatarVoiceState.speaking;
-      statusLabel = 'midnight_skipper is speaking · Tap avatar to interrupt';
+      statusLabel = 'Learn Buddy Mentor is speaking · Tap avatar to interrupt';
       statusColor = const Color(0xFF7B6EF6);
     } else {
       avatarState = AvatarVoiceState.idle;
@@ -876,7 +876,7 @@ class _VivaScreenState extends State<VivaScreen> {
     if (!_showTranscript) {
       return TalkingAvatarStage(
         voiceState: avatarState,
-        avatarName: 'midnight_skipper',
+        avatarName: 'Learn Buddy Mentor',
         subtitle: '$_subject • ${_topicController.text.trim()} ($studentTurnsCount/4)',
         statusText: statusLabel,
         onAvatarOrMicTap: _toggleMic,

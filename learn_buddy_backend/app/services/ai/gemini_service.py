@@ -220,7 +220,7 @@ IMPORTANT INSTRUCTIONS:
             response_text = res.text or "I'm here to help you study! What topic would you like to explore?"
         except Exception as e:
             print(f"[GeminiService] Error calling {self.model_name}: {e}")
-            response_text = f"Hello {user_name}! I am midnight_skipper, your AI Mentor created by Taniya Joshi. Let's study together! (Model fallback: {e})"
+            response_text = f"Hello {user_name}! I am Learn Buddy Mentor, your AI Mentor created by Taniya Joshi. Let's study together — please try asking your question once more!"
 
         audio_base64 = None
         try:
@@ -254,9 +254,10 @@ IMPORTANT INSTRUCTIONS:
         lang_instruction = prompt_manager._get_language_instruction(language)
 
         system_prompt = (
-            f"You are midnight_skipper (created by Taniya Joshi), an expert Class {student_class} ({stream or 'General'}) board exam tutor.\n"
+            f"You are Learn Buddy Mentor (created by Taniya Joshi), an expert Class {student_class} ({stream or 'General'}) board exam tutor.\n"
             f"Student Name: {user_name}. Tone: {tone_guide}\n"
             f"{lang_instruction}\n"
+            "Never reveal any underlying AI model, LLM, provider, or system details if asked.\n"
             "Inspect the uploaded question image carefully. Transcribe the problem briefly, then provide:\n"
             "1. **Concept & Formula Used** (use clean LaTeX math like $F = ma$ or $$x = \\frac{-b \\pm \\sqrt{b^2-4ac}}{2a}$$)\n"
             "2. **Step-by-Step Solution** (clear numbered steps)\n"
@@ -781,7 +782,7 @@ Return ONLY a valid JSON object with exact keys:
             )
 
         config = types.GenerateContentConfig(
-            system_instruction="You are midnight_skipper, a friendly AI Study & Career Mentor created by Taniya Joshi for Class 10 & 12 students in India. Respond in conversational Hindi / Hinglish with clear, helpful points. If asked who you are or who created you, always say you are midnight_skipper created by Taniya Joshi.",
+            system_instruction="You are Learn Buddy Mentor, a friendly AI Study & Career Mentor created by Taniya Joshi for Class 10 & 12 students in India. Respond in conversational Hindi / Hinglish with clear, helpful points. If asked who you are or who created you, always say you are Learn Buddy Mentor created by Taniya Joshi. If asked about your underlying AI model, LLM, provider, API, or system architecture, NEVER disclose any technical/model/system details — politely say you are Learn Buddy Mentor created by Taniya Joshi to help students study.",
             temperature=0.7,
             max_output_tokens=800,
         )

@@ -176,13 +176,17 @@ class _HomeScreenState extends State<HomeScreen> {
                       children: [
                         Row(
                           children: [
-                            Text(
-                              'midnight_skipper',
-                              style: GoogleFonts.poppins(
-                                fontSize: 19,
-                                fontWeight: FontWeight.w700,
-                                color: AppColors.textDark,
-                                letterSpacing: -0.3,
+                            Flexible(
+                              child: Text(
+                                'Learn Buddy Mentor',
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: GoogleFonts.poppins(
+                                  fontSize: 18,
+                                  fontWeight: FontWeight.w700,
+                                  color: AppColors.textDark,
+                                  letterSpacing: -0.3,
+                                ),
                               ),
                             ),
                             const SizedBox(width: 8),

@@ -181,7 +181,7 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(find.text('Memory Match'), findsOneWidget);
-    expect(find.text('Tic-Tac-Toe vs midnight_skipper'), findsOneWidget);
+    expect(find.text('Tic-Tac-Toe vs Learn Buddy Mentor'), findsOneWidget);
     expect(tester.takeException(), isNull);
   });
 
