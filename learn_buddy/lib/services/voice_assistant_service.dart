@@ -160,6 +160,12 @@ class VoiceAssistantService {
       sampleRate: 44100,
       bitRate: 128000,
       numChannels: 1,
+      androidConfig: AndroidRecordConfig(
+        audioSource: AndroidAudioSource.mic,
+        speakerphone: false,
+        manageBluetooth: false,
+        audioManagerMode: AudioManagerMode.modeNormal,
+      ),
     );
 
     if (kIsWeb) {
@@ -335,6 +341,23 @@ class VoiceAssistantService {
 
   /// Plays MP3 bytes reliably on Android/iOS via a temp file (avoids Android BytesSource failures).
   Future<void> _playMobileAudioBytes(Uint8List bytes) async {
+    try {
+      await _player.setAudioContext(
+        AudioContext(
+          android: const AudioContextAndroid(
+            isSpeakerphoneOn: false,
+            audioMode: AndroidAudioMode.normal,
+            stayAwake: true,
+            contentType: AndroidContentType.music,
+            usageType: AndroidUsageType.media,
+            audioFocus: AndroidAudioFocus.gainTransientMayDuck,
+          ),
+          iOS: AudioContextIOS(
+            category: AVAudioSessionCategory.playback,
+          ),
+        ),
+      );
+    } catch (_) {}
     final tempDir = await getTemporaryDirectory();
     final filePath =
         '${tempDir.path}/tts_${DateTime.now().millisecondsSinceEpoch}.mp3';

@@ -346,6 +346,7 @@ async def websocket_live_endpoint(
     strong_subjects: Optional[str] = None,
     subject: Optional[str] = None,
     topic: Optional[str] = None,
+    skip_greeting: bool = False,
 ):
     """
     Real-Time Gemini Live WebSocket endpoint (`gemini-live-2.5-flash-native-audio`):
@@ -401,5 +402,6 @@ async def websocket_live_endpoint(
         buddy_tone=effective_tone,
         subject=subject,
         topic=topic,
+        skip_greeting=skip_greeting,
     )
     await session.run()

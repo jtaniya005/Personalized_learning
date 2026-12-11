@@ -46,6 +46,8 @@ class _NativeLiveVoiceSession {
   DateTime _aiSpeakingStartedAt = DateTime.now();
   DateTime _lastAudioReceivedAt = DateTime.now();
   DateTime _lastLevelEmitAt = DateTime.fromMillisecondsSinceEpoch(0);
+  DateTime _lastSpeechDetectedAt = DateTime.fromMillisecondsSinceEpoch(0);
+  bool _hasCompletedInitialGreeting = false;
 
   final BytesBuilder _pcmOutBuffer = BytesBuilder(copy: false);
   final BytesBuilder _micAccum = BytesBuilder(copy: false);
@@ -72,6 +74,7 @@ class _NativeLiveVoiceSession {
   static const int _firstFlushBytes = 36000;
   static const int _nextFlushBytes = 105600;
   static const int _micChunkBytes = 4096; // 2048 samples @ 16kHz = 128ms
+  static final String _silentChunkB64 = base64Encode(Uint8List(_micChunkBytes));
 
   Future<void> start({
     required String language,
@@ -104,6 +107,7 @@ class _NativeLiveVoiceSession {
 
     _userStopped = false;
     _reconnectAttempts = 0;
+    _hasCompletedInitialGreeting = false;
     _onStateChange = onStateChange;
     _onTranscript = onTranscript;
     _onUserTranscript = onUserTranscript;
@@ -146,29 +150,37 @@ class _NativeLiveVoiceSession {
         }
       }
 
-      // Initialize dedicated loudspeaker AudioPlayer that does NOT steal AudioFocus from mic
+      // Initialize dedicated Media Speaker AudioPlayer (normal STREAM_MUSIC loudspeaker —
+      // NEVER Android call/earpiece mode, and never steals AudioFocus from mic).
+      // Set global audio context BEFORE creating _player so global init never disposes _player.
+      final mediaAudioContext = AudioContext(
+        android: const AudioContextAndroid(
+          isSpeakerphoneOn: false,
+          audioMode: AndroidAudioMode.normal,
+          stayAwake: true,
+          contentType: AndroidContentType.music,
+          usageType: AndroidUsageType.media,
+          audioFocus: AndroidAudioFocus.none,
+        ),
+        iOS: AudioContextIOS(
+          category: AVAudioSessionCategory.playAndRecord,
+          options: const {
+            AVAudioSessionOptions.defaultToSpeaker,
+            AVAudioSessionOptions.allowBluetooth,
+          },
+        ),
+      );
+      try {
+        await AudioPlayer.global.setAudioContext(mediaAudioContext);
+      } catch (e) {
+        debugPrint('[NativeLiveVoice] Global AudioContext note: $e');
+      }
+
       _player = AudioPlayer();
       try {
-        await _player!.setAudioContext(
-          AudioContext(
-            android: const AudioContextAndroid(
-              isSpeakerphoneOn: true,
-              stayAwake: true,
-              contentType: AndroidContentType.speech,
-              usageType: AndroidUsageType.media,
-              audioFocus: AndroidAudioFocus.none,
-            ),
-            iOS: AudioContextIOS(
-              category: AVAudioSessionCategory.playAndRecord,
-              options: const {
-                AVAudioSessionOptions.defaultToSpeaker,
-                AVAudioSessionOptions.allowBluetooth,
-              },
-            ),
-          ),
-        );
+        await _player!.setAudioContext(mediaAudioContext);
       } catch (e) {
-        debugPrint('[NativeLiveVoice] AudioContext note: $e');
+        debugPrint('[NativeLiveVoice] Player AudioContext note: $e');
       }
       await _player!.setReleaseMode(ReleaseMode.stop);
       await _player!.setVolume(1.0);
@@ -186,12 +198,13 @@ class _NativeLiveVoiceSession {
     }
   }
 
-  String _buildWsUrl(Map<String, dynamic> p) {
+  String _buildWsUrl(Map<String, dynamic> p, {bool skipGreeting = false}) {
     final query = <String, String>{
       'language': (p['language'] ?? 'hinglish').toString(),
       'voice': (p['voice'] ?? 'Puck').toString(),
       'name': (p['name'] ?? 'Student').toString(),
       'mode': (p['mode'] ?? 'mentor').toString(),
+      if (skipGreeting) 'skip_greeting': '1',
     };
     void putIfPresent(String k, dynamic v) {
       if (v != null && v.toString().trim().isNotEmpty) {
@@ -228,12 +241,12 @@ class _NativeLiveVoiceSession {
     return uri.toString();
   }
 
-  Future<void> _openWebSocketAndMic() async {
+  Future<void> _openWebSocketAndMic({bool skipGreeting = false}) async {
     if (_userStopped || _lastParams == null) return;
     _clearTimers();
     await _closeSocketOnly();
 
-    final wsUrl = _buildWsUrl(_lastParams!);
+    final wsUrl = _buildWsUrl(_lastParams!, skipGreeting: skipGreeting);
     debugPrint('[NativeLiveVoice] Connecting to: $wsUrl');
 
     final ws = await WebSocket.connect(wsUrl).timeout(const Duration(seconds: 15));
@@ -246,13 +259,13 @@ class _NativeLiveVoiceSession {
 
     _ws = ws;
     _reconnectAttempts = 0;
-    _isAiSpeaking = true;
-    _turnCompleteReceived = false;
+    _isAiSpeaking = !skipGreeting;
+    _turnCompleteReceived = skipGreeting;
     _hasFlushedCurrentTurn = false;
     _wsConnectedAt = DateTime.now();
     _aiSpeakingStartedAt = DateTime.now();
     _lastAudioReceivedAt = DateTime.now();
-    _safeState('connecting');
+    _safeState(skipGreeting ? 'listening' : 'connecting');
 
     _wsSub = ws.listen(
       _handleServerMessage,
@@ -299,6 +312,9 @@ class _NativeLiveVoiceSession {
 
     Stream<Uint8List>? stream;
     try {
+      // IMPORTANT: Keep Android in AudioManagerMode.modeNormal + voiceRecognition
+      // (NEVER modeInCommunication / voiceCommunication, which routes audio to the
+      // phone call earpiece speaker on Android 12+ instead of the main media speaker!).
       stream = await rec.startStream(
         const RecordConfig(
           encoder: AudioEncoder.pcm16bits,
@@ -309,14 +325,15 @@ class _NativeLiveVoiceSession {
           autoGain: true,
           audioInterruption: AudioInterruptionMode.none,
           androidConfig: AndroidRecordConfig(
-            audioSource: AndroidAudioSource.voiceCommunication,
-            speakerphone: true,
-            audioManagerMode: AudioManagerMode.modeInCommunication,
+            audioSource: AndroidAudioSource.voiceRecognition,
+            speakerphone: false,
+            manageBluetooth: false,
+            audioManagerMode: AudioManagerMode.modeNormal,
           ),
         ),
       );
     } catch (e) {
-      debugPrint('[NativeLiveVoice] voiceCommunication fallback to default mic: $e');
+      debugPrint('[NativeLiveVoice] voiceRecognition fallback to mic: $e');
       stream = await rec.startStream(
         const RecordConfig(
           encoder: AudioEncoder.pcm16bits,
@@ -326,6 +343,12 @@ class _NativeLiveVoiceSession {
           noiseSuppress: true,
           autoGain: true,
           audioInterruption: AudioInterruptionMode.none,
+          androidConfig: AndroidRecordConfig(
+            audioSource: AndroidAudioSource.mic,
+            speakerphone: false,
+            manageBluetooth: false,
+            audioManagerMode: AudioManagerMode.modeNormal,
+          ),
         ),
       );
     }
@@ -380,15 +403,15 @@ class _NativeLiveVoiceSession {
     }
 
     if (_isAiSpeaking) {
-      // Echo-safe barge-in: wait 1200ms for Android AEC to converge, then require
-      // 4 consecutive loud human-speech chunks (~512ms at rms >= 0.24)
+      // Echo-safe barge-in tuned for main Media Loudspeaker (higher threshold so
+      // loudspeaker output never self-triggers interruption; user can also tap avatar).
       final pastGrace = now.difference(_wsConnectedAt).inMilliseconds > 2000 &&
           now.difference(_aiSpeakingStartedAt).inMilliseconds > 1200;
-      if (pastGrace && rms >= 0.24) {
+      if (pastGrace && rms >= 0.36) {
         _bargeInFrames += 1;
         _bargeInPreRoll.add(Uint8List.fromList(pcmChunk));
-        if (_bargeInPreRoll.length > 4) _bargeInPreRoll.removeAt(0);
-        if (_bargeInFrames >= 4) {
+        if (_bargeInPreRoll.length > 5) _bargeInPreRoll.removeAt(0);
+        if (_bargeInFrames >= 5) {
           _bargeInFrames = 0;
           final preRoll = List<Uint8List>.from(_bargeInPreRoll);
           _bargeInPreRoll.clear();
@@ -409,7 +432,18 @@ class _NativeLiveVoiceSession {
 
     _bargeInFrames = 0;
     _bargeInPreRoll.clear();
-    _sendJson({'type': 'audio_chunk', 'data': base64Encode(pcmChunk)});
+
+    // Gentle noise-floor gate: keeps real speech flowing (with 450ms hang-time between words)
+    // and replaces quiet room/fan hum with clean digital silence so ambient noise never tricks
+    // Gemini Live into hallucinating phantom turns or repeating "Namaste".
+    if (rms >= 0.011) {
+      _lastSpeechDetectedAt = now;
+      _sendJson({'type': 'audio_chunk', 'data': base64Encode(pcmChunk)});
+    } else if (now.difference(_lastSpeechDetectedAt).inMilliseconds <= 450) {
+      _sendJson({'type': 'audio_chunk', 'data': base64Encode(pcmChunk)});
+    } else {
+      _sendJson({'type': 'audio_chunk', 'data': _silentChunkB64});
+    }
   }
 
   void _handleServerMessage(dynamic raw) {
@@ -468,6 +502,7 @@ class _NativeLiveVoiceSession {
           } catch (_) {}
         }
       } else if (type == 'turn_complete') {
+        _hasCompletedInitialGreeting = true;
         _turnCompleteReceived = true;
         _hasFlushedCurrentTurn = false;
         try {
@@ -490,6 +525,35 @@ class _NativeLiveVoiceSession {
       }
     } catch (e) {
       debugPrint('[NativeLiveVoice] Message parse error: $e');
+    }
+  }
+
+  /// Applies a clean ~2.15x (+6.6 dB) loudness boost with a C1-smooth soft-limiter
+  /// so Gemini Live's 24kHz PCM16 voice plays loud & punchy on mobile phone speakers
+  /// without ever clipping or crackling.
+  void _writeBoostedPcm16(Uint8List rawPcm, Uint8List dst, int dstOffset) {
+    final samples = rawPcm.length ~/ 2;
+    final srcBd = ByteData.sublistView(rawPcm);
+    final dstBd = ByteData.sublistView(dst, dstOffset, dstOffset + samples * 2);
+
+    const double gain = 2.15;
+    const double knee = 0.75;
+    const double headroom = 0.23; // max output = 0.75 + 0.23 = 0.98
+
+    for (int i = 0; i < samples; i++) {
+      final s = srcBd.getInt16(i * 2, Endian.little) / 32768.0;
+      final g = s * gain;
+      final absG = g < 0 ? -g : g;
+      double y;
+      if (absG <= knee) {
+        y = g;
+      } else {
+        final excess = absG - knee;
+        final limited = knee + headroom * (excess / (excess + headroom));
+        y = g < 0 ? -limited : limited;
+      }
+      final outInt = (y * 32767.0).round().clamp(-32768, 32767);
+      dstBd.setInt16(i * 2, outInt, Endian.little);
     }
   }
 
@@ -528,7 +592,7 @@ class _NativeLiveVoiceSession {
 
     final out = Uint8List(44 + dataLen);
     out.setRange(0, 44, header.buffer.asUint8List());
-    out.setRange(44, 44 + dataLen, pcmBytes);
+    _writeBoostedPcm16(pcmBytes, out, 44);
     return out;
   }
 
@@ -578,7 +642,7 @@ class _NativeLiveVoiceSession {
     _currentPlayingPath = nextPath;
 
     try {
-      await _player!.play(DeviceFileSource(nextPath));
+      await _player!.play(DeviceFileSource(nextPath), volume: 1.0);
     } catch (e) {
       debugPrint('[NativeLiveVoice] WAV play error: $e');
       _deleteFileQuietly(nextPath);
@@ -676,7 +740,7 @@ class _NativeLiveVoiceSession {
       debugPrint('[NativeLiveVoice] Auto-reconnecting in ${delayMs}ms (attempt $_reconnectAttempts)...');
       _reconnectTimer = Timer(Duration(milliseconds: delayMs), () {
         if (!_userStopped) {
-          _openWebSocketAndMic().catchError((e) {
+          _openWebSocketAndMic(skipGreeting: _hasCompletedInitialGreeting).catchError((e) {
             debugPrint('[NativeLiveVoice] Reconnect failed: $e');
             _handleSocketClosed();
           });

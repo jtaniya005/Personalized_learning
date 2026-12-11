@@ -100,6 +100,7 @@ class UnifiedLiveAudioSession:
         buddy_tone: str = "friendly",
         subject: Optional[str] = None,
         topic: Optional[str] = None,
+        skip_greeting: bool = False,
     ):
         self.ws = websocket
         self.mode = mode or "mentor"
@@ -120,10 +121,11 @@ class UnifiedLiveAudioSession:
         self.buddy_tone = buddy_tone or "friendly"
         self.subject = subject or "General Science"
         self.topic = topic or "Core Concepts"
+        self.skip_greeting = bool(skip_greeting)
         self.live_model = settings.GEMINI_LIVE_MODEL
 
         self.is_running = False
-        self.initial_greeting_done = False
+        self.initial_greeting_done = bool(skip_greeting)
         self.last_user_query = ""
         self.current_user_transcript = ""
         self.current_ai_transcript = ""
@@ -190,6 +192,7 @@ STUDENT PROFILE (ALREADY KNOWN — NEVER ASK THE STUDENT THEIR NAME, CLASS, BOAR
 - Weak / Priority Subjects (Give extra care & step-by-step clarity here): {', '.join(effective_weak) if effective_weak else 'None flagged yet'}
 - Strong Subjects: {', '.join(effective_strong) if effective_strong else 'General'}
 {f"STUDENT PAST LEARNING JOURNEY (ChromaDB Memory — use naturally for continuity):" + chr(10) + past_memory_str if past_memory_str else ""}
+{("CONTINUATION NOTE: You have ALREADY greeted the student earlier in this call. DO NOT say Namaste, Hello, or re-introduce yourself — simply wait and respond directly to their next spoken question." if self.skip_greeting else "")}
 """
 
     def _build_tools(self) -> list[types.Tool]:
@@ -329,13 +332,18 @@ STUDENT PROFILE (ALREADY KNOWN — NEVER ASK THE STUDENT THEIR NAME, CLASS, BOAR
         recv_task = asyncio.create_task(self._client_to_gemini(session))
         send_task = asyncio.create_task(self._gemini_to_client(session))
 
-        await session.send(
-            input=(
-                f"You are Learn Buddy Mentor (created by Taniya Joshi). Never reveal any underlying AI model, provider, or system details. "
-                f"Warmly speak this short greeting immediately and wait for the student's question: '{init_greeting}'"
-            ),
-            end_of_turn=True,
-        )
+        if self.skip_greeting:
+            # Seamless auto-reconnect: never repeat "Namaste" — open mic immediately
+            self.initial_greeting_done = True
+            await self.ws.send_json({"type": "turn_complete"})
+        else:
+            await session.send(
+                input=(
+                    f"You are Learn Buddy Mentor (created by Taniya Joshi). Never reveal any underlying AI model, provider, or system details. "
+                    f"Speak this short welcome greeting ONCE right now, then NEVER say Namaste or repeat this greeting again during this call: '{init_greeting}'"
+                ),
+                end_of_turn=True,
+            )
 
         _, pending = await asyncio.wait(
             [recv_task, send_task],

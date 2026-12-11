@@ -413,7 +413,7 @@
         }
       },
 
-      _openWebSocket: function(options) {
+      _openWebSocket: function(options, skipGreeting) {
         const self = this;
         const notifyState = function(state) {
           try { self.callbacks.onStateChange(state); } catch (e) {}
@@ -434,6 +434,7 @@
         params.set('voice', options.voice || 'Puck');
         params.set('name', options.name || 'Student');
         params.set('mode', options.mode || 'mentor');
+        if (skipGreeting) params.set('skip_greeting', '1');
         if (options.userId) params.set('user_id', options.userId);
         if (options.token) params.set('token', options.token);
         if (options.studentClass) params.set('student_class', String(options.studentClass));
@@ -642,7 +643,7 @@
             console.log('[LiveVoice] Auto-reconnecting in ' + delayMs + 'ms (attempt ' + self.reconnectAttempts + ')...');
             self.reconnectTimerId = setTimeout(function() {
               if (!self.userStopped && self.lastOptions) {
-                self._openWebSocket(self.lastOptions);
+                self._openWebSocket(self.lastOptions, true);
               }
             }, delayMs);
             return;
