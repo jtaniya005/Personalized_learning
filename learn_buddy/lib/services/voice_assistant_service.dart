@@ -333,6 +333,15 @@ class VoiceAssistantService {
     }
   }
 
+  /// Plays MP3 bytes reliably on Android/iOS via a temp file (avoids Android BytesSource failures).
+  Future<void> _playMobileAudioBytes(Uint8List bytes) async {
+    final tempDir = await getTemporaryDirectory();
+    final filePath =
+        '${tempDir.path}/tts_${DateTime.now().millisecondsSinceEpoch}.mp3';
+    await File(filePath).writeAsBytes(bytes, flush: true);
+    await _player.play(DeviceFileSource(filePath));
+  }
+
   /// Speaks text directly using Edge-TTS (/api/tts) with local Web Audio/Speech fallback
   Future<void> speakText(String text, {String language = 'hi'}) async {
     await stopSpeaking();
@@ -360,7 +369,7 @@ class VoiceAssistantService {
           uri,
           headers: {'Content-Type': 'application/json'},
           body: jsonEncode({'text': text, 'language': language}),
-        ).timeout(const Duration(seconds: 8));
+        ).timeout(const Duration(seconds: 12));
 
         if (response.statusCode >= 200 && response.statusCode < 300) {
           final bytes = response.bodyBytes;
@@ -373,7 +382,7 @@ class VoiceAssistantService {
               });
               if (played) return;
             } else {
-              await _player.play(BytesSource(bytes, mimeType: 'audio/mpeg'));
+              await _playMobileAudioBytes(bytes);
               return;
             }
           }
@@ -394,7 +403,7 @@ class VoiceAssistantService {
     // Mobile Local TTS Fallback
     try {
       await _tts.setSpeechRate(0.48);
-      await _tts.setPitch(1.0);
+      await _tts.setPitch(0.95);
       await _tts.setLanguage(language == 'hi' || language == 'hinglish' ? 'hi-IN' : 'en-US');
       await _tts.speak(text);
     } catch (e) {
@@ -426,7 +435,7 @@ class VoiceAssistantService {
           if (played) return;
         } else {
           final bytes = base64Decode(clean);
-          await _player.play(BytesSource(bytes, mimeType: 'audio/mpeg'));
+          await _playMobileAudioBytes(bytes);
           return;
         }
       } catch (e) {

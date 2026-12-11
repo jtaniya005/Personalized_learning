@@ -143,7 +143,7 @@ class _VivaScreenState extends State<VivaScreen> {
 
   @override
   void dispose() {
-    if (_usingLiveWs && kIsWeb) {
+    if (_usingLiveWs) {
       stopLiveVoiceSession();
       _usingLiveWs = false;
     }
@@ -331,11 +331,8 @@ class _VivaScreenState extends State<VivaScreen> {
         : '$_subject Core Revision';
     _topicController.text = topic;
 
-    if (kIsWeb) {
-      _startWebLiveViva(topic);
-      return;
-    }
-    _startFallbackViva(topic);
+    // Use real-time Gemini Live Native Audio (/ws/live, Puck voice) on Web, Android & iOS
+    _startWebLiveViva(topic);
   }
 
   Future<void> _startListening() async {
@@ -457,7 +454,7 @@ class _VivaScreenState extends State<VivaScreen> {
   }
 
   Future<void> _toggleMic() async {
-    if (_usingLiveWs && kIsWeb) {
+    if (_usingLiveWs) {
       if (_isSpeaking) {
         interruptLiveVoiceSession();
         setState(() {
@@ -535,7 +532,7 @@ class _VivaScreenState extends State<VivaScreen> {
       _turns.add({'role': 'examiner', 'text': _liveAiBuffer.trim()});
       _liveAiBuffer = '';
     }
-    if (_usingLiveWs && kIsWeb) {
+    if (_usingLiveWs) {
       stopLiveVoiceSession();
       _usingLiveWs = false;
     } else {

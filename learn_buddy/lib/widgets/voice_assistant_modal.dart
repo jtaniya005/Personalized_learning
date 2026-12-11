@@ -60,14 +60,10 @@ class _VoiceAssistantModalState extends State<VoiceAssistantModal> {
 
     _checkServer();
 
-    // ── Instant Live Voice Session (Voice-to-Voice WebSocket with gemini-live-2.5-flash-native-audio) ──
+    // ── Instant Live Voice Session (Web + Android + iOS Gemini Live Native Audio, Puck voice) ──
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted) return;
-      if (kIsWeb) {
-        _startLiveSession();
-      } else {
-        _speakInitialGreeting();
-      }
+      _startLiveSession();
     });
   }
 
@@ -197,67 +193,23 @@ class _VoiceAssistantModalState extends State<VoiceAssistantModal> {
   void dispose() {
     _speakingSub?.cancel();
     _amplitudeSub?.cancel();
-    if (kIsWeb) {
-      stopLiveVoiceSession();
-    }
+    stopLiveVoiceSession();
     super.dispose();
   }
 
   Future<void> _toggleVoice() async {
-    if (kIsWeb) {
-      if (_state == AssistantState.speaking || _state == AssistantState.listening || _state == AssistantState.thinking) {
-        stopLiveVoiceSession();
-        setState(() {
-          _state = AssistantState.idle;
-        });
-      } else {
-        _startLiveSession();
-      }
-      return;
-    }
-
-    if (_state == AssistantState.listening) {
+    if (_state == AssistantState.speaking) {
+      interruptLiveVoiceSession();
       setState(() {
-        _state = AssistantState.thinking;
+        _state = AssistantState.listening;
       });
-
-      try {
-        final response = await widget.voiceService.stopRecordingAndSend();
-        if (response != null && mounted) {
-          setState(() {
-            _userSpeech = response.question;
-            _assistantReply = response.reply;
-            _state = AssistantState.speaking;
-          });
-
-          widget.onInteractionComplete?.call(response.question, response.reply);
-          await widget.voiceService.playVoiceResponse(response);
-        } else if (mounted) {
-          setState(() {
-            _state = AssistantState.idle;
-          });
-        }
-      } catch (e) {
-        if (mounted) {
-          setState(() {
-            _state = AssistantState.idle;
-          });
-        }
-      }
-    } else if (_state == AssistantState.speaking) {
-      await widget.voiceService.stopSpeaking();
-      if (!mounted) return;
+    } else if (_state == AssistantState.listening || _state == AssistantState.thinking) {
+      stopLiveVoiceSession();
       setState(() {
         _state = AssistantState.idle;
       });
-    } else if (_state == AssistantState.idle) {
-      final started = await widget.voiceService.startRecording();
-      if (started && mounted) {
-        setState(() {
-          _state = AssistantState.listening;
-          _userSpeech = '';
-        });
-      }
+    } else {
+      _startLiveSession();
     }
   }
 
@@ -554,11 +506,7 @@ class _VoiceAssistantModalState extends State<VoiceAssistantModal> {
                   GestureDetector(
                     onTap: () async {
                       if (_state == AssistantState.speaking) {
-                        if (kIsWeb) {
-                          stopLiveVoiceSession();
-                        } else {
-                          await widget.voiceService.stopSpeaking();
-                        }
+                        stopLiveVoiceSession();
                         if (mounted) {
                           setState(() => _state = AssistantState.idle);
                         }
@@ -634,12 +582,8 @@ class _VoiceAssistantModalState extends State<VoiceAssistantModal> {
                   // 3. Reset / Reconnect Live Voice Session
                   GestureDetector(
                     onTap: () {
-                      if (kIsWeb) {
-                        stopLiveVoiceSession();
-                        _startLiveSession();
-                      } else {
-                        _speakInitialGreeting();
-                      }
+                      stopLiveVoiceSession();
+                      _startLiveSession();
                     },
                     child: Container(
                       width: 46,
