@@ -10,6 +10,8 @@ import 'package:path_provider/path_provider.dart';
 import 'package:permission_handler/permission_handler.dart';
 import 'package:record/record.dart';
 
+import '../config/api_config.dart';
+
 void initWebAudioContext() {}
 void stopWebAudio() {}
 bool playWebAudioBase64(String base64Data, void Function() onEnded) => false;
@@ -225,7 +227,7 @@ class _NativeLiveVoiceSession {
     putIfPresent('subject', p['subject']);
     putIfPresent('topic', p['topic']);
 
-    var base = (p['baseUrl'] ?? 'https://cleariq.freekey.ai:9009').toString().trim();
+    var base = (p['baseUrl'] ?? ApiConfig.baseUrl).toString().trim();
     while (base.endsWith('/')) {
       base = base.substring(0, base.length - 1);
     }

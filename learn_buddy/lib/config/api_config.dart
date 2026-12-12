@@ -3,15 +3,15 @@ import 'package:flutter/foundation.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 class ApiConfig {
-  static const int dockerPort = 2500;
+  static const int dockerPort = 8000;
 
-  /// Canonical production backend endpoint (overrideable via `--dart-define=API_BASE_URL=...`).
+  /// Optional override via `--dart-define=API_BASE_URL=...`; defaults to local backend on port 8000.
   static const String defaultBaseUrl = String.fromEnvironment(
     'API_BASE_URL',
-    defaultValue: 'https://cleariq.freekey.ai:9009',
+    defaultValue: '',
   );
 
-  static String _baseUrl = defaultBaseUrl;
+  static String _baseUrl = '';
 
   /// Google OAuth 2.0 Web Client ID used as `serverClientId` on mobile
   /// so Google issues an ID token for FastAPI.
@@ -36,11 +36,22 @@ class ApiConfig {
         lower.startsWith('http://10.0.2.2');
   }
 
+  static bool isLegacyRemoteUrl(String url) {
+    final lower = url.trim().toLowerCase();
+    return lower.contains('cleariq.freekey.ai');
+  }
+
+  static String get resolvedDefaultBaseUrl =>
+      defaultBaseUrl.trim().isNotEmpty
+          ? cleanUrl(defaultBaseUrl)
+          : getLocalBaseUrl();
+
   static Future<void> init() async {
     final prefs = await SharedPreferences.getInstance();
     final saved = prefs.getString('api_base_url')?.trim() ?? '';
-    if (saved.isEmpty || isLocalUrl(saved)) {
-      _baseUrl = cleanUrl(defaultBaseUrl);
+    if (saved.isEmpty ||
+        (defaultBaseUrl.trim().isEmpty && isLegacyRemoteUrl(saved))) {
+      _baseUrl = resolvedDefaultBaseUrl;
       await prefs.setString('api_base_url', _baseUrl);
     } else {
       _baseUrl = cleanUrl(saved);
@@ -62,7 +73,7 @@ class ApiConfig {
   }
 
   static String get baseUrl =>
-      _baseUrl.isNotEmpty ? _baseUrl : cleanUrl(defaultBaseUrl);
+      _baseUrl.isNotEmpty ? _baseUrl : resolvedDefaultBaseUrl;
 
   static String get apiV1Url {
     final base = cleanUrl(baseUrl);

@@ -113,7 +113,7 @@ class _VoiceSettingsDialogState extends State<VoiceSettingsDialog> {
                 style: TextStyle(color: VoiceAppColors.textPrimary, fontSize: 14),
                 decoration: InputDecoration(
                   prefixIcon: Icon(Icons.link_rounded, color: VoiceAppColors.primaryAction),
-                  hintText: 'https://cleariq.freekey.ai:9009',
+                  hintText: ApiConfig.getLocalBaseUrl(port: 8000),
                   suffixIcon: IconButton(
                     icon: _testingConnection
                         ? const SizedBox(
@@ -137,11 +137,11 @@ class _VoiceSettingsDialogState extends State<VoiceSettingsDialog> {
                 spacing: 8,
                 runSpacing: 6,
                 children: [
-                  _buildPresetChip('Cloud AI (cleariq.freekey.ai:9009)', 'https://cleariq.freekey.ai:9009'),
+                  _buildPresetChip('Local Dev (Port 8000)', ApiConfig.getLocalBaseUrl(port: 8000)),
+                  _buildPresetChip('PC Local (localhost:8000)', 'http://localhost:8000'),
+                  _buildPresetChip('Android (10.0.2.2:8000)', 'http://10.0.2.2:8000'),
                   _buildPresetChip('Local Docker (Port 2500)', ApiConfig.getLocalBaseUrl(port: 2500)),
-                  _buildPresetChip('PC Local (localhost:2500)', 'http://localhost:2500'),
-                  _buildPresetChip('Android (10.0.2.2:2500)', 'http://10.0.2.2:2500'),
-                  _buildPresetChip('Local Dev (Port 8000)', 'http://localhost:8000'),
+                  _buildPresetChip('Cloud AI (cleariq.freekey.ai:9009)', 'https://cleariq.freekey.ai:9009'),
                 ],
               ),
               if (_testResult != null) ...[

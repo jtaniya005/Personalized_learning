@@ -39,7 +39,7 @@ class VoicePreferencesService {
 
   String getBaseUrl() {
     final saved = _prefs.getString(_keyBaseUrl)?.trim() ?? '';
-    if (saved.isEmpty || ApiConfig.isLocalUrl(saved)) {
+    if (saved.isEmpty || ApiConfig.isLegacyRemoteUrl(saved)) {
       return getDefaultBaseUrl();
     }
     return saved;

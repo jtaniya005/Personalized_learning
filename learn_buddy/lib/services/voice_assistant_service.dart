@@ -78,7 +78,7 @@ class VoiceAssistantService {
     final savedUrl = prefs.getString(_keyBaseUrl)?.trim() ?? '';
     if (savedUrl.isNotEmpty &&
         savedUrl.startsWith('http') &&
-        !ApiConfig.isLocalUrl(savedUrl)) {
+        !ApiConfig.isLegacyRemoteUrl(savedUrl)) {
       _baseUrl = ApiConfig.cleanUrl(savedUrl);
     } else {
       _baseUrl = ApiConfig.baseUrl;
@@ -89,7 +89,7 @@ class VoiceAssistantService {
 
     // Auto-detect local live port only if explicitly configured to a local host
     if (!_baseUrl.startsWith('https://')) {
-      for (final port in [2500, 8000, 8001]) {
+      for (final port in [8000, 2500, 8001]) {
         try {
           final host = ApiConfig.getLocalBaseUrl(port: port);
           final res = await _client.get(Uri.parse('$host/api/health')).timeout(const Duration(milliseconds: 700));
@@ -130,6 +130,8 @@ class VoiceAssistantService {
     final cleaned = ApiConfig.cleanUrl(url);
     _baseUrl = cleaned;
     await ApiConfig.setBaseUrl(cleaned);
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setString(_keyBaseUrl, cleaned);
   }
 
   Future<bool> checkHealth() async {
